@@ -1768,3 +1768,13 @@ body.layout-mobile #phoneDealsList, body.layout-mobile #stockItemsList { grid-te
     padding: 8px;
   }
 }
+
+
+/* ---- v54: slide-in when swiping between main tabs ---- */
+@keyframes navSlideInL { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes navSlideInR { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+main.nav-slide-l { animation: navSlideInL 0.22s ease-out; }
+main.nav-slide-r { animation: navSlideInR 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  main.nav-slide-l, main.nav-slide-r { animation: none; }
+}

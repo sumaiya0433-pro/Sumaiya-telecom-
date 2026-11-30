@@ -146,3 +146,12 @@ FIX v53 (Staff List & Salary Dashboard Fixes):
 - Adding a new staff member automatically resets active search/filter chips so the newly added staff card appears immediately.
 - Search inputs are excluded from UI state persistence so old search queries do not hide staff cards after reload.
 - Marked attendance days (P/H/PL) are always counted toward staff salary financials even if marked prior to startDate.
+
+FIX v54 (swipe to switch tabs):
+- Swipe left or right anywhere on the screen to move to the next / previous main tab (Job Sheets, Tc/Service, Khata, Phone Bill, Staff, Stock, Cashbook, Settings). Order follows the nav bar, including any custom order or hidden tabs.
+- The new page slides in from the swipe direction (turned off when reduced-motion is on).
+- Swipes are ignored on inputs, text areas, pattern-lock pads, the Khata Customer/Supplier swipe cards, horizontally scrollable strips (tab bar, chips, Settings sub-tabs), while any popup is open, and when the touch starts within 24px of the screen edge.
+- At the first or last tab the swipe does nothing (no wrap-around).
+- Phones/tablets: touch swipe (uses touch events so the browser does not cancel the gesture).
+- Laptops: trackpad horizontal swipe or shift+wheel switches tabs. Mouse drag is not used.
+- Uses the same switchTab() path as the nav buttons, so browser/back navigation and auto-save still work. No data or Firestore changes.

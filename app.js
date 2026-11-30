@@ -611,7 +611,7 @@ function renderMainNavBar() {
   }
   navBar.innerHTML = listToRender.map(opt => {
     const isActive = (opt.id === activeTabId);
-    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" onclick="switchTab('${opt.id}')">${escapeHtml(opt.label)}</button>`;
+    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${escapeHtml(opt.label)}</button>`;
   }).join('');
 
   switchTab(activeTabId, true);
@@ -7466,3 +7466,119 @@ document.addEventListener('click', function(ev) {
     if (menu && menu.style.display !== 'none') menu.style.display = 'none';
   }
 });
+
+/* ============================================================
+   SWIPE LEFT / RIGHT ANYWHERE TO SWITCH MAIN NAV TABS (v54.1)
+   - Swipe left  -> next tab (same order as the nav bar)
+   - Swipe right -> previous tab
+   - Uses touch events (not pointer events): on phones the browser cancels
+     pointer events as soon as a pan starts, which broke swipes.
+   - Trackpad / shift+wheel horizontal scroll also switches tabs.
+   - Ignored: inputs, pattern pads, Khata swipe cards, horizontal scrollers,
+     open popups, touches starting within 24px of a screen edge, multi-finger.
+============================================================ */
+(function setupNavSwipe() {
+  const SWIPE_MIN_X = 60;    // px of horizontal travel needed
+  const SWIPE_MAX_Y = 80;    // max vertical drift allowed
+  const SWIPE_MAX_MS = 700;  // must be a quick flick
+  const EDGE_ZONE = 24;      // ignore touches starting this close to the screen edge
+  const WHEEL_MIN_X = 40;    // trackpad horizontal travel needed
+  const WHEEL_COOLDOWN = 700;
+
+  const SKIP_SELECTOR = [
+    'input', 'textarea', 'select', 'canvas', '[contenteditable="true"]',
+    '#mainNavTabBar', '.tab-bar', '.filter-chips', '.settings-sub-bar',
+    '.sec-action-row', '.stk-trigger-row', '.kh-pair-row',
+    '.swipe-wrap', '#jPatternWrap', '#tcPatternWrap', '#jPatternPad', '#tcPatternPad'
+  ].join(',');
+
+  // true if the element sits inside something that scrolls sideways
+  function insideHorizontalScroller(el) {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 2) {
+        const ox = getComputedStyle(n).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+    }
+    return false;
+  }
+
+  // no swipe while the app shell is hidden or any popup/modal is open
+  function navSwipeBlocked() {
+    const shell = document.getElementById('mainAppShell');
+    if (!shell || shell.style.display === 'none') return true;
+    return Array.from(document.querySelectorAll('.modal-curtain'))
+      .some(m => getComputedStyle(m).display !== 'none');
+  }
+
+  // tab ids in the order they appear in the nav bar
+  function getNavTabOrder() {
+    return Array.from(document.querySelectorAll('#mainNavTabBar [data-tab]'))
+      .map(b => b.getAttribute('data-tab'));
+  }
+
+  function swipeNavigate(dir) { // +1 = next tab (swipe left), -1 = previous (swipe right)
+    const order = getNavTabOrder();
+    const idx = order.indexOf(activeTabId);
+    if (idx === -1) return;
+    const target = order[idx + dir];
+    if (target === undefined) return; // first/last tab: stay put
+
+    switchTab(target);
+
+    // slide the new page in from the side the finger moved toward
+    const paneId = 'pane' + target.charAt(0).toUpperCase() + target.slice(1);
+    const pane = document.getElementById(paneId);
+    if (pane) {
+      const cls = dir > 0 ? 'nav-slide-l' : 'nav-slide-r';
+      pane.classList.remove('nav-slide-l', 'nav-slide-r');
+      void pane.offsetWidth; // restart animation
+      pane.classList.add(cls);
+      pane.addEventListener('animationend', () => pane.classList.remove(cls), { once: true });
+    }
+  }
+
+  // ---- touch (phones / tablets) ----
+  let g = null;       // gesture in progress: {x, y, t}
+  let multi = false;  // a second finger touched during this gesture
+
+  document.addEventListener('touchstart', e => {
+    if (g || e.touches.length > 1) { multi = true; return; }
+    const touch = e.touches[0];
+    if (!touch) return;
+    if (touch.clientX < EDGE_ZONE || touch.clientX > window.innerWidth - EDGE_ZONE) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
+    g = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    multi = false;
+  }, { passive: true });
+
+  document.addEventListener('touchend', e => {
+    if (!g) return;
+    if (e.touches.length > 0) { multi = true; return; } // another finger still down
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - g.x;
+    const dy = touch.clientY - g.y;
+    const dt = Date.now() - g.t;
+    const isSwipe = !multi
+      && Math.abs(dx) >= SWIPE_MIN_X
+      && Math.abs(dx) > Math.abs(dy) * 1.5
+      && Math.abs(dy) <= SWIPE_MAX_Y
+      && dt <= SWIPE_MAX_MS;
+    g = null;
+    if (isSwipe) swipeNavigate(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  document.addEventListener('touchcancel', () => { g = null; }, { passive: true });
+
+  // ---- trackpad / shift+wheel horizontal scroll (laptops, desktops) ----
+  let wheelLockUntil = 0;
+  document.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) < WHEEL_MIN_X || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 2) return;
+    if (Date.now() < wheelLockUntil) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
+    wheelLockUntil = Date.now() + WHEEL_COOLDOWN;
+    swipeNavigate(e.deltaX > 0 ? 1 : -1);
+  }, { passive: true });
+})();
