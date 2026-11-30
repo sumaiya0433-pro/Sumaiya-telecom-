@@ -1,0 +1,148 @@
+SUMAIYA TELECOM WebApp v27 upgrade
+
+Included:
+- Staff can open Cashbook when staff link permissions.cash == true.
+- Staff can add new Cash In / Cash Out entries when permissions.canAdd == true.
+- Staff can read cash_entries and cannot edit/delete existing cash_entries.
+- Owner keeps full access.
+- Existing owner cash records in data/cash are copied into cash_entries during owner cloud sync.
+- Staff cash entries use sumaiya_telecom_shops/{ownerUid}/cash_entries/{entryId}.
+- Attendance/staff module remains read-only for staff in the UI and Firestore rules.
+
+IMPORTANT DEPLOYMENT:
+1. Replace the current app files with index.html, app.js, styles.css from this ZIP.
+2. Publish firestore.rules in Firebase Console > Firestore Database > Rules.
+3. In the owner account, open the app online and wait for Cloud Synced. This migrates existing cash records to cash_entries.
+4. In Staff Management, enable Cashbook permission and canAdd for the required staff, then save the staff record.
+5. Test with a staff login: add one Cash In and one Cash Out; verify edit/delete controls are absent.
+
+Note: Firestore Security Rules supported version is 2; rules_version = '3' is not supported.
+
+SYNC RETRY FIX v27.1:
+- Staff cloud sync now reads only the staff attendance document (read-only), matching firestore.rules.
+- Staff accounts no longer attempt transactions/writes against attendance or other owner-only module documents.
+- Cashbook remains on the separate cash_entries collection and staff can append new entries only when permissions.cash and permissions.canAdd are enabled.
+- Owner sync behavior remains unchanged.
+
+FIX v27.2:
+- Staff cash entries now use the staffName stored in the staff link, matching firestore.rules. Fixes "Cash entry save failed" for staff.
+- Shop root document meta is written only by the owner (staff with Settings+Edit no longer hit permission-denied on sync).
+- Staff sign-in no longer falls back to a hardcoded owner name when displayName is missing.
+
+FIX v27.3:
+- Khata ledger ("Open Khata") now opens as a full-screen view instead of a small popup. Use "Back to Khata" to return.
+- New RETURN entry in the ledger: customer return reduces what the customer owes; supplier return reduces what you owe. Balance, statement PDF and totals update automatically.
+- Realistic walking lion mascot near the app title (inline SVG + CSS, lightweight, respects reduced-motion).
+- No Firestore rules change needed.
+
+FIX v27.4:
+- Khata: the "Back to Khata" view closes on the browser/swipe back button (returns to the Khata list).
+- Stock: Stock Dashboard and Stock Categories are collapsed by default as expandable buttons; the search bar is always visible on entry.
+- Return entries show a distinct amber "RETURN" chip with an arrow icon and an amber left border.
+- Job Sheets and TC/Service: photo can be added, changed or removed from the Edit form even after saving.
+- Job and TC slip PDFs always print the attached photo (on its own page if the slip has no room).
+
+FIX v27.5:
+- All popups (Khata entry, Edit, Delete confirm, Slip, PDF, Stock forms, Staff, Cashbook, Settings popups) open full-screen with a "Back" bar at the top. The photo viewer stays as an overlay.
+- v27.5 update: "Back" bar removed from full-screen popups. Navigation is by swipe/browser back (popups stay full-screen; cancel buttons still close them).
+- v27.6: Swipe/browser back closes only the topmost open popup (not the whole section).
+- v27.6: Cashbook entry, report, PDF-type popups and Cashbook delete confirm are small centered popups (legacy style). Khata, Stock and all other popups stay full-screen.
+
+FIX v28:
+- Job Sheets: category tabs Pickup / Delivery (with counts) above the list. Each card shows its category.
+- TC / Service: category tabs Submit / Collect (with counts) above the list.
+- Card status chips (Paid/Unpaid, Pickup/Delivery, Submit/Collect) are display-only. Change them only from the ✏️ Edit screen.
+- New job/TC sheet opens in the tab matching its category after saving.
+- Stock: Stock Dashboard and Stock Categories & Low Alert are two independent trigger buttons placed directly above the item list. Each opens/closes only its own panel.
+- Cashbook dashboard (hero card) uses the active app theme colors instead of fixed white.
+- No Firestore rules change needed. No data migration needed.
+
+FIX v29:
+- Cashbook IN/OUT calculator, Cashbook report and related popups now follow the active app theme (no fixed white). Printed statement/slip documents keep their paper look.
+- Swipe / browser back: every popup, Khata ledger and tab change has its own history step. Back closes the top popup or returns to the previous tab, instead of exiting the app. Press back twice on the first screen to exit (unchanged).
+- Settings: removed the "6. Menu" sub-tab. Dashboard "⚙️ Customize Options" still sets order, show/hide and default page.
+- Job Sheet and Tc/Service forms: "📱 Contacts" button fills Name and Mobile from the phone contact list (same as Khata).
+- Edit Job / Tc form: "📸 Take Live Photo (Camera)" button; the captured photo is shown immediately and saved when you press Save.
+
+FIX v30 (cloud sync):
+- Owner cash entries ab sirf naye/badle hue entries hi cloud par likhe jaate hain (pehle har sync par saari entries likhi jaati thi, jo Firestore daily write limit jaldi khatam karta tha).
+- Sync fail hone par retry ab backoff ke saath hota hai (20s, 40s, 80s ... max 10 min), pehle har 20s par retry hota tha.
+- Permission ya Firebase quota error par lamba wait hota hai, aur quota khatam hone par alag, saaf message dikhta hai.
+- Firestore rules ya data structure mein koi change nahi.
+
+FIX v31 (sync stuck on "Syncing..."):
+- Cash read/write aur meta read/write par time limit lagaayi. Pehle network slow/offline hone par ye calls kabhi khatam nahi hote the, aur status "Syncing..." par atak jaata tha.
+- Internet band hone par status "Offline" dikhta hai.
+
+FIX v32 (diagnostics + safety net for "Syncing..."):
+- 75 second se zyada chalne wala sync automatically "Sync Retry" par aata hai aur dobara queue hota hai.
+- Browser console mein har sync ka start, end, time aur fail hone wale steps dikhte hain ([sync] prefix).
+
+FIX v33 (on-screen sync log):
+- Settings > Backup mein "Cloud Sync Log" box: har sync ka start, end, timeout, status aur fail hone wale steps dikhte hain.
+- "📋 Copy Log" se text copy hota hai, "🔄 Sync Ab" se sync dobara chalta hai.
+
+FIX v34 (sync loop diagnostics):
+- Har cloud push ka caller log mein dikhta hai ("PUSH by: ..."), taaki sync loop ka source pakda ja sake.
+
+FIX v35 (quota pause):
+- Firebase "resource-exhausted" (daily limit) error aane par cloud sync automatic ruk jaata hai, aur status par "⏸ Cloud limit khatam, reset tak sync ruka hai" dikhta hai.
+- Pause 1 ghante ka hai. Ye pause app reload ke baad bhi yaad rehta hai. Har 1 ghante mein ek check hota hai, aur limit reset hone par sync apne aap shuru ho jaata hai.
+- Pause ke dauran local save (phone par) poori tarah chalta hai. Changes cloud par reset ke baad jaate hain.
+- Settings → Backup ka "🔄 Sync Ab" pause mein bhi manually check karta hai.
+- Cash entries ka quota error bhi pause trigger karta hai.
+
+FIX v36 (live camera auto-compress):
+- Live camera se li gayi photo capture ke turant baad compress hoti hai (max 800px, JPEG 0.7). Full-size image save nahi hoti.
+- Compressed size toast mein dikhta hai (jaise "Photo compress hua: 96 KB").
+- Har camera context (job, tc, editJob, stock, phonedeal, ledger, calc, clockbg, staff) ki photo pehle se apne handler mein bhi resize hoti hai, wo waisa hi hai.
+
+FIX v37 (compact stock dashboard + item cards):
+- Stock Dashboard, Categories panel and item cards are smaller: tighter padding and margins, smaller tiles and text.
+- Stock item cards arrange in a grid: 3-4 per row on desktop/wide screens, a compact single column on mobile.
+- "+ Add Spare Part / Component" button is compact (auto width, centered) and now sits between the dashboard/category panels and the item list.
+- Layout-only change (styles.css and index.html). No JS logic, click handlers or data bindings changed. No Firestore rules change needed.
+
+FIX v38 (staff entry stamp):
+- Every NEW Job, TC, Khata party, Khata ledger entry, Phone Deal, Stock item, Stock IN/OUT log and Owner Cashbook entry stores enteredBy (name), enteredByEmail, enteredRole (STAFF/OWNER) and enteredAt.
+- Cards show "✍️ Entry by: <name> (Staff)". Edits do not change the stamp.
+- Staff cashbook entries keep staffName (Firestore rules require it). No Firestore rules change needed.
+- See SCHEMA_STAFF_STAMP.md for the schema.
+
+FIX v38.1 (compact layout across modules):
+- Stock: "Add Spare Part" is a small square button between the dashboard/category panels and the item list.
+- Khata, Job Sheets, TC/Service and Phone Deals lists: tighter cards and a responsive grid (3-4 per line on desktop, compact stack on mobile).
+- Khata top dashboard strip is more compact.
+- Staff/owner name stamp is also added to advance cash entries created with Job and TC.
+- Layout changes are CSS only. No JS logic, click handlers, data bindings or Firestore rules changed.
+
+FIX v39 (Stock top row):
+- Stock Dashboard, "+ Add Spare" and Categories are one line (grid 1fr | 72px | 1fr) with equal spacing.
+- Add Spare button is square-ish and the same height as the two toggle buttons.
+- Panels open below the row. The button label is "Add Spare" (title keeps the full text). The onclick and IDs are unchanged.
+
+FIX v40 (action rows):
+- Job Sheets: [+ New Job] [Pickup] [Delivery] in one horizontal row.
+- TC/Service: [+ New TC/Service] [Submit] [Collect] in one horizontal row.
+- Phone Deals: [Buy Phone] [Sell Phone] [Old / New Bill] in one row. All Bills / Sold Phones / Purchased Phones filter chips removed.
+- Buy Phone / Sell Phone open the bill form with the type preset (BUY / SELL). Saved bills log into the list and Cashbook as before.
+- Staff without Add permission: the New Job / New TC buttons are hidden (same as the form).
+- Stock row (v39) unchanged.
+
+FIX v41:
+- Cashbook: entry cards are more compact (smaller padding, text and gaps).
+- Khata: "Customers" + "+ Add Customer" and "Suppliers" + "+ Add Supplier" sit inline in one row. Labels shortened to "Customers" / "Suppliers". Add buttons still follow the Add permission; tabs are always visible.
+- Phone Bill: only "Buy Phone" and "Sell Phone" tabs (filter the list; tap the active tab again to show all). The "Old / New Bill" create button is removed, so new bills cannot be created. Existing bills can still be edited.
+- Header: the walking lion is replaced by an animated technician repairing a phone (inline SVG, respects reduced motion).
+
+FIX v42 (Phone Bill row):
+- Row is now: [Buy Phone] [Sell Phone] [Old / New Phone Sell & Buy Bill] [Exit Bill].
+- The Bill Create button is restored with its original label and behaviour (opens/closes the bill form; Add permission still applies).
+- Exit Bill closes any open bill form and returns to the home (default) screen.
+- Buy/Sell tabs stay visible for all users, including staff without Add permission.
+
+FIX v53 (Staff List & Salary Dashboard Fixes):
+- Full Access staff now see all staff cards, search bar, filter chips, and the "+ ADD STAFF" button (previously treated as attendance-only and restricted to 1 card).
+- Adding a new staff member automatically resets active search/filter chips so the newly added staff card appears immediately.
+- Search inputs are excluded from UI state persistence so old search queries do not hide staff cards after reload.
+- Marked attendance days (P/H/PL) are always counted toward staff salary financials even if marked prior to startDate.
