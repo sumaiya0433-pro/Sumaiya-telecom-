@@ -1314,6 +1314,7 @@ function _applyCloudSnapshotInner(d) {
     localStorage.setItem(ST_CLOCK_PREF_KEY, JSON.stringify(clockPrefs));
     applyClockPreferences();
   }
+  try { reconcileUpiFromCloud(d); } catch (e) {}
   if (Array.isArray(d.navOptionsConfig) && d.navOptionsConfig.length > 0) {
     const validIds = new Set(DEFAULT_NAV_OPTIONS.map(x => x.id));
     const migrated = d.navOptionsConfig.map(x => {
@@ -1628,6 +1629,7 @@ async function runCloudSync(force) {
   let metaCloud = {};
   try {
     try { const ms = await withSyncTimeout(docRef.get(), 20000, 'meta-read'); if (ms.exists) metaCloud = ms.data() || {}; } catch (e) {}
+    try { reconcileUpiFromCloud(metaCloud); } catch (e) {}
 
     const mods = SHOP_MODULES.filter(m =>
       (canReadModule(m) || (currentRoleContext.isStaff && m.key === 'recycleBin' && canWriteModule(m)))
@@ -1754,7 +1756,7 @@ async function runCloudSync(force) {
 
     // Meta (clock, menu, stock categories): local wins when edited on this device, else take cloud's
     // Owner-only meta (theme, auto attendance): sirf owner likhta hai, staff hamesha cloud ki value leta hai
-    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig };
+    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, ...buildUpiSharedForCloud() };
     const canWriteMeta = isOwner || (!!(currentRoleContext.permissions && currentRoleContext.permissions.settings) && !!(currentRoleContext.permissions && currentRoleContext.permissions.canEdit));
     const ownerMeta = {};
     if (isOwner && shopTheme && (shopThemeDirty || metaCloud.shopTheme === undefined)) ownerMeta.shopTheme = shopTheme;
@@ -1765,6 +1767,7 @@ async function runCloudSync(force) {
         const meta = { updatedAt: now, ...cleanForCloud(metaLocal), ...ownerMeta };
         if (isOwner) { meta.ownerEmail = currentUser.email; meta.ownerName = currentUser.name; }
         if (isOwner && failed.length === 0) SHOP_LEGACY_FIELDS.forEach(f => { if (metaCloud[f] !== undefined) meta[f] = firebase.firestore.FieldValue.delete(); });
+        if (isOwner) ['upiRx', 'upiHidden'].forEach(f => { if (metaCloud[f] !== undefined) meta[f] = firebase.firestore.FieldValue.delete(); });
         await withSyncTimeout(docRef.set(meta, { merge: true }), 20000, 'meta-write');
         if ('shopTheme' in ownerMeta) shopThemeDirty = false;
         if ('autoAttendance' in ownerMeta) autoAttDirty = false;
@@ -2741,7 +2744,7 @@ function bootStore() {
 }
 
 // Owner ka theme cloud (shop meta) mein save hota hai; staff ka UI usi theme ko follow karta hai.
-const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold'];
+const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple'];
 let shopTheme = '';            // owner ka chuna hua theme (cloud wala)
 let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
 
@@ -2796,9 +2799,9 @@ function startThemeAutoRotation() {
   const multiplier = cfg.unit === 'hours' ? 3600000 : cfg.unit === 'seconds' ? 1000 : 60000;
   const delay = Math.max(1000, cfg.interval * multiplier);
   themeAutoTimer = setTimeout(() => {
-    const ids = THEME_IDS.filter(x => x !== 'transparent');
+    const pool = getThemePool();
     const current = document.body.getAttribute('data-theme') || 'amber';
-    const next = ids[(Math.max(0, ids.indexOf(current)) + 1) % ids.length];
+    const next = pool[(pool.indexOf(current) + 1) % pool.length];
     setTheme(next);
     startThemeAutoRotation();
   }, delay);
@@ -2806,6 +2809,209 @@ function startThemeAutoRotation() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') startThemeAutoRotation();
 });
+// ---------- Auto-switch theme pool (Settings > Theme > Edit / Select Themes) ----------
+// Default = sabhi themes except 'transparent' (purana behaviour). Saved per device.
+const THEME_POOL_KEY = 'st_theme_auto_pool_v1';
+function getThemePool() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(THEME_POOL_KEY) || 'null'); } catch(e) {}
+  const valid = Array.isArray(saved) ? saved.filter(id => THEME_IDS.includes(id)) : [];
+  if (valid.length) return THEME_IDS.filter(id => valid.includes(id));
+  return THEME_IDS.filter(id => id !== 'transparent');
+}
+function saveThemePool(list) {
+  try { localStorage.setItem(THEME_POOL_KEY, JSON.stringify(THEME_IDS.filter(id => list.includes(id)))); } catch(e) {}
+}
+function getThemeLabel(id) {
+  const b = document.querySelector('#themeGrid .theme-card[data-theme-id="' + id + '"] b');
+  return b ? b.innerText.trim() : id;
+}
+function updateThemePoolCount(n) {
+  const el = document.getElementById('themePoolCount');
+  if (el) el.innerText = n + ' theme(s) auto-switch mein selected';
+}
+function toggleThemePoolPanel() {
+  const panel = document.getElementById('themePoolPanel');
+  if (!panel) return;
+  const open = panel.style.display === 'none';
+  panel.style.display = open ? 'block' : 'none';
+  if (open) renderThemePoolList();
+}
+function renderThemePoolList() {
+  const list = document.getElementById('themePoolList');
+  if (!list) return;
+  const pool = getThemePool();
+  list.innerHTML = THEME_IDS.map(id =>
+    '<label class="toggle-row" style="border-bottom:none; padding:5px 0; font-size:11px; gap:6px;">' +
+    '<span>' + getThemeLabel(id) + '</span>' +
+    '<input type="checkbox" data-pool-id="' + id + '"' + (pool.includes(id) ? ' checked' : '') + ' onchange="onThemePoolToggle(this)">' +
+    '</label>'
+  ).join('');
+  updateThemePoolCount(pool.length);
+}
+function onThemePoolToggle(el) {
+  const id = el.getAttribute('data-pool-id');
+  let pool = getThemePool();
+  if (el.checked) {
+    if (!pool.includes(id)) pool.push(id);
+  } else {
+    if (pool.length <= 1 && pool.includes(id)) {
+      el.checked = true;
+      showToast('Kam se kam 1 theme selected rehna zaroori hai.');
+      return;
+    }
+    pool = pool.filter(x => x !== id);
+  }
+  saveThemePool(pool);
+  updateThemePoolCount(getThemePool().length);
+}
+function setThemePoolAll(all) {
+  if (all) {
+    saveThemePool(THEME_IDS.slice());
+  } else {
+    // None: kam se kam 1 zaroori hai, isliye current theme chhod diya jaata hai
+    const cur = document.body.getAttribute('data-theme') || 'amber';
+    saveThemePool([THEME_IDS.includes(cur) ? cur : THEME_IDS[0]]);
+    showToast('Sirf current theme selected hai (kam se kam 1 zaroori).');
+  }
+  renderThemePoolList();
+}
+
+// ---------- Live Temperature UI Effect (Nandigram) ----------
+// Alag overlay layer hai; existing clock weather FX / themes / layout ko nahi chhedta.
+const LIVE_TEMP_KEY = 'st_live_temp_fx_v1';
+const LIVE_TEMP_LOC = { lat: 22.03, lng: 87.72, name: 'Nandigram' };
+const LIVE_TEMP_RULES = { decColdBelow: 25, coldBelow: 15, hotAtOrAbove: 35 }; // °C
+let liveTempState = null;   // { tempC, code }
+let liveTempPreview = '';   // sirf is session mein, save nahi hota
+let liveTempTimer = null;
+
+function getLiveTempSettings() {
+  try { return { enabled: false, ...JSON.parse(localStorage.getItem(LIVE_TEMP_KEY) || '{}') }; }
+  catch(e) { return { enabled: false }; }
+}
+function saveLiveTempSettings(s) {
+  try { localStorage.setItem(LIVE_TEMP_KEY, JSON.stringify(s)); } catch(e) {}
+}
+function isRainCode(code) {
+  return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+}
+function liveTempConditionText(code) {
+  if (code >= 95) return 'Thunderstorm';
+  if (isRainCode(code)) return 'Rain';
+  if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'Snow';
+  if (code >= 1 && code <= 48) return 'Cloudy';
+  return 'Clear';
+}
+function liveTempEffectFor(tempC, code, date) {
+  const isDecember = date.getMonth() === 11;
+  if (isDecember && tempC < LIVE_TEMP_RULES.decColdBelow) return 'cold';  // December rule
+  if (isRainCode(code)) return 'rain';
+  if (tempC >= LIVE_TEMP_RULES.hotAtOrAbove) return 'hot';
+  if (tempC < LIVE_TEMP_RULES.coldBelow) return 'cold';
+  return 'pleasant';
+}
+async function fetchLiveTempWeather() {
+  if (document.visibilityState === 'hidden') return;
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LIVE_TEMP_LOC.lat +
+                '&longitude=' + LIVE_TEMP_LOC.lng + '&current=temperature_2m,weather_code';
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data && data.current) {
+      liveTempState = {
+        tempC: Math.round(Number(data.current.temperature_2m)),
+        code: Number(data.current.weather_code)
+      };
+    }
+  } catch(e) { /* network nahi hai: purani state hi dikhegi */ }
+  renderLiveTempFx();
+}
+function buildLiveTempParticles(fx) {
+  const r = (a, b) => (a + Math.random() * (b - a));
+  let h = '';
+  if (fx === 'rain') {
+    for (let i = 0; i < 26; i++)
+      h += '<i class="ltfx-drop" style="left:' + r(0,100).toFixed(1) + '%;animation-duration:' + r(0.6,1.2).toFixed(2) + 's;animation-delay:-' + r(0,2).toFixed(2) + 's"></i>';
+  } else if (fx === 'cold') {
+    for (let i = 0; i < 22; i++)
+      h += '<i class="ltfx-flake" style="left:' + r(0,100).toFixed(1) + '%;font-size:' + r(8,16).toFixed(0) + 'px;animation-duration:' + r(5,9).toFixed(2) + 's;animation-delay:-' + r(0,8).toFixed(2) + 's">❄</i>';
+  } else if (fx === 'hot') {
+    h += '<i class="ltfx-heat"></i>';
+    for (let i = 0; i < 10; i++)
+      h += '<i class="ltfx-mote" style="left:' + r(0,100).toFixed(1) + '%;animation-duration:' + r(5,9).toFixed(2) + 's;animation-delay:-' + r(0,8).toFixed(2) + 's">✦</i>';
+  } else {
+    for (let i = 0; i < 8; i++)
+      h += '<i class="ltfx-leaf" style="left:' + r(0,100).toFixed(1) + '%;animation-duration:' + r(9,14).toFixed(2) + 's;animation-delay:-' + r(0,12).toFixed(2) + 's">🍃</i>';
+  }
+  return h;
+}
+function ensureLiveTempLayer() {
+  let el = document.getElementById('liveTempFxLayer');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'liveTempFxLayer';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function liveTempEffectName(s) {
+  if (liveTempPreview) return liveTempPreview + ' (preview)';
+  if (!s.enabled) return 'off';
+  if (!liveTempState) return 'off';
+  return liveTempEffectFor(liveTempState.tempC, liveTempState.code, new Date());
+}
+function renderLiveTempFx() {
+  const s = getLiveTempSettings();
+  const layer = ensureLiveTempLayer();
+  const fx = liveTempPreview || (s.enabled && liveTempState ? liveTempEffectFor(liveTempState.tempC, liveTempState.code, new Date()) : '');
+  if (fx) {
+    layer.style.display = 'block';
+    if (layer.dataset.fx !== fx) {
+      layer.dataset.fx = fx;
+      layer.innerHTML = buildLiveTempParticles(fx);
+    }
+  } else {
+    layer.style.display = 'none';
+    layer.dataset.fx = '';
+    layer.innerHTML = '';
+  }
+  layer.classList.toggle('is-paused', document.visibilityState === 'hidden');
+
+  const line = document.getElementById('liveTempStatusLine');
+  if (line) {
+    if (liveTempState) {
+      line.innerText = LIVE_TEMP_LOC.name + ': ' + liveTempState.tempC + '°C, ' +
+        liveTempConditionText(liveTempState.code) + ' • Live effect: ' + liveTempEffectName(s);
+    } else {
+      line.innerText = LIVE_TEMP_LOC.name + ': weather load nahi hua (internet check karein) • Live effect: ' + liveTempEffectName(s);
+    }
+  }
+}
+function setLiveTempFxEnabled(on) {
+  const s = getLiveTempSettings();
+  s.enabled = !!on;
+  saveLiveTempSettings(s);
+  renderLiveTempFx();
+  showToast(on ? 'Live Temperature effect ON' : 'Live Temperature effect OFF');
+}
+function setLiveTempPreview(v) {
+  liveTempPreview = v || '';
+  renderLiveTempFx();
+}
+function initLiveTempFx() {
+  const s = getLiveTempSettings();
+  const cb = document.getElementById('liveTempFxEnabled');
+  if (cb) cb.checked = !!s.enabled;
+  fetchLiveTempWeather();
+  if (!liveTempTimer) liveTempTimer = setInterval(fetchLiveTempWeather, 600000);
+}
+document.addEventListener('visibilitychange', () => {
+  const layer = document.getElementById('liveTempFxLayer');
+  if (layer) layer.classList.toggle('is-paused', document.visibilityState === 'hidden');
+  if (document.visibilityState === 'visible') fetchLiveTempWeather();
+});
+
 function switchTab(tab, fromSystem) {
   if (!hasPerm(tab)) { showToast('Permission denied.'); return; }
   if (!fromSystem) _userNavigated = true;
@@ -3090,7 +3296,7 @@ function saveCashbookCalcEntry() {
     }
   }
   if (!currentRoleContext.isStaff && editIdxStr !== '') safeSave('st_cash_ios_v3', cashData);
-  if (editIdxStr === '' && calcTxType === 'IN' && calcPayMode === 'ONLINE') { try { addUpiRxFromCash(amt, desc); announcePaymentReceived(amt); } catch (e) {} }
+  if (editIdxStr === '' && calcTxType === 'IN' && calcPayMode === 'ONLINE') { try { announcePaymentReceived(amt); } catch (e) {} }
   document.getElementById('cashFilterDate').value = date;
   closeCashbookCalcModal();
   renderCashCards();
@@ -3524,18 +3730,7 @@ function renderStaffList() {
   });
 
   const container = document.getElementById('staffCardsList');
-  if (isAttendanceOnlyStaff()) {
-    const email = (currentUser && currentUser.email || '').toLowerCase();
-    const mine = staffData.filter(st => (st.email || '').toLowerCase() === email);
-    if (!mine.length) { container.innerHTML = `<div class="form-card" style="text-align:center;padding:24px;color:var(--text-sub);">Attendance record not linked to this login. Please contact the owner.</div>`; return; }
-    container.innerHTML = mine.map(st => {
-      const code = (st.attendance && st.attendance[attDate]) || '';
-      const label = ({P:'Present',A:'Absent',H:'Half Day',PL:'Paid Leave'})[code] || 'Not Marked';
-      const color = ({P:'#16a34a',A:'#dc2626',H:'#d97706',PL:'#64748b'})[code] || 'var(--text-sub)';
-      return `<div class="staff-card"><div class="staff-card-top"><div style="display:flex;align-items:center;gap:10px;"><div class="staff-avatar">${staffAvatarInner(st)}</div><div><div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(st.name)}</div><div style="font-size:11px;color:var(--text-sub);">My Attendance · ${escapeHtml(attDate)}</div></div></div><b style="color:${color};">${label}${code ? ' ('+code+')' : ''}</b></div></div>`;
-    }).join('');
-    return;
-  }
+  if (isAttendanceOnlyStaff()) { renderStaffSelfAttendance(); return; }
   if (filtered.length === 0) {
     container.innerHTML = `<div class="form-card" style="text-align:center; color:var(--text-sub); padding:24px;">No staff found. Click <b>"+ ADD STAFF"</b> to add staff with their Email ID.</div>`;
     return;
@@ -6973,6 +7168,7 @@ window.addEventListener('DOMContentLoaded', () => {
   loadClockPreferences();
   fetchLiveShopWeather();
   setInterval(fetchLiveShopWeather, 600000);
+  initLiveTempFx();
   setInterval(updateLiveClockTick, 1000);
 
   // ---- Persistent login: no repeated sign-in after browser close / back ----
@@ -7688,9 +7884,6 @@ function getUpiPrefs() {
   }
 }
 
-function setUpiPrefs(p) {
-  try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(p)); } catch (e) {}
-}
 
 function syncSettingsTopCard() {
   const hideEl = document.getElementById('chkHideClock');
@@ -7759,7 +7952,6 @@ function openUpiQrModal() {
   document.getElementById('upiQrAmount').value = '';
   m.style.display = 'flex';
   renderUpiQr();
-  renderUpiRx();
 }
 
 function closeUpiQrModal() {
@@ -7877,21 +8069,85 @@ function closeUpiSettingsModal() {
 }
 
 // Received payments history (per owner, stored on this device)
-function getUpiRx() {
-  try {
-    const r = localStorage.getItem(userKey('st_upi_rx_v1'));
-    const arr = r ? JSON.parse(r) : [];
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) { return []; }
-}
-function setUpiRx(arr) {
-  try { localStorage.setItem(userKey('st_upi_rx_v1'), JSON.stringify(arr)); } catch (e) {}
-}
 
 
 
-// Basic calculator (popup, theme-matched)
+
+
+// ---------- v58: modern calculator ----------
 let _bcExpr = '';
+let _bcAnswered = false;
+let _bcLastExpr = '';
+const BC_OPS = '+-*/';
+const bcPretty = s => s.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+
+function bcEval(expr) {
+  const cleaned = String(expr || '').replace(/[+\-*/.]+$/, '');
+  if (!cleaned || !/^[0-9+\-*/.]+$/.test(cleaned)) return null;
+  try {
+    const r = Function('"use strict"; return (' + cleaned + ')')();
+    if (!Number.isFinite(r)) return null;
+    return Math.round(r * 1e8) / 1e8;
+  } catch (e) { return null; }
+}
+
+function bcRender() {
+  const ex = document.getElementById('bcExpr');
+  const d = document.getElementById('bcDisplay');
+  if (!d) return;
+  if (ex) ex.innerText = _bcAnswered ? (bcPretty(_bcLastExpr) + ' =') : (_bcExpr ? bcPretty(_bcExpr) : '');
+  if (!_bcExpr) { d.innerText = '0'; return; }
+  const v = bcEval(_bcExpr);
+  if (v === null) { d.innerText = /\/0(?!\d)/.test(_bcExpr) ? 'Error' : '0'; return; }
+  d.innerText = String(v);
+}
+
+function bcPress(ch) {
+  if (_bcAnswered) {
+    _bcAnswered = false;
+    if (!BC_OPS.includes(ch) && ch !== '%') _bcExpr = '';
+  }
+  if (ch === '%') {
+    if (!_bcExpr || BC_OPS.includes(_bcExpr.slice(-1))) return;
+    _bcExpr += '/100';
+    bcRender();
+    return;
+  }
+  if (BC_OPS.includes(ch)) {
+    if (!_bcExpr) { if (ch !== '-') return; }
+    else {
+      const last = _bcExpr.slice(-1);
+      if (BC_OPS.includes(last) && !(ch === '-' && last !== '-')) _bcExpr = _bcExpr.slice(0, -1);
+    }
+  }
+  if (ch === '.') {
+    const seg = _bcExpr.split(/[+\-*/]/).pop();
+    if (seg.includes('.')) return;
+    if (seg === '') _bcExpr += '0';
+  }
+  if (_bcExpr.length >= 24) return;
+  _bcExpr += ch;
+  bcRender();
+}
+
+function bcBack() {
+  if (_bcAnswered) { bcClear(); return; }
+  _bcExpr = _bcExpr.slice(0, -1);
+  bcRender();
+}
+
+function bcClear() { _bcExpr = ''; _bcAnswered = false; _bcLastExpr = ''; bcRender(); }
+
+function bcEqual() {
+  if (!_bcExpr || _bcAnswered) return;
+  const v = bcEval(_bcExpr);
+  if (v === null) { showToast('Calculation sahi nahi hai'); return; }
+  _bcLastExpr = _bcExpr;
+  _bcExpr = String(v);
+  _bcAnswered = true;
+  bcRender();
+}
+
 function openBasicCalc() {
   const m = document.getElementById('basicCalcModal'); if (!m) return;
   m.style.display = 'flex';
@@ -7900,87 +8156,101 @@ function openBasicCalc() {
 function closeBasicCalc() {
   const m = document.getElementById('basicCalcModal'); if (m) m.style.display = 'none';
 }
-function bcRender() {
-  const d = document.getElementById('bcDisplay');
-  if (d) d.innerText = _bcExpr ? _bcExpr.replace(/\*/g, '×').replace(/\//g, '÷') : '0';
-}
-function bcPress(ch) {
-  const ops = '+-*/';
-  if (ops.indexOf(ch) !== -1) {
-    if (!_bcExpr) { if (ch !== '-') return; }
-    else if (ops.indexOf(_bcExpr.slice(-1)) !== -1) { _bcExpr = _bcExpr.slice(0, -1); }
-  }
-  if (ch === '.') {
-    const seg = _bcExpr.split(/[+\-*/]/).pop();
-    if (seg.indexOf('.') !== -1) return;
-    if (seg === '') _bcExpr += '0';
-  }
-  if (_bcExpr.length >= 24) return;
-  _bcExpr += ch;
-  bcRender();
-}
-function bcBack() { _bcExpr = _bcExpr.slice(0, -1); bcRender(); }
-function bcClear() { _bcExpr = ''; bcRender(); }
-function bcEqual() {
-  if (!_bcExpr) return;
-  const cleaned = _bcExpr.replace(/[+\-*/.]+$/, '');
-  if (!cleaned || !/^[0-9+\-*/.]+$/.test(cleaned)) { showToast('Calculation sahi nahi hai'); return; }
-  try {
-    const r = Function('"use strict"; return (' + cleaned + ')')();
-    if (!Number.isFinite(r)) { showToast('Calculation sahi nahi hai'); return; }
-    _bcExpr = String(Math.round(r * 100000000) / 100000000);
-  } catch (e) {
-    showToast('Calculation sahi nahi hai');
-    return;
-  }
-  bcRender();
+
+// Keyboard support while the calculator is open
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('basicCalcModal');
+  if (!m || m.style.display !== 'flex') return;
+  if (/^[0-9.+\-*/%]$/.test(e.key)) { e.preventDefault(); bcPress(e.key); }
+  else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); bcEqual(); }
+  else if (e.key === 'Backspace') { e.preventDefault(); bcBack(); }
+  else if (e.key === 'Escape') closeBasicCalc();
+});
+
+// ---------- v58: UPI data shared with staff via the shop cloud doc ----------
+// Owner edits: UPI ID, QR background, hidden history ids. History itself = owner's ONLINE IN cashbook entries.
+// Staff cannot read the cashbook, so the owner also publishes a history snapshot in the shop doc.
+
+function setUpiPrefs(p) {
+  const data = {
+    upiId: (p && p.upiId) || '',
+    payee: (p && p.payee) || 'Sumaiya Telecom',
+    voice: !(p && p.voice === false),
+    _at: Date.now()
+  };
+  try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(data)); } catch (e) {}
+  upiSyncPush();
 }
 
-// ---------- v57: QR payment history (delete), QR background image ----------
-function renderUpiRx() {
-  const box = document.getElementById('upiRxList');
-  const tot = document.getElementById('upiRxTotal');
-  if (!box) return;
-  const list = getUpiRx();
-  const sum = list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  if (tot) tot.innerText = '₹ ' + sum.toFixed(2) + ' (' + list.length + ')';
-  if (!list.length) { box.innerHTML = '<div class="rx-empty">Abhi koi online payment history nahi hai. Cashbook me ONLINE IN entry save hote hi yahan dikhegi.</div>'; return; }
-  box.innerHTML = list.map(r => {
-    const when = new Date(r.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    return `<div class="rx-row"><div><div class="rx-amt">₹ ${Number(r.amount).toFixed(2)}</div><div class="rx-note">${escapeHtml(r.note || '—')}</div></div><div class="rx-right"><div class="rx-time">${escapeHtml(when)}</div><button type="button" class="rx-del" onclick="deleteUpiRx('${escapeHtml(r.id)}')">🗑️</button></div></div>`;
-  }).join('');
-}
+function upiSyncPush() { try { pushShopDataToFirebaseCloud(); } catch (e) {} }
 
-// Called when an ONLINE IN cashbook entry is saved (payment received via UPI/QR)
-function addUpiRxFromCash(amount, note) {
-  const amt = Math.round((Number(amount) || 0) * 100) / 100;
-  if (amt <= 0) return;
-  const now = new Date();
-  const list = getUpiRx();
-  list.unshift({ id: 'RX' + now.getTime() + Math.floor(Math.random() * 1000), amount: amt, note: (note || '').trim(), ts: now.toISOString() });
-  setUpiRx(list);
-  renderUpiRx();
-}
-
-function deleteUpiRx(id) {
-  if (!confirm('Ye payment history entry delete karein? (Cashbook entry par koi asar nahi hoga)')) return;
-  setUpiRx(getUpiRx().filter(r => r.id !== id));
-  renderUpiRx();
-  showToast('History entry deleted');
-}
-
-function clearUpiRxAll() {
-  if (!getUpiRx().length) return showToast('History khali hai');
-  if (!confirm('Poori QR payment history delete karein? (Cashbook entries safe rahengi)')) return;
-  setUpiRx([]);
-  renderUpiRx();
-  showToast('Payment history cleared');
-}
-
-// QR background image (stored per owner as a small compressed JPEG)
 function getUpiQrBg() {
   try { return localStorage.getItem(userKey('st_upi_qr_bg_v1')) || ''; } catch (e) { return ''; }
 }
+function getUpiQrBgAt() {
+  try { return Number(localStorage.getItem(userKey('st_upi_qr_bg_at_v1'))) || 0; } catch (e) { return 0; }
+}
+function writeUpiQrBgLocal(data, at) {
+  try {
+    if (data) localStorage.setItem(userKey('st_upi_qr_bg_v1'), data);
+    else localStorage.removeItem(userKey('st_upi_qr_bg_v1'));
+    localStorage.setItem(userKey('st_upi_qr_bg_at_v1'), String(at));
+    return true;
+  } catch (e) { return false; }
+}
+function setUpiQrBg(data) {
+  if (!writeUpiQrBgLocal(data, Date.now())) return false;
+  paintUpiBgPreview();
+  applyUpiQrBg();
+  upiSyncPush();
+  return true;
+}
+
+
+// Owner's history: ONLINE IN cashbook entries (any source: cashbook, job or phone payments), minus hidden ones
+
+// Owner side: everything UPI that goes into the shop doc (background only when it changed)
+function buildUpiSharedForCloud() {
+  const out = {
+    upiPrefs: getUpiPrefs(),
+    upiQrBgAt: getUpiQrBgAt(),
+  };
+  let pushedAt = -1;
+  try { pushedAt = Number(localStorage.getItem(userKey('st_upi_bg_pushed_v1'))); } catch (e) {}
+  if (isNaN(pushedAt)) pushedAt = -1;
+  if (out.upiQrBgAt !== pushedAt) {
+    out.upiQrBg = getUpiQrBg();
+    try { localStorage.setItem(userKey('st_upi_bg_pushed_v1'), String(out.upiQrBgAt)); } catch (e) {}
+  }
+  return out;
+}
+
+// Both sides: take cloud values that are newer (prefs, background) and merge hidden ids
+function reconcileUpiFromCloud(src) {
+  if (!src || typeof src !== 'object') return;
+  let changed = false;
+  if (src.upiPrefs && typeof src.upiPrefs === 'object') {
+    if (Number(src.upiPrefs._at || 0) > Number(getUpiPrefs()._at || 0)) {
+      try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(src.upiPrefs)); } catch (e) {}
+      changed = true;
+    }
+  }
+  if (src.upiQrBgAt !== undefined && typeof src.upiQrBg === 'string') {
+    const at = Number(src.upiQrBgAt) || 0;
+    if (at > getUpiQrBgAt()) { writeUpiQrBgLocal(src.upiQrBg, at); changed = true; }
+  }
+  if (changed) refreshUpiUiIfOpen();
+}
+
+function refreshUpiUiIfOpen() {
+  const q = document.getElementById('upiQrModal');
+  if (q && q.style.display === 'flex') { applyUpiQrBg(); renderUpiQr(); }
+  const s = document.getElementById('upiSettingsModal');
+  if (s && s.style.display === 'flex') paintUpiBgPreview();
+}
+
+
+
 
 function applyUpiQrBg() {
   const c = document.querySelector('.upi-qr-canvas');
@@ -8013,10 +8283,7 @@ function pickUpiQrBgImage(input) {
     const data = cv.toDataURL('image/jpeg', 0.85);
     URL.revokeObjectURL(url);
     input.value = '';
-    try { localStorage.setItem(userKey('st_upi_qr_bg_v1'), data); }
-    catch (e) { return showToast('Image save nahi hui (storage full). Chhoti image chunein.'); }
-    paintUpiBgPreview();
-    applyUpiQrBg();
+    if (!setUpiQrBg(data)) return showToast('Image save nahi hui (storage full). Chhoti image chunein.');
     showToast('QR background set ho gaya');
   };
   img.onerror = () => { URL.revokeObjectURL(url); showToast('Image load nahi hui'); };
@@ -8024,8 +8291,66 @@ function pickUpiQrBgImage(input) {
 }
 
 function removeUpiQrBg() {
-  try { localStorage.removeItem(userKey('st_upi_qr_bg_v1')); } catch (e) {}
-  paintUpiBgPreview();
-  applyUpiQrBg();
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Owner permission required.');
+  setUpiQrBg('');
   showToast('QR background hata diya');
 }
+
+// ---------- v58: staff self attendance calendar (read-only) ----------
+let staffSelfMonth = '';
+function renderStaffSelfAttendance() {
+  const container = document.getElementById('staffCardsList');
+  if (!container) return;
+  const email = ((currentUser && currentUser.email) || '').toLowerCase();
+  const st = (staffData || []).find(s => (s.email || '').toLowerCase() === email);
+  if (!st) {
+    container.innerHTML = '<div class="form-card" style="text-align:center;padding:24px;color:var(--text-sub);">Attendance record is login se linked nahi hai. Owner se contact karein.</div>';
+    return;
+  }
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  if (!staffSelfMonth) staffSelfMonth = (staffCalMonth && /^\d{4}-\d{2}$/.test(staffCalMonth)) ? staffCalMonth : todayStr.slice(0, 7);
+  const [y, m] = staffSelfMonth.split('-').map(Number);
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const startOffset = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+
+  const counts = { P: 0, A: 0, H: 0, PL: 0 };
+  let unmarked = 0;
+  let grid = '';
+  for (let i = 0; i < startOffset; i++) grid += '<div class="ss-day empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dtStr = `${y}-${pad(m)}-${pad(d)}`;
+    const code = (st.attendance && st.attendance[dtStr]) || '';
+    if (code && counts[code] !== undefined) counts[code]++; else unmarked++;
+    const label = ({ P: 'P', A: 'A', H: 'H', PL: 'PL' })[code] || '';
+    grid += `<div class="ss-day${code ? ' st-' + code : ''}${dtStr === todayStr ? ' today' : ''}">${d}${label ? `<small>${label}</small>` : ''}</div>`;
+  }
+  const monthLabel = `${monthNames[m - 1]} ${y}`;
+  container.innerHTML = `
+    <div class="form-card ss-card">
+      <div class="ss-head">
+        <button type="button" class="ss-nav" onclick="staffSelfShift(-1)" aria-label="Previous month">‹</button>
+        <b>${monthLabel}</b>
+        <button type="button" class="ss-nav" onclick="staffSelfShift(1)" aria-label="Next month">›</button>
+      </div>
+      <div class="ss-wd"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+      <div class="ss-grid" style="margin-top:6px;">${grid}</div>
+      <div class="ss-stats">
+        <div class="ss-stat" style="color:#16a34a;"><b>${counts.P}</b><span>Present</span></div>
+        <div class="ss-stat" style="color:#dc2626;"><b>${counts.A}</b><span>Absent</span></div>
+        <div class="ss-stat" style="color:#d97706;"><b>${counts.H}</b><span>Half Day</span></div>
+        <div class="ss-stat" style="color:#64748b;"><b>${counts.PL}</b><span>Paid Leave</span></div>
+      </div>
+      <div class="ss-legend">Unmarked din: ${unmarked} • P = Present, A = Absent, H = Half Day, PL = Paid Leave</div>
+    </div>`;
+}
+
+function staffSelfShift(delta) {
+  const [y, m] = staffSelfMonth.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  staffSelfMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  renderStaffSelfAttendance();
+}
+

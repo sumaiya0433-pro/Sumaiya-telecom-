@@ -833,6 +833,11 @@
         <div class="theme-card" data-theme-id="midnight-blue" onclick="setTheme('midnight-blue')"><div class="theme-prev" style="background:linear-gradient(135deg,#071a36,#168aad);"></div><b>Midnight Ocean</b><small>Deep navy + ocean blue</small></div>
         <div class="theme-card" data-theme-id="emerald-luxe" onclick="setTheme('emerald-luxe')"><div class="theme-prev" style="background:linear-gradient(135deg,#06281e,#22c55e);"></div><b>Emerald Luxe</b><small>Premium emerald glass</small></div>
         <div class="theme-card" data-theme-id="rose-gold" onclick="setTheme('rose-gold')"><div class="theme-prev" style="background:linear-gradient(135deg,#2a1020,#fb7185);"></div><b>Rose Gold</b><small>Elegant rose + blush</small></div>
+        <div class="theme-card" data-theme-id="midnight-dark" onclick="setTheme('midnight-dark')"><div class="theme-prev prev-midnight-dark"></div><b>Midnight Dark</b><small>Deep slate + indigo glow</small></div>
+        <div class="theme-card" data-theme-id="emerald-tech" onclick="setTheme('emerald-tech')"><div class="theme-prev prev-emerald-tech"></div><b>Emerald Tech</b><small>Tech green on near-black</small></div>
+        <div class="theme-card" data-theme-id="royal-blue" onclick="setTheme('royal-blue')"><div class="theme-prev prev-royal-blue"></div><b>Royal Blue</b><small>Rich royal blue, clean cards</small></div>
+        <div class="theme-card" data-theme-id="sunset-amber" onclick="setTheme('sunset-amber')"><div class="theme-prev prev-sunset-amber"></div><b>Sunset Amber</b><small>Warm amber on dark bronze</small></div>
+        <div class="theme-card" data-theme-id="cyber-purple" onclick="setTheme('cyber-purple')"><div class="theme-prev prev-cyber-purple"></div><b>Cyber Purple</b><small>Violet neon on deep plum</small></div>
       </div>
       <div class="gdrive-box" id="themeAutoBox" style="margin-top:12px;">
         <div class="toggle-row"><span>🔄 Automatically rotate themes</span><input type="checkbox" id="themeAutoEnabled" onchange="saveThemeAutoSettings()"></div>
@@ -842,7 +847,30 @@
           <select class="select-ctrl" id="themeAutoUnit"><option value="seconds">Seconds</option><option value="minutes" selected>Minutes</option><option value="hours">Hours</option></select>
         </div>
         <p style="font-size:11px;color:var(--text-sub);margin:0 0 10px;">Choose seconds, minutes or hours. Theme rotation runs while this app is open; your selected setting is saved on this device.</p>
+        <button type="button" class="btn-main-action" style="background:var(--info); color:#fff; margin-bottom:8px;" onclick="toggleThemePoolPanel()">✏️ Edit / Select Themes for Auto-Switch</button>
+        <div id="themePoolPanel" style="display:none; margin-bottom:10px;">
+          <div class="row-split" style="margin-bottom:8px;">
+            <button type="button" class="btn-main-action" onclick="setThemePoolAll(true)">All</button>
+            <button type="button" class="btn-main-action" onclick="setThemePoolAll(false)">None</button>
+          </div>
+          <div id="themePoolList" style="display:grid; grid-template-columns:1fr 1fr; gap:0 10px;"></div>
+          <p id="themePoolCount" style="font-size:11px;color:var(--text-sub);margin:8px 0 0;"></p>
+        </div>
         <button type="button" class="btn-main-action" onclick="saveThemeAutoSettings()">SAVE AUTO THEME SETTINGS</button>
+      </div>
+
+      <div class="gdrive-box" id="liveTempFxBox" style="margin-top:12px;">
+        <div class="toggle-row"><span>🌦️ Live Temperature UI Effect</span><input type="checkbox" id="liveTempFxEnabled" onchange="setLiveTempFxEnabled(this.checked)"></div>
+        <p id="liveTempStatusLine" style="font-size:12px; color:var(--text-sub); margin:8px 0 10px;">Nandigram: loading…</p>
+        <label class="field-lbl">Preview Effect (test, sirf is session mein)</label>
+        <select id="liveTempPreviewSelect" class="select-ctrl" onchange="setLiveTempPreview(this.value)">
+          <option value="">Live (mausam ke hisaab se)</option>
+          <option value="cold">❄️ Cold</option>
+          <option value="hot">🔥 Hot</option>
+          <option value="rain">🌧️ Rain</option>
+          <option value="pleasant">🍃 Pleasant</option>
+        </select>
+        <p style="font-size:11px;color:var(--text-sub);margin:8px 0 0;">Toggle ON karne par effect live temperature ke hisaab se chalega. Preview save nahi hota. Background mein app ho to effect pause ho jaata hai.</p>
       </div>
     </div>
 
@@ -1685,10 +1713,6 @@
     <div class="upi-qr-canvas"><div id="upiQrBox"></div></div>
     <div id="upiQrUriLbl" style="text-align:center; font-weight:800; font-size:13px; margin:4px 0 10px;"></div>
 
-    <div class="upi-rx-box">
-      <div class="rx-head"><b>🧾 Received Payment History</b><span><span id="upiRxTotal" class="rx-total"></span> <button type="button" class="rx-clear" onclick="clearUpiRxAll()">🗑️ Clear all</button></span></div>
-      <div id="upiRxList" class="rx-list"></div>
-    </div>
     <div class="modal-btn-row"><button type="button" class="btn-cancel-close" onclick="closeUpiQrModal()">Close</button></div>
   </div>
 </div>
@@ -1722,27 +1746,34 @@
 
 <div class="modal-curtain legacy-popup" id="basicCalcModal" onclick="if(event.target===this) closeBasicCalc()">
   <div class="bc-sheet" onclick="event.stopPropagation()">
-    <div class="bc-head"><span>🧮 Calculator</span><button type="button" class="bc-close" onclick="closeBasicCalc()">&times;</button></div>
-    <div id="bcDisplay" class="bc-display">0</div>
+    <div class="bc-head">
+      <span class="bc-title">🧮 Calculator</span>
+      <button type="button" class="bc-close" onclick="closeBasicCalc()" aria-label="Close">×</button>
+    </div>
+    <div class="bc-screen">
+      <div id="bcExpr" class="bc-expr"></div>
+      <div id="bcDisplay" class="bc-display">0</div>
+    </div>
     <div class="bc-grid">
       <button type="button" class="bc-k bc-fn" onclick="bcClear()">AC</button>
       <button type="button" class="bc-k bc-fn" onclick="bcBack()">⌫</button>
+      <button type="button" class="bc-k bc-fn" onclick="bcPress('%')">%</button>
       <button type="button" class="bc-k bc-op" onclick="bcPress('/')">÷</button>
-      <button type="button" class="bc-k bc-op" onclick="bcPress('*')">×</button>
       <button type="button" class="bc-k" onclick="bcPress('7')">7</button>
       <button type="button" class="bc-k" onclick="bcPress('8')">8</button>
       <button type="button" class="bc-k" onclick="bcPress('9')">9</button>
-      <button type="button" class="bc-k bc-op" onclick="bcPress('-')">−</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('*')">×</button>
       <button type="button" class="bc-k" onclick="bcPress('4')">4</button>
       <button type="button" class="bc-k" onclick="bcPress('5')">5</button>
       <button type="button" class="bc-k" onclick="bcPress('6')">6</button>
-      <button type="button" class="bc-k bc-op" onclick="bcPress('+')">+</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('-')">−</button>
       <button type="button" class="bc-k" onclick="bcPress('1')">1</button>
       <button type="button" class="bc-k" onclick="bcPress('2')">2</button>
       <button type="button" class="bc-k" onclick="bcPress('3')">3</button>
-      <button type="button" class="bc-k bc-eq" onclick="bcEqual()">=</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('+')">+</button>
       <button type="button" class="bc-k bc-zero" onclick="bcPress('0')">0</button>
       <button type="button" class="bc-k" onclick="bcPress('.')">.</button>
+      <button type="button" class="bc-k bc-eq" onclick="bcEqual()">=</button>
     </div>
   </div>
 </div>

@@ -187,3 +187,29 @@ FIX v57 (Khata swipe, header buttons, calculator popup, UPI history, QR backgrou
 - QR payment history under the QR: lists Cashbook ONLINE IN entries (amount, note, date/time, total). Each row has a delete button and there is a Clear all. Deleting history does not change the Cashbook.
 - Settings > UPI ID Settings > QR Background Image: choose from gallery, image is compressed and stored per owner on this device. The QR sits on a white panel over the background so it still scans. Remove button restores the plain QR.
 - No Firestore rules change, no data migration.
+
+FIX v58 (modern calculator, UPI shared for owner + staff, staff attendance calendar):
+- Calculator redesigned: expression line and live result on a screen, 4-column keypad with %, ÷, ×, −, +, =, AC and backspace. Colors come from the active theme. Keyboard works on desktop. Opens as a small centered popup.
+- UPI bug root causes:
+  1) Owner history only got entries from one save path. History now comes from every ONLINE IN cashbook entry (cashbook, job and phone payments). Older manual history from earlier versions is kept, without duplicates.
+  2) UPI ID, QR background and history were only in this device's localStorage. They now sync through the shop cloud doc, so staff sees the owner's QR, background and history.
+- Delete in history only hides the row (owner-only). The cashbook is not changed. Staff cannot delete.
+- Staff with Staff View permission now get a read-only monthly attendance calendar: Present, Absent, Half Day and Paid Leave dates, month navigation, and monthly totals for their own record.
+- The QR background is uploaded once to the cloud doc (not on every sync). Old backgrounds migrate on the owner's next sync.
+- No Firestore rules change needed (the shop doc is already readable by staff). No data migration.
+
+FIX v59 (UPI history removed, five new themes):
+- UPI payment history removed completely. A static QR cannot tell which payment came from the QR without a payment gateway, so the old list (which showed general Cashbook income) was wrong. The cloud copy of that history is also cleared on the next owner sync.
+- Still in UPI: UPI ID, payee name, QR amount, QR background image (synced to staff), and the voice alert when an ONLINE cashbook income entry is saved.
+- New themes in Settings > Theme: Midnight Dark, Emerald Tech, Royal Blue, Sunset Amber, Cyber Purple. They use the same theme variables, so the header, cards, buttons and calculator follow the theme.
+- No Firestore rules change, no data migration.
+
+FIX v60 (auto theme selection + live temperature effect):
+- Settings > Theme > Auto Theme Change: new "✏️ Edit / Select Themes for Auto-Switch" button. Opens a checklist of all themes. Only ticked themes rotate. All / None buttons. At least 1 theme always stays ticked. Saved per device (localStorage key st_theme_auto_pool_v1).
+- Default (no saved selection) = all themes except Transparent, same as before, so existing rotation is unchanged.
+- Settings > Theme: new "🌦️ Live Temperature UI Effect" On/Off toggle (default OFF, saved per device in st_live_temp_fx_v1).
+- Preview dropdown (Cold, Hot, Rain, Pleasant) plays the effect for testing. Preview is session-only and is not saved.
+- Live weather uses Open-Meteo for Nandigram (22.03N, 87.72E). Rules: December with temp below 25°C = Cold. Rain codes = Rain. Temp 35°C+ = Hot. Temp below 15°C = Cold. Otherwise Pleasant. Thresholds are in LIVE_TEMP_RULES in app.js.
+- Status line in Settings: "Nandigram: 24°C, Clear • Live effect: pleasant".
+- Effect is a separate overlay (#liveTempFxLayer). It pauses when the app is in the background and is off for reduced-motion users.
+- Existing clock weather effects, themes, layout and Firestore rules are unchanged. No data migration.
