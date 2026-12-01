@@ -232,7 +232,7 @@ function hasPerm(permKey) {
   if (currentRoleContext.accessMode === 'FULL') return true; // Full Access staff can do everything
   return p[permKey] === true;
 }
-function isAttendanceOnlyStaff() { return !!(currentRoleContext.isStaff && currentRoleContext.accessMode !== 'FULL'); }
+function isAttendanceOnlyStaff() { return !!(currentRoleContext && currentRoleContext.isStaff); }
 
 // =========================================================
 // CLOCK ENGINE
@@ -1068,6 +1068,7 @@ function applyRolePermissionsToUI() {
   ['btnAutoAtt','btnAddStaffMain','staffSearchInput','chipAll','chipFull','chipLimited'].forEach(id => { const el=document.getElementById(id); if(el) el.style.display=attOnly?'none':''; });
   const hero=document.querySelector('#paneStaff .staff-summary-hero'); if(hero) hero.style.display='block';
   const heroStats=document.querySelector('#paneStaff .staff-hero-stats'); if(heroStats) heroStats.style.display=attOnly?'none':'';
+  const heroTop=document.querySelector('#paneStaff .staff-hero-top'); if(heroTop) heroTop.style.display=attOnly?'none':'flex';
   const heroTitle=document.querySelector('#paneStaff .staff-hero-top span'); if(heroTitle) heroTitle.style.display=attOnly?'none':'';
   const filter=document.querySelector('#paneStaff .filter-chips'); if(filter) filter.style.display=attOnly?'none':'';
   const addRow=document.getElementById('btnAddStaffMain'); if(addRow && addRow.parentElement) addRow.parentElement.style.display=attOnly?'none':'flex';
@@ -1364,7 +1365,7 @@ const SHOP_MODULES = [
   { key: 'staff',      field: 'staff',      perm: 'staff' },
   { key: 'recycleBin', field: 'recycleBin', perm: null }   // owner only
 ];
-const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig'];
+const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig', 'upiPrefs', 'upiQrBg', 'upiQrBgAt'];
 const OWNER_META_FIELDS = ['shopTheme', 'autoAttendance'];
 const SHOP_LEGACY_FIELDS = SHOP_MODULES.map(m => m.field);
 
@@ -3955,6 +3956,7 @@ function deleteActiveStaff() {
 }
 
 function openStaffDetail(staffId) {
+  if (currentRoleContext && currentRoleContext.isStaff) return;
   activeStaffId = staffId;
   const st = staffData.find(x => x.id === staffId);
   if (!st) return;
@@ -7899,6 +7901,7 @@ function toggleHideClockFromSettings(hide) {
 }
 
 function saveUpiPrefsFromUI() {
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('UPI ID settings sirf Owner edit kar sakta hai.');
   const upi = (document.getElementById('upiIdInput').value || '').trim();
   if (upi && !/^[A-Za-z0-9._\-]{2,256}@[A-Za-z0-9.\-]{2,64}$/.test(upi)) {
     return showToast('UPI ID sahi format me daalein (jaise shop@okaxis)');
@@ -7943,15 +7946,27 @@ function buildUpiUri(upiId, payee, amount) {
   return 'upi://pay?' + params.join('&');
 }
 
-function openUpiQrModal() {
+async function openUpiQrModal() {
   const m = document.getElementById('upiQrModal');
   if (!m) return;
-  const p = getUpiPrefs();
+  let p = getUpiPrefs();
   document.getElementById('upiQrPayeeLbl').innerText = p.payee || 'Sumaiya Telecom';
   document.getElementById('upiQrIdLbl').innerText = p.upiId || 'Not set';
   document.getElementById('upiQrAmount').value = '';
   m.style.display = 'flex';
   renderUpiQr();
+  if ((!p.upiId || !getUpiQrBg()) && getShopCloudDocRef()) {
+    try {
+      const snap = await getShopCloudDocRef().get();
+      if (snap.exists) {
+        reconcileUpiFromCloud(snap.data() || {});
+        p = getUpiPrefs();
+        document.getElementById('upiQrPayeeLbl').innerText = p.payee || 'Sumaiya Telecom';
+        document.getElementById('upiQrIdLbl').innerText = p.upiId || 'Not set';
+        renderUpiQr();
+      }
+    } catch (e) {}
+  }
 }
 
 function closeUpiQrModal() {
@@ -8057,6 +8072,7 @@ function bindEditPartySwitchSwipe() {
 
 // ---------- v56: UPI popup open/close, receipts history, basic calculator ----------
 function openUpiSettingsModal() {
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('UPI ID settings sirf Owner edit kar sakta hai.');
   const p = getUpiPrefs();
   const u = document.getElementById('upiIdInput'); if (u) u.value = p.upiId || '';
   const n = document.getElementById('upiNameInput'); if (n) n.value = p.payee || 'Sumaiya Telecom';
@@ -8244,7 +8260,15 @@ function reconcileUpiFromCloud(src) {
 
 function refreshUpiUiIfOpen() {
   const q = document.getElementById('upiQrModal');
-  if (q && q.style.display === 'flex') { applyUpiQrBg(); renderUpiQr(); }
+  if (q && q.style.display === 'flex') {
+    const p = getUpiPrefs();
+    const payeeEl = document.getElementById('upiQrPayeeLbl');
+    const idEl = document.getElementById('upiQrIdLbl');
+    if (payeeEl) payeeEl.innerText = p.payee || 'Sumaiya Telecom';
+    if (idEl) idEl.innerText = p.upiId || 'Not set';
+    applyUpiQrBg();
+    renderUpiQr();
+  }
   const s = document.getElementById('upiSettingsModal');
   if (s && s.style.display === 'flex') paintUpiBgPreview();
 }
@@ -8296,9 +8320,11 @@ function removeUpiQrBg() {
   showToast('QR background hata diya');
 }
 
-// ---------- v58: staff self attendance calendar (read-only) ----------
+// ---------- v61: staff self attendance calendar (strict read-only) ----------
 let staffSelfMonth = '';
 function renderStaffSelfAttendance() {
+  const hero = document.querySelector('#paneStaff .staff-summary-hero');
+  if (hero) hero.style.display = 'none';
   const container = document.getElementById('staffCardsList');
   if (!container) return;
   const email = ((currentUser && currentUser.email) || '').toLowerCase();
@@ -8324,12 +8350,19 @@ function renderStaffSelfAttendance() {
     const dtStr = `${y}-${pad(m)}-${pad(d)}`;
     const code = (st.attendance && st.attendance[dtStr]) || '';
     if (code && counts[code] !== undefined) counts[code]++; else unmarked++;
-    const label = ({ P: 'P', A: 'A', H: 'H', PL: 'PL' })[code] || '';
-    grid += `<div class="ss-day${code ? ' st-' + code : ''}${dtStr === todayStr ? ' today' : ''}">${d}${label ? `<small>${label}</small>` : ''}</div>`;
+    const label = ({ P: 'Present', A: 'Absent', H: 'Half', PL: 'Leave' })[code] || '';
+    grid += `<div class="ss-day${code ? ' st-' + code : ''}${dtStr === todayStr ? ' today' : ''}" style="pointer-events:none;cursor:default;user-select:none;">${d}${label ? `<small>${label}</small>` : ''}</div>`;
   }
   const monthLabel = `${monthNames[m - 1]} ${y}`;
   container.innerHTML = `
     <div class="form-card ss-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border-line);">
+        <div>
+          <div style="font-size:14px;font-weight:900;color:var(--text-main);">📅 ${escapeHtml(st.name)} — Attendance</div>
+          <div style="font-size:10.5px;color:var(--text-sub);font-weight:700;">🔒 View Only (Read-Only Calendar)</div>
+        </div>
+        <span style="font-size:10px;font-weight:800;padding:3px 8px;border-radius:10px;background:rgba(10,132,255,0.16);color:#60a5fa;border:1px solid rgba(10,132,255,0.35);">READ ONLY</span>
+      </div>
       <div class="ss-head">
         <button type="button" class="ss-nav" onclick="staffSelfShift(-1)" aria-label="Previous month">‹</button>
         <b>${monthLabel}</b>
@@ -8340,10 +8373,10 @@ function renderStaffSelfAttendance() {
       <div class="ss-stats">
         <div class="ss-stat" style="color:#16a34a;"><b>${counts.P}</b><span>Present</span></div>
         <div class="ss-stat" style="color:#dc2626;"><b>${counts.A}</b><span>Absent</span></div>
-        <div class="ss-stat" style="color:#d97706;"><b>${counts.H}</b><span>Half Day</span></div>
-        <div class="ss-stat" style="color:#64748b;"><b>${counts.PL}</b><span>Paid Leave</span></div>
+        <div class="ss-stat" style="color:#d97706;"><b>${counts.H}</b><span>Half-Day</span></div>
+        <div class="ss-stat" style="color:#64748b;"><b>${counts.PL}</b><span>Leave</span></div>
       </div>
-      <div class="ss-legend">Unmarked din: ${unmarked} • P = Present, A = Absent, H = Half Day, PL = Paid Leave</div>
+      <div class="ss-legend">🟢 Present • 🔴 Absent • 🟡 Half-Day • ⚪ Leave • Unmarked: ${unmarked}</div>
     </div>`;
 }
 
