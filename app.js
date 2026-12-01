@@ -98,7 +98,9 @@ const DEFAULT_NAV_OPTIONS = [
   { id: 'khata', label: '👥 Khata', visible: true },
   { id: 'phones', label: '📱 Phone Bill', visible: true },
   { id: 'staff', label: '🧑‍💼 Staff', visible: true },
-  { id: 'stock', label: '🔋 Stock', visible: true },
+  { id: 'stock', label: 'Stock', visible: true },
+  { id: 'note', label: '📝 Note', visible: true },
+  { id: 'finance', label: '💰 Finance', visible: true },
   { id: 'cash', label: '🧾 Cashbook', visible: true },
   { id: 'settings', label: '⚙️ Settings', visible: true }
 ];
@@ -229,6 +231,7 @@ function hasPerm(permKey) {
   if (!currentRoleContext.isStaff) return true;
   const p = currentRoleContext.permissions || {};
   if (permKey === 'staff') return true; // attendance remains available to every linked staff account
+  if (permKey === 'note' || permKey === 'finance') return false; // Note + Finance are owner-only (never shown to staff, even Full Access)
   if (currentRoleContext.accessMode === 'FULL') return true; // Full Access staff can do everything
   return p[permKey] === true;
 }
@@ -563,6 +566,9 @@ function loadCustomOptionsPreferences() {
         if (x && x.id === 'drive') {
           return { id: 'settings', label: '⚙️ Settings', visible: x.visible !== false };
         }
+        if (x && x.id === 'stock' && String(x.label || '').includes('🔋')) {
+          return { ...x, label: 'Stock' };
+        }
         return x;
       });
       const merged = migrated.filter(x => x && validIds.has(x.id));
@@ -595,7 +601,7 @@ function renderMainNavBar() {
 
   if (listToRender.length === 0) {
     navBar.innerHTML = `<div style="padding:8px; font-size:12px; color:#ff6b6b; font-weight:700;">No modules allowed for your account. Contact Owner.</div>`;
-    ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'cash', 'settings'].forEach(t => {
+    ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'finance', 'cash', 'settings'].forEach(t => {
       const p = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
       if (p) p.style.display = 'none';
     });
@@ -609,9 +615,14 @@ function renderMainNavBar() {
   if (!listToRender.some(t => t.id === 'settings') && hasPerm('settings')) {
     listToRender.push({ id: 'settings', label: '⚙️ Settings', visible: true });
   }
+  const stockBoxSvg = `<svg class="tab-vec-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`;
   navBar.innerHTML = listToRender.map(opt => {
     const isActive = (opt.id === activeTabId);
-    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${escapeHtml(navLabelFor(opt))}</button>`;
+    const lblText = navLabelFor(opt);
+    const innerHtml = (opt.id === 'stock' && lblText === 'Stock')
+      ? `<span class="tab-btn-inner">${stockBoxSvg}<span>${escapeHtml(lblText)}</span></span>`
+      : escapeHtml(lblText);
+    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${innerHtml}</button>`;
   }).join('');
 
   switchTab(activeTabId, true);
@@ -625,7 +636,7 @@ function getDefaultTabId() {
 }
 function canCustomizeMenu() { return !currentRoleContext.isStaff || currentRoleContext.accessMode === 'FULL'; }
 function setDefaultTab(id) {
-  if (!canCustomizeMenu()) return showToast('Default page sirf owner badal sakta hai.');
+  if (!canCustomizeMenu()) return showToast('Only the owner can change the default page.');
   if (!navOptionsConfig.some(o => o.id === id)) return;
   navOptionsConfig.forEach(o => { o.isDefault = (o.id === id); if (o.id === id) o.visible = true; });
   try { localStorage.setItem(getNavPrefsKey(), JSON.stringify(navOptionsConfig)); } catch (e) {}
@@ -1095,12 +1106,12 @@ function applyAllLoadedStateToUI() {
 const SNAPSHOT_ARRAY_KEYS = ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'staff', 'recycleBin'];
 
 function validateSnapshot(d) {
-  if (!d || typeof d !== 'object' || Array.isArray(d)) return 'Backup file ka format galat hai.';
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return 'The backup file format is invalid.';
   const present = SNAPSHOT_ARRAY_KEYS.filter(k => Array.isArray(d[k]));
-  if (present.length === 0) return 'Backup mein koi data nahi mila.';
+  if (present.length === 0) return 'No data was found in the backup.';
   for (const k of present) {
     if (!d[k].every(x => x && typeof x === 'object' && !Array.isArray(x))) {
-      return `Backup ka "${k}" section kharab hai.`;
+      return `The "${k}" section in the backup is invalid.`;
     }
   }
   return null;
@@ -1116,12 +1127,12 @@ function refreshUndoRestoreUI() {
     if (raw) copy = JSON.parse(raw);
   } catch (e) { copy = null; }
   if (copy && !validateSnapshot(copy)) {
-    const when = copy.savedAt ? new Date(copy.savedAt).toLocaleString('en-IN') : 'pata nahi';
-    info.innerText = `Restore se pehle ka data available hai (${when} ka).`;
+    const when = copy.savedAt ? new Date(copy.savedAt).toLocaleString('en-IN') : 'Unknown date';
+    info.innerText = `Pre-restore data is available (saved ${when}).`;
     btn.disabled = false;
     btn.style.opacity = '1';
   } else {
-    info.innerText = 'Koi restore abhi tak nahi hua.';
+    info.innerText = 'No restore has been performed yet.';
     btn.disabled = true;
     btn.style.opacity = '0.5';
   }
@@ -1130,17 +1141,17 @@ function refreshUndoRestoreUI() {
 function undoLastRestore() {
   let raw = null;
   try { raw = localStorage.getItem(userKey('st_pre_restore_backup_v1')); } catch (e) {}
-  if (!raw) { showToast('Koi pre-restore backup nahi mila.'); refreshUndoRestoreUI(); return; }
+  if (!raw) { showToast('No pre-restore backup was found.'); refreshUndoRestoreUI(); return; }
   let copy = null;
   try { copy = JSON.parse(raw); } catch (e) { copy = null; }
   const err = validateSnapshot(copy);
-  if (err) { showToast('❌ Pre-restore backup kharab hai: ' + err); refreshUndoRestoreUI(); return; }
-  const when = copy.savedAt ? new Date(copy.savedAt).toLocaleString('en-IN') : 'pata nahi';
-  if (!confirm(`Restore se pehle ka data (${when}) wapas laayein?\n\nAbhi ka data bhi ek naye backup mein save ho jaayega, taaki aap phir se wapas ja sakein.`)) return;
+  if (err) { showToast('❌ Pre-restore backup is invalid: ' + err); refreshUndoRestoreUI(); return; }
+  const when = copy.savedAt ? new Date(copy.savedAt).toLocaleString('en-IN') : 'Unknown date';
+  if (!confirm(`Restore the data saved before the previous restore (${when})?\n\nYour current data will also be saved as a new backup so you can restore it later.`)) return;
   if (!applyCloudSnapshotData(copy, 'replace')) return;
   pushShopDataToFirebaseCloud();
   if (typeof refreshDashboard === 'function') refreshDashboard();
-  showToast('↩ Pehle wala data wapas aa gaya!');
+  showToast('↩ Previous data has been restored.');
   refreshUndoRestoreUI();
 }
 
@@ -1246,22 +1257,22 @@ function buildMergedSnapshot(d) {
     }
     parts.push(line);
   });
-  lastRestoreSummary = parts.length ? parts.join(' • ') : 'Koi naya data nahi mila.';
+  lastRestoreSummary = parts.length ? parts.join(' • ') : 'No new data was found.';
   return m;
 }
 
 function applyCloudSnapshotData(d, mode) {
   const err = validateSnapshot(d);
-  if (err) { showToast('❌ Restore nahi hua: ' + err); return false; }
+  if (err) { showToast('❌ Restore failed: ' + err); return false; }
   // Keep a copy of the current data before changing anything, so a restore can be undone
   try {
     localStorage.setItem(userKey('st_pre_restore_backup_v1'), JSON.stringify(buildFullDataSnapshot()));
   } catch (e) {
-    showToast('❌ Restore roka gaya: pehle current data ka backup nahi ban paya.');
+    showToast('❌ Restore was stopped because a backup of the current data could not be created.');
     return false;
   }
   if (mode === 'replace') {
-    lastRestoreSummary = 'Purana data wapas aaya.';
+    lastRestoreSummary = 'Previous data restored.';
     applyCloudSnapshotDataUnsafe(d);
   } else {
     // merge: sirf naya data jodte hain, local settings aur existing records ko overwrite nahi karte
@@ -1279,7 +1290,7 @@ function applyCloudSnapshotDataUnsafe(d) {
   } catch (e) {
     console.error('Apply data error', e);
     isApplyingRemoteCloudData = false;
-    try { showToast('⚠️ Phone ki storage bhar gayi ho sakti hai, data poora save nahi hua. Backup download karein.'); } catch (e2) {}
+    try { showToast('⚠️ Device storage may be full. Some data could not be saved. Download a backup.'); } catch (e2) {}
     try { applyAllLoadedStateToUI(); } catch (e3) {}
   } finally {
     isApplyingRemoteCloudData = false;
@@ -1322,6 +1333,9 @@ function _applyCloudSnapshotInner(d) {
       if (x && x.id === 'drive') {
         return { id: 'settings', label: '⚙️ Settings', visible: x.visible !== false };
       }
+      if (x && x.id === 'stock' && String(x.label || '').includes('🔋')) {
+        return { ...x, label: 'Stock' };
+      }
       return x;
     });
     const merged = migrated.filter(x => x && validIds.has(x.id));
@@ -1336,6 +1350,12 @@ function _applyCloudSnapshotInner(d) {
     stockCategoriesConfig = d.stockCategoriesConfig;
     localStorage.setItem(getStockCatsKey(), JSON.stringify(stockCategoriesConfig));
     renderStockCategoryUI();
+  }
+  if (!currentRoleContext.isStaff && d.notesData && typeof d.notesData === 'object' && !syncLocalDirty) {
+    notesData = normalizeNotesData(d.notesData);
+    localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
+    if (activeTabId === 'note') renderNotePane();
+    if (activeTabId === 'finance') renderFinancePane();
   }
   if (typeof d.shopTheme === 'string' && THEME_IDS.includes(d.shopTheme)) {
     shopTheme = d.shopTheme;
@@ -1365,7 +1385,7 @@ const SHOP_MODULES = [
   { key: 'staff',      field: 'staff',      perm: 'staff' },
   { key: 'recycleBin', field: 'recycleBin', perm: null }   // owner only
 ];
-const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig', 'upiPrefs', 'upiQrBg', 'upiQrBgAt'];
+const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig', 'upiPrefs', 'upiQrBg', 'upiQrBgAt', 'notesData'];
 const OWNER_META_FIELDS = ['shopTheme', 'autoAttendance'];
 const SHOP_LEGACY_FIELDS = SHOP_MODULES.map(m => m.field);
 
@@ -1432,7 +1452,7 @@ function slog(msg) {
 function copySyncLog() {
   const txt = SYNC_LOG.join('\n') || 'Abhi koi sync log nahi.';
   const fallback = () => { window.prompt('Ye text copy karke bhejein:', txt); };
-  try { navigator.clipboard.writeText(txt).then(() => { try { showToast('✅ Log copy ho gaya'); } catch (e) {} }, fallback); } catch (e) { fallback(); }
+  try { navigator.clipboard.writeText(txt).then(() => { try { showToast('✅ Log copied'); } catch (e) {} }, fallback); } catch (e) { fallback(); }
 }
 
 function stableStr(o) {
@@ -1565,7 +1585,7 @@ function scheduleQuotaProbe(until) {
   clearTimeout(quotaPauseTimer);
   quotaPauseTimer = setTimeout(() => {
     try { localStorage.removeItem(quotaPauseKey()); } catch (e) {}
-    slog('QUOTA: reset check karke sync dobara shuru');
+    slog('QUOTA: checking reset and resuming sync');
     syncLocalDirty = true;
     runCloudSync(true);
   }, Math.max(1000, until - Date.now()));
@@ -1576,8 +1596,8 @@ function enterQuotaPause() {
   clearTimeout(syncRetryTimer); clearTimeout(fbWriteTimer); clearTimeout(fbCloudRefreshTimer);
   syncQueued = false;
   slog('QUOTA: Firebase daily limit khatam. ' + new Date(until).toLocaleTimeString('en-IN') + ' tak sync ruka.');
-  setCloudSyncStatus('⏸ Cloud limit khatam, reset tak sync ruka hai', '#f59e0b');
-  try { showToast('⏸ Firebase daily limit khatam. Sync ruka hai, phone par data safe hai.'); } catch (e) {}
+  setCloudSyncStatus('⏸ Cloud quota reached. Sync is paused until reset.', '#f59e0b');
+  try { showToast('⏸ Firebase daily quota reached. Sync is paused; local data remains saved on this device.'); } catch (e) {}
   scheduleQuotaProbe(until);
 }
 
@@ -1598,7 +1618,7 @@ function withSyncTimeout(p, ms, label) {
 async function runCloudSync(force) {
   if (!force && quotaPauseActive()) {
     if (!quotaPauseTimer) scheduleQuotaProbe(quotaPauseUntil());   // app reload ke baad bhi probe chalu ho
-    setCloudSyncStatus('⏸ Cloud limit khatam, reset tak sync ruka hai', '#f59e0b');
+    setCloudSyncStatus('⏸ Cloud quota reached. Sync is paused until reset.', '#f59e0b');
     return;
   }
   const docRef = getShopCloudDocRef();
@@ -1757,7 +1777,7 @@ async function runCloudSync(force) {
 
     // Meta (clock, menu, stock categories): local wins when edited on this device, else take cloud's
     // Owner-only meta (theme, auto attendance): sirf owner likhta hai, staff hamesha cloud ki value leta hai
-    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, ...buildUpiSharedForCloud() };
+    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, notesData, ...buildUpiSharedForCloud() };
     const canWriteMeta = isOwner || (!!(currentRoleContext.permissions && currentRoleContext.permissions.settings) && !!(currentRoleContext.permissions && currentRoleContext.permissions.canEdit));
     const ownerMeta = {};
     if (isOwner && shopTheme && (shopThemeDirty || metaCloud.shopTheme === undefined)) ownerMeta.shopTheme = shopTheme;
@@ -1809,9 +1829,9 @@ async function runCloudSync(force) {
       syncQueued = true;
     }
 
-    if (suspiciousEmpty.length) { try { showToast('🛡️ ' + suspiciousEmpty.join(', ') + ': local data khali mila, cloud se wapas laya gaya (delete nahi hua).'); } catch (e) {} }
+    if (suspiciousEmpty.length) { try { showToast('🛡️ ' + suspiciousEmpty.join(', ') + ': local data was empty; records were restored from the cloud (not deleted).'); } catch (e) {} }
     const parts = Object.keys(newFromOthers).map(k => `${k}: ${newFromOthers[k]}`);
-    if (parts.length) { try { showToast(`🔔 Naye records aaye — ${parts.join(', ')}`); } catch (e) {} }
+    if (parts.length) { try { showToast(`🔔 New records received — ${parts.join(', ')}`); } catch (e) {} }
 
     if (failed.length === 0) {
       setCloudSyncStatus('☁️ Cloud Synced', '#34c759');
@@ -1825,10 +1845,10 @@ async function runCloudSync(force) {
       if (Date.now() - syncLastErrToastAt > 60000) {
         syncLastErrToastAt = Date.now();
         try {
-          showToast(quota ? '⚠️ Firebase ki daily limit khatam. Limit reset hone tak sync ruk-ruk kar chalega.'
-            : denied ? '⚠️ Cloud ne save roka (permission). Owner Firestore rules check karein.'
-            : tooBig ? '⚠️ Data bahut bada hai (1MB limit). Photos kam karein.'
-            : '⚠️ Cloud save nahi hua (' + (failDetails.join(', ') || 'unknown') + '), dobara try ho raha hai.');
+          showToast(quota ? '⚠️ Firebase daily quota reached. Sync will retry after the quota resets.'
+            : denied ? '⚠️ Cloud save was denied (permission). Ask the owner to check Firestore Rules.'
+            : tooBig ? '⚠️ The data is too large (1 MB limit). Reduce photo sizes or remove unused photos.'
+            : '⚠️ Cloud save failed (' + (failDetails.join(', ') || 'unknown') + '). Retrying.');
         } catch (e) {}
       }
       // permission ya quota ki error baar-baar retry se theek nahi hoti: lamba wait
@@ -1847,7 +1867,7 @@ async function runCloudSync(force) {
   }
 }
 window.addEventListener('online', () => { if (currentUser) { syncLocalDirty = true; runCloudSync(); } });
-window.addEventListener('offline', () => { if (currentUser) setCloudSyncStatus('📴 Offline — internet aane par sync hoga', '#f59e0b'); });
+window.addEventListener('offline', () => { if (currentUser) setCloudSyncStatus('📴 Offline — sync will resume when internet is available', '#f59e0b'); });
 
 // Listens to the shop meta document and every readable module document.
 let fbCloudRefreshTimer = null;
@@ -1947,6 +1967,7 @@ async function completeUserLogin(user) {
   applyRolePermissionsToUI();
 
   const today = getTodayString();
+  cashbookLastObservedDay = today;
   document.getElementById('cashFilterDate').value = today;
   document.getElementById('staffAttDateInput').value = today;
 
@@ -1957,11 +1978,11 @@ async function completeUserLogin(user) {
       if (_staffLinkLookupFailed) return;
       if (JSON.stringify(fresh || null) !== JSON.stringify(_cachedLinkUsed)) {
         try { const s = JSON.parse(localStorage.getItem(ST_SESSION_KEY)) || {}; s.cachedLink = fresh || null; localStorage.setItem(ST_SESSION_KEY, JSON.stringify(s)); } catch (e) {}
-        showToast('Access / permissions update hue — app band karke dobara kholein.');
+        showToast('Access or permissions have changed. Close and reopen the app.');
       }
     }).catch(() => {});
   }
-  try { await syncFromCloudOnceAndListen(); } catch (e) { setCloudSyncStatus('⚠ Offline: cloud sync band hai', '#f59e0b'); }
+  try { await syncFromCloudOnceAndListen(); } catch (e) { setCloudSyncStatus('⚠ Offline: cloud sync is paused', '#f59e0b'); }
   showToast(currentRoleContext.isStaff ? `Logged in as Staff (${user.name})` : `Welcome Owner, ${user.name}`);
 }
 
@@ -2010,7 +2031,7 @@ function safeSave(key, data) {
     window.localStorage.setItem(userKey(key), JSON.stringify(data));
   } catch (e) {
     console.error('Local save failed for key:', key, e);
-    try { showToast('⚠️ Data save nahi hua (storage bhar gaya?). Abhi backup download karein.'); } catch (e2) {}
+    try { showToast('⚠️ Data could not be saved (storage may be full). Download a backup now.'); } catch (e2) {}
   }
   pushShopDataToFirebaseCloud();
   triggerAutoBackupPipeline(false);
@@ -2409,7 +2430,7 @@ function persistGDriveConfig() {
     } catch (e) {
       if (list.length <= 1) {
         console.error('Snapshot save failed', e);
-        try { showToast('⚠️ Storage bhar gaya: auto-backup save nahi ho paya. Backup download karein.'); } catch (x) {}
+        try { showToast('⚠️ Storage is full. The automatic backup could not be saved. Download a backup.'); } catch (x) {}
         break;
       }
       list = list.slice(0, -1); // drop the oldest snapshot and retry
@@ -2468,7 +2489,8 @@ function buildFullDataSnapshot() {
     recycleBin: recycleBinData,
     clockPrefs,
     navOptionsConfig,
-    stockCategoriesConfig
+    stockCategoriesConfig,
+    notesData: notesData
   };
 }
 
@@ -2499,14 +2521,14 @@ function gdriveHasValidToken() { return !!gdriveAccessToken && Date.now() < gdri
 function gdriveFriendlyError(err) {
   const st = err && err.status, m = (err && err.message) || '';
   const proj = String(gdriveConfig.clientId || PERMANENT_GDRIVE_CLIENT_ID).split('-')[0];
-  if (st === 403 && /not been used|disabled|accessNotConfigured/i.test(m)) return 'Google Drive API enable nahi hai (Google Cloud Console → project ' + proj + ' → APIs & Services → Google Drive API → Enable).';
-  if (st === 403 && /insufficient|scope/i.test(m)) return 'Drive ki permission poori nahi di gayi. "Connect & Sync Now" dabayein aur Google screen par Drive file wali permission tick rakhein.';
-  if (st === 403 && /rate ?limit|quota/i.test(m)) return 'Google Drive abhi busy hai (rate limit). Thodi der me apne aap dobara sync hoga.';
-  if (st === 403) return 'Drive permission nahi mili: ' + m;
-  if (st === 401) return 'Drive login expire ho gaya, dobara Connect & Sync Now dabayein.';
-  if (st === 404) return 'Drive me backup file/folder nahi mila. Dobara sync karne par naya ban jayega.';
-  if (st === 429 || st >= 500) return 'Google Drive server busy hai, thodi der baad dobara try hoga.';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'Internet / network problem, Drive sync nahi hua.';
+  if (st === 403 && /not been used|disabled|accessNotConfigured/i.test(m)) return 'Google Drive API is not enabled (Google Cloud Console → project ' + proj + ' → APIs & Services → Google Drive API → Enable).';
+  if (st === 403 && /insufficient|scope/i.test(m)) return 'Drive permission is incomplete. Select the Drive file permission on the Google consent screen, then choose "Connect & Sync Now" again.';
+  if (st === 403 && /rate ?limit|quota/i.test(m)) return 'Google Drive is busy (rate limit). Sync will retry automatically.';
+  if (st === 403) return 'Drive permission was denied: ' + m;
+  if (st === 401) return 'The Drive session expired. Select "Connect & Sync Now" to reconnect.';
+  if (st === 404) return 'The backup file or folder was not found in Drive. A new one will be created on the next sync.';
+  if (st === 429 || st >= 500) return 'Google Drive is temporarily unavailable. The app will retry later.';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'A network error prevented the Drive sync.';
   return 'Drive sync error: ' + (m || ('HTTP ' + st));
 }
 
@@ -2514,13 +2536,13 @@ function requestGoogleDriveToken(onTokenReady, interactivePrompt, onFail) {
   const cid = gdriveConfig.clientId || PERMANENT_GDRIVE_CLIENT_ID;
   if (gdriveHasValidToken()) { onTokenReady(gdriveAccessToken); return; }
   if (location.protocol === 'file:') {
-    showToast('Google Drive login file se nahi chalta. App ko https:// hosting link se kholein.');
-    updateGDriveStatusUI('○ Drive: https link chahiye');
+    showToast('Google Drive sign-in requires HTTPS. Open the app using its HTTPS hosting URL.');
+    updateGDriveStatusUI('○ Drive: HTTPS required');
     if (onFail) onFail('file');
     return;
   }
   if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-    showToast('Google script load ho raha hai, 2 second baad dobara dabayein.');
+    showToast('The Google sign-in script is loading. Try again in a few seconds.');
     if (!document.querySelector('script[data-gsi-retry]')) {
       const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.setAttribute('data-gsi-retry', '1');
       document.head.appendChild(sc);
@@ -2538,7 +2560,7 @@ function requestGoogleDriveToken(onTokenReady, interactivePrompt, onFail) {
           try { scopeOk = window.google.accounts.oauth2.hasGrantedAllScopes(resp, 'https://www.googleapis.com/auth/drive.file'); } catch (e) {}
           if (!scopeOk) {
             updateGDriveStatusUI('○ Drive permission adhoori');
-            if (interactivePrompt) showToast('Google screen par Drive wali permission tick karna zaroori hai. Dobara Connect & Sync Now dabayein.');
+            if (interactivePrompt) showToast('Drive access must be approved on the Google consent screen. Select "Connect & Sync Now" again.');
             if (onFail) onFail('scope');
             return;
           }
@@ -2549,15 +2571,15 @@ function requestGoogleDriveToken(onTokenReady, interactivePrompt, onFail) {
         } else {
           const why = (resp && (resp.error_description || resp.error)) || 'cancelled';
           updateGDriveStatusUI('○ Drive Auth: ' + why);
-          if (interactivePrompt) showToast('Google login nahi hua: ' + why);
+          if (interactivePrompt) showToast('Google sign-in failed: ' + why);
           if (onFail) onFail(why);
         }
       },
       error_callback: (err) => {
         const t = (err && err.type) || 'error';
-        const msg = t === 'popup_failed_to_open' ? 'Popup block hai: browser me popups allow karein, phir dobara dabayein.'
-                  : t === 'popup_closed' ? 'Google login window band ho gayi. Agar Google page par "origin_mismatch" error tha to Cloud Console → Credentials → Authorized JavaScript origins me ' + location.origin + ' add karein.'
-                  : 'Google login error: ' + t;
+        const msg = t === 'popup_failed_to_open' ? 'The sign-in popup was blocked. Allow popups in your browser and try again.'
+                  : t === 'popup_closed' ? 'The Google sign-in window was closed. If Google showed an "origin_mismatch" error, add ' + location.origin + ' to Authorized JavaScript origins in Google Cloud Console.'
+                  : 'Google sign-in error: ' + t;
         updateGDriveStatusUI('○ Drive Auth Failed');
         if (interactivePrompt) showToast(msg);
         if (onFail) onFail(t);
@@ -2566,7 +2588,7 @@ function requestGoogleDriveToken(onTokenReady, interactivePrompt, onFail) {
     tokenClient.requestAccessToken({ prompt: interactivePrompt ? 'consent' : '' });
   } catch (e) {
     updateGDriveStatusUI('○ Drive Auth Failed');
-    if (interactivePrompt) showToast('Google login start nahi hua: ' + (e.message || e));
+    if (interactivePrompt) showToast('Google sign-in could not be started: ' + (e.message || e));
     if (onFail) onFail('exception');
   }
 }
@@ -2640,7 +2662,7 @@ async function uploadSnapshotToGoogleDrive(token, snapshot) {
     body: multipartBody
   });
   const upJson = await upRes.json();
-  if (!upJson || !upJson.id) throw new Error('Drive ne file save confirm nahi ki');
+  if (!upJson || !upJson.id) throw new Error('Google Drive did not confirm that the file was saved.');
 
   gdriveConfig.lastDriveSync = `${getTodayString()} ${getCurrentTime12H()}`;
   gdriveConfig.pendingSync = false;
@@ -2679,7 +2701,7 @@ function connectAndBackupToGoogleDrive(showToastMsg, silentIfNoToken) {
     persistGDriveConfig();
     return;
   }
-  if (showToastMsg) showToast('Google se connect ho raha hai…');
+  if (showToastMsg) showToast('Connecting to Google…');
   requestGoogleDriveToken((token) => doDriveUpload(token, true), true);
 }
 
@@ -2722,7 +2744,7 @@ function restoreLatestFromGoogleDrive() {
       if (!applyCloudSnapshotData(parsed)) return;
       pushShopDataToFirebaseCloud();
       updateGDriveStatusUI();
-      showToast('📥 Drive backup merge ho gaya. ' + lastRestoreSummary);
+      showToast('📥 Drive backup merged. ' + lastRestoreSummary);
     } catch (e) {
       updateGDriveStatusUI();
       showToast('Error restoring from Google Drive.');
@@ -2737,6 +2759,7 @@ function bootStore() {
   partiesData = safeLoad('st_parties_ios_v3', []);
   staffData = safeLoad('st_staff_ios_v3', []);
   phoneDealsData = safeLoad('st_phonedeals_v1', []);
+  loadNotesData();
   recycleBinData = normalizeBinIds(safeLoad('st_recycle_bin_v1', []));
   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
   setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
@@ -2745,7 +2768,7 @@ function bootStore() {
 }
 
 // Owner ka theme cloud (shop meta) mein save hota hai; staff ka UI usi theme ko follow karta hai.
-const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple'];
+const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple', 'cyberpunk-neon', 'holographic-glass', 'quantum-matrix', 'royal-obsidian-gold'];
 let shopTheme = '';            // owner ka chuna hua theme (cloud wala)
 let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
 
@@ -2755,7 +2778,7 @@ function setTheme(theme, opts) {
   if (!THEME_IDS.includes(theme)) theme = 'amber';
   const userClick = !opts.boot && !opts.fromCloud;
   if (userClick && currentRoleContext.isStaff) {
-    showToast('🎨 Theme owner set karta hai — staff ka theme owner ke saath badalta hai.');
+    showToast('🎨 The owner controls the theme. Staff themes follow the owner.');
     return;
   }
   document.body.setAttribute('data-theme', theme);
@@ -2829,7 +2852,7 @@ function getThemeLabel(id) {
 }
 function updateThemePoolCount(n) {
   const el = document.getElementById('themePoolCount');
-  if (el) el.innerText = n + ' theme(s) auto-switch mein selected';
+  if (el) el.innerText = n + ' theme(s) selected for auto-switching';
 }
 function toggleThemePoolPanel() {
   const panel = document.getElementById('themePoolPanel');
@@ -2858,7 +2881,7 @@ function onThemePoolToggle(el) {
   } else {
     if (pool.length <= 1 && pool.includes(id)) {
       el.checked = true;
-      showToast('Kam se kam 1 theme selected rehna zaroori hai.');
+      showToast('At least one theme must remain selected.');
       return;
     }
     pool = pool.filter(x => x !== id);
@@ -2873,7 +2896,7 @@ function setThemePoolAll(all) {
     // None: kam se kam 1 zaroori hai, isliye current theme chhod diya jaata hai
     const cur = document.body.getAttribute('data-theme') || 'amber';
     saveThemePool([THEME_IDS.includes(cur) ? cur : THEME_IDS[0]]);
-    showToast('Sirf current theme selected hai (kam se kam 1 zaroori).');
+    showToast('Only the current theme is selected (at least one is required).');
   }
   renderThemePoolList();
 }
@@ -2985,7 +3008,7 @@ function renderLiveTempFx() {
       line.innerText = LIVE_TEMP_LOC.name + ': ' + liveTempState.tempC + '°C, ' +
         liveTempConditionText(liveTempState.code) + ' • Live effect: ' + liveTempEffectName(s);
     } else {
-      line.innerText = LIVE_TEMP_LOC.name + ': weather load nahi hua (internet check karein) • Live effect: ' + liveTempEffectName(s);
+      line.innerText = LIVE_TEMP_LOC.name + ': Weather could not be loaded (check your internet connection) • Live effect: ' + liveTempEffectName(s);
     }
   }
 }
@@ -3010,15 +3033,21 @@ function initLiveTempFx() {
 document.addEventListener('visibilitychange', () => {
   const layer = document.getElementById('liveTempFxLayer');
   if (layer) layer.classList.toggle('is-paused', document.visibilityState === 'hidden');
-  if (document.visibilityState === 'visible') fetchLiveTempWeather();
+  if (document.visibilityState === 'visible') {
+    fetchLiveTempWeather();
+    syncCashbookDateToToday(false);
+  }
 });
+if (!window._cashbookDayRolloverTimer) {
+  window._cashbookDayRolloverTimer = setInterval(() => syncCashbookDateToToday(false), 30000);
+}
 
 function switchTab(tab, fromSystem) {
   if (!hasPerm(tab)) { showToast('Permission denied.'); return; }
   if (!fromSystem) _userNavigated = true;
   const _prevTab = activeTabId;
   activeTabId = tab;
-  const tabs = ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'cash', 'settings'];
+  const tabs = ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'finance', 'cash', 'settings'];
   tabs.forEach(t => {
     const pane = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
     const btn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1) + 'Btn');
@@ -3030,6 +3059,8 @@ function switchTab(tab, fromSystem) {
   if (tab === 'tc') renderJobCards();
   if (tab === 'staff') renderStaffList();
   if (tab === 'stock') { renderStockCategoryUI(); renderStockCards(); }
+  if (tab === 'note') renderNotePane();
+  if (tab === 'finance') renderFinancePane();
   if (tab === 'cash') renderCashCards();
   if (tab === 'settings') { renderRecycleBinList(); try { syncSettingsTopCard(); } catch (e) {} }
   try { scrollNavTabIntoView(tab); } catch (e) {}
@@ -3039,6 +3070,7 @@ function switchTab(tab, fromSystem) {
 
 function refreshDashboard() {
   try { renderKhataDashboard(); } catch (e) {}
+  try { renderDashboardLoanAnalysis(); } catch (e) {}
   updateStockLowAlertCounter();
   try { if (document.getElementById('stockDashboard')) renderStockDashboard(); } catch (e) {}
   const badge = document.getElementById('recycleCountBadge');
@@ -3064,11 +3096,1013 @@ function selectStockViewOption(optKey) {
 // =========================================================
 // CASHBOOK + CALCULATOR + REPORT + PDF
 // =========================================================
+// =========================================================
+// JOB SHEET PICKUP OUTCOME (Ready / Return / No Solution)
+// =========================================================
+function setEditJobOutcome(v) {
+  const h = document.getElementById('ed_jOutcome');
+  if (!h) return;
+  const next = (h.value === v) ? '' : v; // tap the active option again to clear it
+  h.value = next;
+  document.querySelectorAll('#ed_jOutcomeSeg .job-outcome-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === next));
+}
+function editSvcChanged() {
+  const w = document.getElementById('ed_jOutcomeWrap');
+  const sel = document.getElementById('ed_jSvc');
+  if (!w || !sel) return;
+  const isPick = sel.value === 'PICKUP';
+  w.style.display = isPick ? 'block' : 'none';
+  if (!isPick) {
+    const h = document.getElementById('ed_jOutcome');
+    if (h) h.value = '';
+    document.querySelectorAll('#ed_jOutcomeSeg .job-outcome-btn').forEach(b => b.classList.remove('active'));
+  }
+}
+function outcomeChipHtml(job, tc) {
+  if (!job) return '';
+  const repairMap = {
+    REPAIR_CANCEL: ['🚫 Repairing Cancel', 'return'],
+    REPAIR_SUCCESS: ['✅ Repairing Successful', 'ready'],
+    REPAIR_FAILED: ['❌ Repairing Failed', 'nosol']
+  };
+  let htmlOut = '';
+  if (job.tcOutcome && repairMap[job.tcOutcome]) {
+    const rm = repairMap[job.tcOutcome];
+    htmlOut += `<span class="chip chip-static job-outcome-chip ${rm[1]}">${rm[0]}</span>`;
+  }
+  if (!tc && job.svc !== 'DELIVERY') {
+    const map = { READY: ['✅ Ready', 'ready'], RETURN: ['↩️ Return', 'return'], NO_SOLUTION: ['⛔ No Solution', 'nosol'] };
+    const m = map[job.outcome];
+    if (m) htmlOut += `<span class="chip chip-static job-outcome-chip ${m[1]}">${m[0]}</span>`;
+  }
+  return htmlOut;
+}
+
+function setTcCollectOutcome(index, outcomeVal) {
+  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  const job = jobsData[index];
+  if (!job) return;
+  job.tcOutcome = (job.tcOutcome === outcomeVal) ? '' : outcomeVal;
+  stampEditActor(job);
+  safeSave('st_jobs_ios_v3', jobsData);
+  renderJobCards();
+  showToast(job.tcOutcome === 'REPAIR_SUCCESS' ? '✅ Repairing Successful' : (job.tcOutcome === 'REPAIR_FAILED' ? '❌ Repairing Failed' : 'Status cleared'));
+}
+
+function setEditTcOutcome(v) {
+  const h = document.getElementById('ed_tcOutcome');
+  if (!h) return;
+  const next = (h.value === v) ? '' : v;
+  h.value = next;
+  document.querySelectorAll('#ed_tcOutcomeSeg .job-outcome-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === next));
+}
+
+function editTcSvcChanged() {
+  const w = document.getElementById('ed_tcOutcomeWrap');
+  if (w) w.style.display = 'block';
+}
+
+// =========================================================
+// STAFF PERMISSION FORM: modules come from the Owner's enabled menu (dynamic)
+// =========================================================
+const STAFF_PERM_MODULE_LABELS = {
+  jobs: '📋 Job Sheets', tc: '🛠️ Tc / Service', khata: '👥 Khata Ledger', stock: '📦 Stock Inventory',
+  cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin'
+};
+function renderStaffPermGrid(current) {
+  const grid = document.getElementById('permModulesGrid');
+  if (!grid) return;
+  const cur = current || {};
+  // Only modules the Owner currently has ON in the menu are listed. Note/Finance is owner-only and never listed.
+  const shown = navOptionsConfig.filter(o => o.visible !== false && Object.prototype.hasOwnProperty.call(STAFF_PERM_MODULE_LABELS, o.id));
+  grid.innerHTML = shown.length
+    ? shown.map(o => `<label class="perm-chk-item"><input type="checkbox" id="perm_${o.id}" ${cur[o.id] ? 'checked' : ''}> ${STAFF_PERM_MODULE_LABELS[o.id]}</label>`).join('')
+    : `<div style="font-size:11px; color:#ff9f0a;">The owner has not enabled any modules yet.</div>`;
+}
+// Reads the form. Modules that are hidden from the menu keep their saved value (so re-enabling restores them).
+function readStaffPermGrid(base) {
+  const perms = { ...(base || {}) };
+  document.querySelectorAll('#permModulesGrid input[type="checkbox"]').forEach(cb => {
+    perms[cb.id.replace(/^perm_/, '')] = !!cb.checked;
+  });
+  ['canAdd', 'canEdit', 'canDelete'].forEach(k => {
+    const el = document.getElementById('perm_' + k);
+    perms[k] = !!(el && el.checked);
+  });
+  return perms;
+}
+
+// =========================================================
+// NOTE & ORDERS SECTION (owner only) + FINANCE MANAGEMENT (LOANS, INVESTMENTS & EXPENSES)
+// Local key st_notes_v1 -> { categories, notes, orders, finance, investments, expenses }
+// Cloud: shop root meta field 'notesData' (owner writes; staff never sees these tabs)
+// =========================================================
+let notesData = { categories: ['General'], notes: [], orders: [], finance: [], investments: [], expenses: [] };
+let notesActiveCat = 'ALL';
+let noteSubTab = 'NOTES'; // 'NOTES' | 'ORDERS'
+let financeSubTab = 'LOANS'; // 'LOANS' | 'INVESTMENTS' | 'EXPENSES'
+let activeNoteId = null;
+let activeFinanceId = null;
+let activeInvestmentId = null;
+
+function normalizeNotesData(x) {
+  const src = (x && typeof x === 'object') ? x : {};
+  let cats = Array.isArray(src.categories) ? src.categories.map(c => String(c || '').trim()).filter(Boolean) : [];
+  cats = [...new Set(cats)];
+  if (cats.length === 0) cats = ['General'];
+  return {
+    categories: cats,
+    notes: Array.isArray(src.notes) ? src.notes.filter(n => n && n.id) : [],
+    orders: Array.isArray(src.orders) ? src.orders.filter(o => o && o.id).map(o => ({
+      ...o,
+      custName: o.custName || o.customerName || '',
+      custPhone: o.custPhone || o.customerNumber || '',
+      items: o.items || o.title || '',
+      totalAmount: (o.totalAmount !== undefined && o.totalAmount !== '') ? o.totalAmount : '',
+      advanceAmount: (o.advanceAmount !== undefined && o.advanceAmount !== '') ? o.advanceAmount : (o.amount !== undefined ? o.amount : ''),
+      status: o.status || 'Order Book'
+    })) : [],
+    finance: Array.isArray(src.finance) ? src.finance.filter(f => f && f.id).map(f => ({
+      ...f,
+      lender: f.lender || f.platform || 'Loan',
+      disbursingBank: f.disbursingBank || f.bankAccount || '',
+      totalAmount: Number(f.totalAmount || f.emi || 0),
+      monthlyPayment: Number(f.monthlyPayment || f.emi || 0),
+      startDate: f.startDate || f.date || '',
+      endMonth: f.endMonth || '',
+      payments: Array.isArray(f.payments) ? f.payments : []
+    })) : [],
+    investments: Array.isArray(src.investments) ? src.investments.filter(iv => iv && iv.id) : [],
+    expenses: Array.isArray(src.expenses) ? src.expenses.filter(ex => ex && ex.id) : []
+  };
+}
+function loadNotesData() {
+  try {
+    notesData = normalizeNotesData(JSON.parse(localStorage.getItem(userKey('st_notes_v1'))));
+  } catch (e) {
+    notesData = normalizeNotesData(null);
+  }
+}
+function saveNotesData() { safeSave('st_notes_v1', notesData); }
+function finMoney(v) { return (Number(v) || 0).toLocaleString('en-IN'); }
+
+function toggleNoteCatDrawer() {
+  const el = document.getElementById('noteCatDrawer');
+  if (!el) return;
+  el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+}
+
+function switchNoteSubTab(sub) {
+  noteSubTab = (sub === 'ORDERS') ? 'ORDERS' : 'NOTES';
+  const bN = document.getElementById('subTabNotesBtn');
+  const bO = document.getElementById('subTabOrdersBtn');
+  const addBtn = document.getElementById('btnNoteTabAdd');
+  const catBtn = document.getElementById('btnNoteTabCat');
+  const catDrawer = document.getElementById('noteCatDrawer');
+  if (bN) bN.classList.toggle('active', noteSubTab === 'NOTES');
+  if (bO) bO.classList.toggle('active', noteSubTab === 'ORDERS');
+  if (addBtn) addBtn.innerText = noteSubTab === 'ORDERS' ? '➕ Add Order' : '➕ Add Note';
+  if (catBtn) catBtn.style.display = noteSubTab === 'ORDERS' ? '' : 'none';
+  if (catDrawer && noteSubTab === 'NOTES') catDrawer.style.display = 'none';
+  renderNotePane();
+}
+
+function pickPhoneContactForOrder() {
+  pickPhoneContactIntoInputs('orderCustName', 'orderCustPhone');
+}
+
+function selectOrderStatus(status) {
+  const valid = ['Order Book', 'Collect Order', 'Cancel Order', 'Complete Order'];
+  const val = valid.includes(status) ? status : 'Order Book';
+  const inp = document.getElementById('orderStatusInput');
+  if (inp) inp.value = val;
+  document.querySelectorAll('#orderOnlyFieldsWrap .order-status-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.status === val);
+  });
+}
+
+function getOrderStatusBadgeStyle(status) {
+  if (status === 'Complete Order') return 'background:rgba(34,197,94,0.16); color:#4ade80; border:1px solid rgba(34,197,94,0.4);';
+  if (status === 'Collect Order') return 'background:rgba(251,191,36,0.16); color:#fbbf24; border:1px solid rgba(251,191,36,0.42);';
+  if (status === 'Cancel Order') return 'background:rgba(248,113,113,0.16); color:#f87171; border:1px solid rgba(248,113,113,0.4);';
+  return 'background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.4);';
+}
+
+function renderNotePane() {
+  const catBar = document.getElementById('noteCatBar');
+  const list = document.getElementById('noteList');
+  if (!catBar || !list) return;
+
+  const nCnt = document.getElementById('noteTabCount');
+  const oCnt = document.getElementById('orderTabCount');
+  if (nCnt) nCnt.innerText = String(notesData.notes.length);
+  if (oCnt) oCnt.innerText = String(notesData.orders.length);
+
+  const isOrders = (noteSubTab === 'ORDERS');
+  const sourceArr = isOrders ? notesData.orders : notesData.notes;
+  const cats = notesData.categories;
+  if (notesActiveCat !== 'ALL' && !cats.includes(notesActiveCat)) notesActiveCat = 'ALL';
+
+  const catBtn = document.getElementById('btnNoteTabCat');
+  if (catBtn) catBtn.style.display = isOrders ? '' : 'none';
+
+  if (isOrders) {
+    catBar.innerHTML = `<button type="button" class="chip-btn${notesActiveCat === 'ALL' ? ' active' : ''}" onclick="selectNoteCat('ALL')">All (${sourceArr.length})</button>` +
+      cats.map(c => {
+        const cnt = sourceArr.filter(n => n.cat === c).length;
+        return `<button type="button" class="chip-btn${notesActiveCat === c ? ' active' : ''}" data-cat="${escapeHtml(c)}" onclick="selectNoteCat(this.dataset.cat)">${escapeHtml(c)} (${cnt})</button>`;
+      }).join('');
+  } else {
+    catBar.innerHTML = '';
+  }
+
+  const rows = sourceArr
+    .filter(n => !isOrders || notesActiveCat === 'ALL' || n.cat === notesActiveCat)
+    .slice()
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  if (rows.length === 0) {
+    list.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; font-size:12px;">There are no ${noteSubTab === 'ORDERS' ? 'orders' : 'notes'} in this tab yet.</div>`;
+    return;
+  }
+
+  if (noteSubTab === 'ORDERS') {
+    list.innerHTML = rows.map(o => {
+      const itemsText = o.items || o.title || 'Order';
+      const custName = o.custName || 'Customer';
+      const custPhone = o.custPhone || '';
+      const totRaw = o.totalAmount;
+      const hasTot = totRaw !== '' && totRaw !== null && totRaw !== undefined && Number(totRaw) > 0;
+      const advRaw = (o.advanceAmount !== undefined && o.advanceAmount !== '') ? o.advanceAmount : o.amount;
+      const hasAdv = advRaw !== '' && advRaw !== null && advRaw !== undefined && Number(advRaw) > 0;
+      const dueVal = (hasTot ? Number(totRaw) : 0) - (hasAdv ? Number(advRaw) : 0);
+      const status = o.status || 'Order Book';
+      const badgeStyle = getOrderStatusBadgeStyle(status);
+
+      return `
+        <div class="fin-dark-card" style="padding:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div>
+              <div style="font-weight:800; font-size:13px; color:#f8fafc;">👤 ${escapeHtml(custName)}</div>
+              ${custPhone ? `<div style="font-size:11.5px; color:#38bdf8; margin-top:2px;">📞 <a href="tel:${escapeHtml(custPhone)}" style="color:inherit; text-decoration:none;">${escapeHtml(custPhone)}</a></div>` : ''}
+            </div>
+            <span style="font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; white-space:nowrap; ${badgeStyle}">${escapeHtml(status)}</span>
+          </div>
+          <div style="font-size:12px; color:#e2e8f0; margin-top:6px; white-space:pre-wrap;">📦 ${escapeHtml(itemsText)}</div>
+          <div style="font-size:11px; color:#94a3b8; margin-top:5px;">
+            ${hasTot ? '🧾 Total: <b style="color:#f8fafc;">₹' + escapeHtml(finMoney(totRaw)) + '</b> &bull; ' : ''}
+            ${hasAdv ? '💰 Advance: <b style="color:#4ade80;">₹' + escapeHtml(finMoney(advRaw)) + '</b> &bull; ' : ''}
+            ${(hasTot && dueVal > 0) ? '⚠️ Due: <b style="color:#f87171;">₹' + escapeHtml(finMoney(dueVal)) + '</b> &bull; ' : ''}
+            📂 ${escapeHtml(o.cat || 'General')} &bull; 📅 ${escapeHtml(o.date || '—')} ${o.time ? '&bull; 🕒 ' + escapeHtml(o.time) : ''}
+          </div>
+          <div class="btn-bar" style="margin-top:8px;">
+            <button type="button" class="btn-slip" onclick="downloadOrderSlipPdf('${o.id}')">🧾 Slip</button>
+            <button type="button" class="btn-slip" style="background:#25D366;" onclick="shareOrderSlipPdfWhatsApp('${o.id}')">📲 WhatsApp PDF</button>
+            <button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>
+            <button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>
+          </div>
+        </div>`;
+    }).join('');
+    return;
+  }
+
+  list.innerHTML = rows.map(n => {
+    const hasAmt = n.amount !== '' && n.amount !== null && n.amount !== undefined;
+    return `
+      <div class="fin-dark-card" style="padding:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div style="font-weight:800; font-size:13px; color:#f8fafc;">📝 ${escapeHtml(n.title || 'Untitled')}</div>
+        </div>
+        ${n.details ? `<div style="font-size:12px; color:#cbd5e1; margin-top:4px; white-space:pre-wrap;">${escapeHtml(n.details)}</div>` : ''}
+        <div style="font-size:11px; color:#94a3b8; margin-top:5px;">
+          ${n.ref ? '🔖 ' + escapeHtml(n.ref) + ' &bull; ' : ''}
+          ${hasAmt ? '💰 ₹' + escapeHtml(finMoney(n.amount)) + ' &bull; ' : ''}
+          ${n.tag ? '🏷️ ' + escapeHtml(n.tag) + ' &bull; ' : ''}
+          📅 ${escapeHtml(n.date || '—')} ${n.time ? '&bull; 🕒 ' + escapeHtml(n.time) : ''}
+        </div>
+        <div class="btn-bar" style="margin-top:8px;">
+          <button type="button" class="btn-edit" onclick="openNoteForm('${n.id}')">✏️ Edit</button>
+          <button type="button" class="btn-del" onclick="deleteNoteItem('${n.id}')">🗑️ Delete</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+
+// Order receipt uses the exact same A5 PDF layout and shop branding as Job Sheets.
+function orderAsSlipJob(order) {
+  if (!order) return null;
+  const total = Math.max(0, Number(order.totalAmount) || 0);
+  const advance = Math.max(0, Number(order.advanceAmount) || 0);
+  return {
+    id: order.id, kind: 'ORDER', name: order.custName || 'Customer',
+    phone: order.custPhone || '', model: order.items || 'Customer Order',
+    fault: 'Customer order booking', date: order.date || '—', time: order.time || '',
+    cost: total, adv: advance, pay: (total > 0 && advance >= total) ? 'PAID' : 'UNPAID',
+    svc: 'ORDER', orderStatus: order.status || 'Order Book'
+  };
+}
+function downloadOrderSlipPdf(orderId) {
+  const order = notesData.orders.find(o => o.id === orderId);
+  if (!order) return showToast('Order not found.');
+  const built = buildJobSlipPdf(orderAsSlipJob(order));
+  if (!built) return showToast('The PDF library could not be loaded. Check your internet connection.');
+  built.doc.save(built.fileName.replace('JobSlip', 'OrderSlip'));
+  showToast('Order slip PDF ready.');
+}
+async function shareOrderSlipPdfWhatsApp(orderId) {
+  const order = notesData.orders.find(o => o.id === orderId);
+  if (!order) return showToast('Order not found.');
+  if (!order.custPhone) return showToast('No customer mobile number is saved.');
+  const built = buildJobSlipPdf(orderAsSlipJob(order));
+  if (!built) return showToast('The PDF library could not be loaded. Check your internet connection.');
+  built.fileName = built.fileName.replace('JobSlip', 'OrderSlip');
+  await shareGeneratedPdfDirectly(built, { recipientName: order.custName || 'Customer', phone: order.custPhone });
+}
+
+function selectNoteCat(cat) { notesActiveCat = cat; renderNotePane(); }
+
+function addNoteCategory() {
+  const inp = document.getElementById('noteNewCatInput');
+  const name = ((inp && inp.value) || '').trim();
+  if (!name) return showToast('Enter a category name.');
+  if (notesData.categories.some(c => c.toLowerCase() === name.toLowerCase())) return showToast('This category already exists.');
+  notesData.categories.push(name);
+  notesActiveCat = name;
+  if (inp) inp.value = '';
+  saveNotesData();
+  renderNotePane();
+  showToast('Category added');
+}
+
+function deleteActiveNoteCategory() {
+  if (notesActiveCat === 'ALL') return showToast('Select a category first.');
+  const usedNotes = notesData.notes.filter(n => n.cat === notesActiveCat).length;
+  const usedOrders = notesData.orders.filter(n => n.cat === notesActiveCat).length;
+  const used = usedNotes + usedOrders;
+  if (used > 0) return showToast(`This category contains ${used} items. Move them to another category first.`);
+  if (!window.confirm(`Delete category "${notesActiveCat}"?`)) return;
+  notesData.categories = notesData.categories.filter(c => c !== notesActiveCat);
+  notesActiveCat = 'ALL';
+  saveNotesData();
+  renderNotePane();
+  showToast('Category deleted');
+}
+
+function openNoteForm(id) {
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Read-only access.');
+  const isOrder = (noteSubTab === 'ORDERS');
+  const arr = isOrder ? notesData.orders : notesData.notes;
+  const n = id ? arr.find(x => x.id === id) : null;
+  activeNoteId = n ? n.id : null;
+  const lbl = isOrder ? 'Order' : 'Note';
+  document.getElementById('noteFormTitle').innerText = n ? `✏️ Edit ${lbl}` : `➕ Add ${lbl}`;
+
+  const noteWrap = document.getElementById('noteOnlyFieldsWrap');
+  const orderWrap = document.getElementById('orderOnlyFieldsWrap');
+  if (noteWrap) noteWrap.style.display = isOrder ? 'none' : 'block';
+  if (orderWrap) orderWrap.style.display = isOrder ? 'block' : 'none';
+
+  const cats = notesData.categories.length ? notesData.categories : ['General'];
+  const defaultCat = n ? n.cat : ((notesActiveCat !== 'ALL' && cats.includes(notesActiveCat)) ? notesActiveCat : cats[0]);
+
+  if (isOrder) {
+    const oSel = document.getElementById('orderCat');
+    if (oSel) {
+      oSel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      oSel.value = defaultCat;
+    }
+    document.getElementById('orderCustName').value = n ? (n.custName || '') : '';
+    document.getElementById('orderCustPhone').value = n ? (n.custPhone || '') : '';
+    document.getElementById('orderItems').value = n ? (n.items || n.title || '') : '';
+    const totVal = n ? ((n.totalAmount !== undefined && n.totalAmount !== '') ? n.totalAmount : '') : '';
+    const totEl = document.getElementById('orderTotalAmt');
+    if (totEl) totEl.value = totVal;
+    const advVal = n ? ((n.advanceAmount !== undefined && n.advanceAmount !== '') ? n.advanceAmount : (n.amount ?? '')) : '';
+    document.getElementById('orderAdvanceAmt').value = advVal;
+    const statusEditOnly = document.getElementById('orderStatusEditOnly');
+    if (statusEditOnly) statusEditOnly.style.display = n ? 'flex' : 'none';
+    selectOrderStatus(n ? (n.status || 'Order Book') : 'Order Book');
+  } else {
+    document.getElementById('noteTitle').value = n ? (n.title || '') : '';
+    document.getElementById('noteDetails').value = n ? (n.details || '') : '';
+    document.getElementById('noteRef').value = n ? (n.ref || '') : '';
+    document.getElementById('noteAmt').value = (n && n.amount !== '' && n.amount !== null && n.amount !== undefined) ? n.amount : '';
+    document.getElementById('noteTag').value = n ? (n.tag || '') : '';
+  }
+
+  document.getElementById('noteFormModal').style.display = 'flex';
+}
+function closeNoteForm() {
+  document.getElementById('noteFormModal').style.display = 'none';
+  activeNoteId = null;
+}
+function saveNoteForm() {
+  if (noteSubTab === 'ORDERS') {
+    const custName = document.getElementById('orderCustName').value.trim();
+    const custPhone = document.getElementById('orderCustPhone').value.trim();
+    const items = document.getElementById('orderItems').value.trim();
+    const totalEl = document.getElementById('orderTotalAmt');
+    const totalRaw = totalEl ? totalEl.value : '';
+    const advRaw = document.getElementById('orderAdvanceAmt').value;
+    const status = document.getElementById('orderStatusInput').value || 'Order Book';
+    const cat = document.getElementById('orderCat').value || 'General';
+
+    if (!custName) return showToast('Customer Name is required.');
+    if (!items) return showToast('Items are required.');
+
+    const orderFields = {
+      custName,
+      custPhone,
+      items,
+      title: items,
+      totalAmount: totalRaw === '' ? '' : Math.max(0, Number(totalRaw) || 0),
+      advanceAmount: advRaw === '' ? '' : Math.max(0, Number(advRaw) || 0),
+      status,
+      cat
+    };
+
+    if (activeNoteId) {
+      const existing = notesData.orders.find(x => x.id === activeNoteId);
+      if (existing) Object.assign(existing, orderFields, { updatedAt: new Date().toISOString() });
+      showToast('Order Updated!');
+    } else {
+      notesData.orders.unshift({
+        id: genId('OR'),
+        ...orderFields,
+        date: getTodayString(),
+        time: getCurrentTime12H(),
+        createdAt: new Date().toISOString()
+      });
+      showToast('Order Saved!');
+    }
+    saveNotesData();
+    closeNoteForm();
+    renderNotePane();
+    return;
+  }
+
+  const title = document.getElementById('noteTitle').value.trim();
+  if (!title) return showToast('Title is required.');
+  const amtRaw = document.getElementById('noteAmt').value;
+  const fields = {
+    title,
+    details: document.getElementById('noteDetails').value.trim(),
+    ref: document.getElementById('noteRef').value.trim(),
+    amount: amtRaw === '' ? '' : Math.max(0, Number(amtRaw) || 0),
+    tag: document.getElementById('noteTag').value.trim()
+  };
+  if (activeNoteId) {
+    const n = notesData.notes.find(x => x.id === activeNoteId);
+    if (n) Object.assign(n, fields, { updatedAt: new Date().toISOString() });
+    showToast('Updated!');
+  } else {
+    notesData.notes.unshift({ id: genId('NT'), ...fields, date: getTodayString(), time: getCurrentTime12H(), createdAt: new Date().toISOString() });
+    showToast('Saved!');
+  }
+  saveNotesData();
+  closeNoteForm();
+  renderNotePane();
+}
+function deleteNoteItem(id) {
+  const arr = (noteSubTab === 'ORDERS') ? notesData.orders : notesData.notes;
+  const n = arr.find(x => x.id === id);
+  if (!n) return;
+  const label = noteSubTab === 'ORDERS' ? (n.custName || n.items || 'Order') : (n.title || 'Note');
+  if (!window.confirm(`Delete "${label}"?`)) return;
+  if (noteSubTab === 'ORDERS') notesData.orders = notesData.orders.filter(x => x.id !== id);
+  else notesData.notes = notesData.notes.filter(x => x.id !== id);
+  saveNotesData();
+  renderNotePane();
+  showToast('Deleted!');
+}
+
+// =========================================================
+// FINANCE MANAGEMENT: LOANS, INVESTMENTS & EXPENSES
+// =========================================================
+function switchFinanceSubTab(sub) {
+  if (sub === 'INVESTMENTS') financeSubTab = 'INVESTMENTS';
+  else if (sub === 'EXPENSES') financeSubTab = 'EXPENSES';
+  else financeSubTab = 'LOANS';
+
+  document.getElementById('finSubLoansBtn')?.classList.toggle('active', financeSubTab === 'LOANS');
+  document.getElementById('finSubInvestBtn')?.classList.toggle('active', financeSubTab === 'INVESTMENTS');
+  document.getElementById('finSubExpenseBtn')?.classList.toggle('active', financeSubTab === 'EXPENSES');
+
+  const pL = document.getElementById('finPaneLoans');
+  const pI = document.getElementById('finPaneInvestments');
+  const pE = document.getElementById('finPaneExpenses');
+  if (pL) pL.style.display = financeSubTab === 'LOANS' ? 'block' : 'none';
+  if (pI) pI.style.display = financeSubTab === 'INVESTMENTS' ? 'block' : 'none';
+  if (pE) pE.style.display = financeSubTab === 'EXPENSES' ? 'block' : 'none';
+
+  renderFinancePane();
+}
+
+function countElapsedMonthsRetroactive(startDateStr) {
+  if (!startDateStr) return 0;
+  const parts = String(startDateStr).split('-').map(Number);
+  if (parts.length < 2 || !parts[0] || !parts[1]) return 0;
+  const startYear = parts[0];
+  const startMonth = parts[1] - 1;
+  const startDay = parts[2] || 1;
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth();
+  const curDay = now.getDate();
+  let months = (curYear - startYear) * 12 + (curMonth - startMonth);
+  if (curDay < startDay) months -= 1;
+  return Math.max(0, months);
+}
+
+function calcLoanMetrics(loan) {
+  const total = Math.max(0, Number(loan.totalAmount) || 0);
+  const emi = Math.max(0, Number(loan.monthlyPayment) || 0);
+  const elapsedMonths = countElapsedMonthsRetroactive(loan.startDate);
+  const manualPaid = (loan.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const retroactivePaid = elapsedMonths * emi;
+  const paid = Math.min(total, Math.max(retroactivePaid, manualPaid));
+  const remaining = Math.max(0, total - paid);
+  return { total, paid, remaining, elapsedMonths };
+}
+
+function getAllLoansSummary() {
+  const loans = Array.isArray(notesData.finance) ? notesData.finance : [];
+  let totalLoanAmount = 0;
+  let totalPaid = 0;
+  let totalDue = 0;
+  let totalMonthlyEmi = 0;
+  loans.forEach(l => {
+    const m = calcLoanMetrics(l);
+    totalLoanAmount += m.total;
+    totalPaid += m.paid;
+    totalDue += m.remaining;
+    if (m.remaining > 0) totalMonthlyEmi += (Number(l.monthlyPayment) || 0);
+  });
+  return { totalLoanAmount, totalPaid, totalDue, totalMonthlyEmi };
+}
+
+function renderDashboardLoanAnalysis() {
+  // Removed from home dashboard per user design
+}
+
+function renderFinancePane() {
+  renderLoansSection();
+  renderInvestmentsSection();
+  renderExpensesSection();
+}
+
+function renderLoansSection() {
+  const dash = document.getElementById('financeLoanDash');
+  const list = document.getElementById('financeList');
+  if (!dash || !list) return;
+
+  const loans = notesData.finance;
+  const s = getAllLoansSummary();
+
+  dash.innerHTML = `
+    <div class="fin-kpi-grid">
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">Total Due</div>
+        <div class="fin-kpi-val" style="color:#f87171;">₹${finMoney(s.totalDue)}</div>
+      </div>
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">Monthly EMI</div>
+        <div class="fin-kpi-val" style="color:#38bdf8;">₹${finMoney(s.totalMonthlyEmi)}</div>
+      </div>
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">Total Paid</div>
+        <div class="fin-kpi-val" style="color:#4ade80;">₹${finMoney(s.totalPaid)}</div>
+      </div>
+    </div>`;
+
+  if (loans.length === 0) {
+    list.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:12px; font-size:12px;">No active loans. Use "➕ Add Loan" to add one.</div>`;
+    return;
+  }
+
+  list.innerHTML = loans.map(l => {
+    const m = calcLoanMetrics(l);
+    const pct = m.total > 0 ? Math.min(100, Math.round((m.paid / m.total) * 100)) : 0;
+
+    return `
+      <div class="fin-dark-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:800; font-size:13px; color:#f8fafc;">🏦 ${escapeHtml(l.lender)}</div>
+          <span style="font-size:11px; font-weight:800; color:#38bdf8;">EMI: ₹${finMoney(l.monthlyPayment)}/mo</span>
+        </div>
+        ${l.disbursingBank ? `<div style="font-size:11px; color:#cbd5e1; margin-top:3px;">🏛️ EMI Bank A/c: <b>${escapeHtml(l.disbursingBank)}</b></div>` : ''}
+        <div style="font-size:11px; color:#94a3b8; margin-top:4px;">
+          Total: ₹${finMoney(m.total)} &bull; Paid: <b style="color:#4ade80;">₹${finMoney(m.paid)}</b> &bull; Due: <b style="color:#f87171;">₹${finMoney(m.remaining)}</b>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:2px;">
+          Start: ${escapeHtml(l.startDate || '—')} &bull; End: ${escapeHtml(l.endMonth || '—')} (${pct}% paid)
+        </div>
+        ${l.note ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">📝 ${escapeHtml(l.note)}</div>` : ''}
+        <div style="height:5px; background:#0b0f17; border-radius:4px; overflow:hidden; margin:6px 0;">
+          <div style="width:${pct}%; height:100%; background:#22c55e;"></div>
+        </div>
+        <div class="btn-bar" style="margin-top:6px; align-items:center;">
+          <button type="button" class="btn-edit" onclick="openFinanceForm('${l.id}')">✏️ Edit</button>
+          <button type="button" class="btn-del" onclick="deleteFinanceEntry('${l.id}')">🗑️</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function openFinanceForm(id) {
+  const f = id ? notesData.finance.find(x => x.id === id) : null;
+  activeFinanceId = f ? f.id : null;
+  document.getElementById('financeFormHeading').innerText = f ? '✏️ Edit Loan' : '➕ Add Loan';
+  document.getElementById('finLender').value = f ? (f.lender || '') : '';
+  document.getElementById('finDisbursingBank').value = f ? (f.disbursingBank || '') : '';
+  document.getElementById('finTotalLoan').value = f ? (f.totalAmount || '') : '';
+  document.getElementById('finStartDate').value = f ? (f.startDate || '') : getTodayString();
+  document.getElementById('finEndMonth').value = f ? (f.endMonth || '') : '';
+  document.getElementById('finMonthlyPay').value = f ? (f.monthlyPayment || '') : '';
+  document.getElementById('finNote').value = f ? (f.note || '') : '';
+  const view = document.getElementById('loanFullPageView');
+  if (view) { view.style.display = 'flex'; view.scrollTop = 0; }
+}
+
+function closeFinanceForm() {
+  activeFinanceId = null;
+  const view = document.getElementById('loanFullPageView');
+  if (view) view.style.display = 'none';
+}
+
+function saveFinanceEntry() {
+  const lender = document.getElementById('finLender').value.trim();
+  const disbursingBank = document.getElementById('finDisbursingBank').value.trim();
+  const totalAmount = Number(document.getElementById('finTotalLoan').value);
+  const startDate = document.getElementById('finStartDate').value || '';
+  const endMonth = document.getElementById('finEndMonth').value || '';
+  const monthlyPayment = Number(document.getElementById('finMonthlyPay').value);
+  const note = document.getElementById('finNote').value.trim();
+
+  if (!lender) return showToast('Enter the lender or bank name.');
+  if (!(totalAmount > 0)) return showToast('Total Loan Amount sahi daalein!');
+  if (!(monthlyPayment > 0)) return showToast('Monthly Payment sahi daalein!');
+
+  if (activeFinanceId) {
+    const f = notesData.finance.find(x => x.id === activeFinanceId);
+    if (f) Object.assign(f, { lender, disbursingBank, totalAmount, startDate, endMonth, monthlyPayment, note });
+    showToast('Loan updated!');
+  } else {
+    notesData.finance.push({
+      id: genId('LN'),
+      lender,
+      disbursingBank,
+      totalAmount,
+      startDate,
+      endMonth,
+      monthlyPayment,
+      note,
+      payments: [],
+      createdAt: new Date().toISOString()
+    });
+    showToast('Loan added!');
+  }
+  saveNotesData();
+  closeFinanceForm();
+  renderFinancePane();
+}
+
+function deleteFinanceEntry(id) {
+  const f = notesData.finance.find(x => x.id === id);
+  if (!f) return;
+  if (!window.confirm(`Delete the ${f.lender} loan?`)) return;
+  notesData.finance = notesData.finance.filter(x => x.id !== id);
+  saveNotesData();
+  renderFinancePane();
+  showToast('Loan deleted!');
+}
+
+// ---- Investments (Groww Minimalist Dark Mode: Mutual Funds, SIPs, Stocks) ----
+function renderGrowwAssetRows(items, emptyText) {
+  if (!items || items.length === 0) {
+    return `<div class="groww-empty-hint">${emptyText}</div>`;
+  }
+  return items.map(iv => {
+    const inv = Number(iv.invested) || 0;
+    const cur = Number(iv.currentValue) || 0;
+    const diff = cur - inv;
+    const pct = inv > 0 ? ((diff / inv) * 100).toFixed(1) : '0.0';
+    const isUp = diff >= 0;
+    return `
+      <div class="groww-item-row">
+        <div class="groww-item-main">
+          <div class="groww-item-name">${escapeHtml(iv.name)}</div>
+          <div class="groww-item-sub">Invested ₹${finMoney(inv)}${iv.date ? ' &bull; ' + escapeHtml(iv.date) : ''}</div>
+        </div>
+        <div class="groww-item-right">
+          <div class="groww-item-cur">₹${finMoney(cur)}</div>
+          <div class="groww-item-ret" style="color:${isUp ? '#00d09c' : '#eb5b3c'};">
+            ${isUp ? '+' : ''}₹${finMoney(diff)} (${isUp ? '+' : ''}${pct}%)
+          </div>
+        </div>
+        <div class="groww-item-actions">
+          <button type="button" class="groww-icon-btn" title="Edit" onclick="openInvestmentForm('${iv.id}')">✏️</button>
+          <button type="button" class="groww-icon-btn del" title="Delete" onclick="deleteInvestmentEntry('${iv.id}')">🗑️</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function quickAddInvestment(category) {
+  let nameEl, invEl, curEl;
+  if (category === 'Mutual Fund') {
+    nameEl = document.getElementById('quickMfName');
+    invEl = document.getElementById('quickMfInvested');
+    curEl = document.getElementById('quickMfCurrent');
+  } else if (category === 'SIP') {
+    nameEl = document.getElementById('quickSipName');
+    invEl = document.getElementById('quickSipInvested');
+    curEl = document.getElementById('quickSipCurrent');
+  } else {
+    nameEl = document.getElementById('quickStockName');
+    invEl = document.getElementById('quickStockInvested');
+    curEl = document.getElementById('quickStockCurrent');
+  }
+
+  const name = (nameEl?.value || '').trim();
+  const invested = Number(invEl?.value || 0);
+  const currentRaw = curEl?.value;
+  const currentValue = (currentRaw !== '' && currentRaw !== null && currentRaw !== undefined) ? Number(currentRaw) : invested;
+
+  if (!name) return showToast(`Enter a ${category} name.`);
+  if (!(invested > 0) && !(currentValue > 0)) return showToast('Amount daalein!');
+
+  notesData.investments.push({
+    id: genId('IV'),
+    name,
+    type: category,
+    invested: Math.max(0, invested),
+    currentValue: Math.max(0, currentValue),
+    date: getTodayString(),
+    note: '',
+    createdAt: new Date().toISOString()
+  });
+
+  if (nameEl) nameEl.value = '';
+  if (invEl) invEl.value = '';
+  if (curEl) curEl.value = '';
+
+  saveNotesData();
+  renderFinancePane();
+  showToast(`${category} added!`);
+}
+
+function renderInvestmentsSection() {
+  const dash = document.getElementById('financeInvestDash');
+  const mfList = document.getElementById('growwMfList');
+  const sipList = document.getElementById('growwSipList');
+  const stockList = document.getElementById('growwStockList');
+  const otherWrap = document.getElementById('investmentOtherWrap');
+  const otherList = document.getElementById('investmentList');
+  if (!dash) return;
+
+  const invs = notesData.investments;
+  const totalInvested = invs.reduce((s, iv) => s + (Number(iv.invested) || 0), 0);
+  const totalAssets = invs.reduce((s, iv) => s + (Number(iv.currentValue) || 0), 0);
+  const netGrowth = totalAssets - totalInvested;
+  const growthPct = totalInvested > 0 ? ((netGrowth / totalInvested) * 100).toFixed(2) : '0.00';
+  const isUp = netGrowth >= 0;
+
+  dash.innerHTML = `
+    <div class="groww-portfolio-top">
+      <div>
+        <div class="groww-muted-lbl">Current Value</div>
+        <div class="groww-hero-val">₹${finMoney(totalAssets)}</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="groww-muted-lbl">Total Returns</div>
+        <div class="groww-ret-pill" style="color:${isUp ? '#00d09c' : '#eb5b3c'};">
+          ${isUp ? '+' : ''}₹${finMoney(netGrowth)} (${isUp ? '+' : ''}${growthPct}%)
+        </div>
+      </div>
+    </div>
+    <div class="groww-portfolio-sub">
+      <span>Invested: <b>₹${finMoney(totalInvested)}</b></span>
+      <span>Holdings: <b>${invs.length}</b></span>
+    </div>`;
+
+  const mfItems = [];
+  const sipItems = [];
+  const stockItems = [];
+  const otherItems = [];
+
+  invs.forEach(iv => {
+    const t = String(iv.type || '').toLowerCase();
+    if (t === 'sip' || (t.includes('sip') && !t.includes('mutual'))) {
+      sipItems.push(iv);
+    } else if (t.includes('mutual')) {
+      mfItems.push(iv);
+    } else if (t.includes('stock')) {
+      stockItems.push(iv);
+    } else {
+      otherItems.push(iv);
+    }
+  });
+
+  const sumCur = arr => arr.reduce((s, x) => s + (Number(x.currentValue) || 0), 0);
+  const mfTotEl = document.getElementById('growwMfTotal');
+  const sipTotEl = document.getElementById('growwSipTotal');
+  const stTotEl = document.getElementById('growwStockTotal');
+  if (mfTotEl) mfTotEl.innerText = '₹' + finMoney(sumCur(mfItems));
+  if (sipTotEl) sipTotEl.innerText = '₹' + finMoney(sumCur(sipItems));
+  if (stTotEl) stTotEl.innerText = '₹' + finMoney(sumCur(stockItems));
+
+  if (mfList) mfList.innerHTML = renderGrowwAssetRows(mfItems, 'No mutual funds added. Add details below.');
+  if (sipList) sipList.innerHTML = renderGrowwAssetRows(sipItems, 'No SIPs added. Add details below.');
+  if (stockList) stockList.innerHTML = renderGrowwAssetRows(stockItems, 'No stocks added. Add details below.');
+
+  if (otherWrap && otherList) {
+    if (otherItems.length > 0) {
+      otherWrap.style.display = 'block';
+      otherList.innerHTML = renderGrowwAssetRows(otherItems, '');
+    } else {
+      otherWrap.style.display = 'none';
+    }
+  }
+}
+
+function openInvestmentForm(id) {
+  const iv = id ? notesData.investments.find(x => x.id === id) : null;
+  activeInvestmentId = iv ? iv.id : null;
+  document.getElementById('investFormHeading').innerText = iv ? '✏️ Edit Investment' : '➕ Add Investment';
+  document.getElementById('invName').value = iv ? (iv.name || '') : '';
+  const mappedType = (iv && iv.type === 'Mutual Fund / SIP') ? 'Mutual Fund' : (iv ? (iv.type || 'Mutual Fund') : 'Mutual Fund');
+  document.getElementById('invType').value = mappedType;
+  document.getElementById('invInvested').value = iv ? (iv.invested || '') : '';
+  document.getElementById('invCurrent').value = iv ? (iv.currentValue || '') : '';
+  document.getElementById('invDate').value = iv ? (iv.date || '') : getTodayString();
+  document.getElementById('invNote').value = iv ? (iv.note || '') : '';
+  const view = document.getElementById('investFullPageView');
+  if (view) { view.style.display = 'flex'; view.scrollTop = 0; }
+}
+
+function closeInvestmentForm() {
+  activeInvestmentId = null;
+  const view = document.getElementById('investFullPageView');
+  if (view) view.style.display = 'none';
+}
+
+function saveInvestmentEntry() {
+  const name = document.getElementById('invName').value.trim();
+  const type = document.getElementById('invType').value || 'Other';
+  const invested = Number(document.getElementById('invInvested').value);
+  const currentValue = Number(document.getElementById('invCurrent').value);
+  const date = document.getElementById('invDate').value || '';
+  const note = document.getElementById('invNote').value.trim();
+
+  if (!name) return showToast('Enter an investment name.');
+  if (!(invested >= 0) || !(currentValue >= 0)) return showToast('Amounts sahi daalein!');
+
+  if (activeInvestmentId) {
+    const iv = notesData.investments.find(x => x.id === activeInvestmentId);
+    if (iv) Object.assign(iv, { name, type, invested, currentValue, date, note });
+    showToast('Investment updated!');
+  } else {
+    notesData.investments.push({ id: genId('IV'), name, type, invested, currentValue, date, note, createdAt: new Date().toISOString() });
+    showToast('Investment added!');
+  }
+  saveNotesData();
+  closeInvestmentForm();
+  renderFinancePane();
+}
+
+function deleteInvestmentEntry(id) {
+  const iv = notesData.investments.find(x => x.id === id);
+  if (!iv) return;
+  if (!window.confirm(`Delete ${iv.name}?`)) return;
+  notesData.investments = notesData.investments.filter(x => x.id !== id);
+  saveNotesData();
+  renderFinancePane();
+  showToast('Investment deleted!');
+}
+
+// ---- Expenses (Daily Expense Tracker inside Finance) ----
+function addFinanceExpense() {
+  const titleEl = document.getElementById('finExpTitle');
+  const amtEl = document.getElementById('finExpAmount');
+  const noteEl = document.getElementById('finExpNote');
+  const dateEl = document.getElementById('finExpDate');
+
+  const title = (titleEl?.value || '').trim();
+  const amount = Number(amtEl?.value || 0);
+  const note = (noteEl?.value || '').trim();
+  const date = (dateEl?.value || '') || getTodayString();
+
+  if (!title) return showToast('Enter an expense name.');
+  if (!(amount > 0)) return showToast('Sahi amount daalein!');
+
+  notesData.expenses.unshift({
+    id: genId('EX'),
+    title,
+    amount,
+    note,
+    date,
+    time: getCurrentTime12H(),
+    createdAt: new Date().toISOString()
+  });
+
+  if (titleEl) titleEl.value = '';
+  if (amtEl) amtEl.value = '';
+  if (noteEl) noteEl.value = '';
+
+  saveNotesData();
+  renderExpensesSection();
+  showToast('Expense saved!');
+}
+
+function deleteFinanceExpense(id) {
+  const ex = notesData.expenses.find(x => x.id === id);
+  if (!ex) return;
+  if (!window.confirm(`Delete "${ex.title}"?`)) return;
+  notesData.expenses = notesData.expenses.filter(x => x.id !== id);
+  saveNotesData();
+  renderExpensesSection();
+  showToast('Expense deleted!');
+}
+
+function renderExpensesSection() {
+  const dash = document.getElementById('financeExpenseDash');
+  const list = document.getElementById('financeExpenseList');
+  const dateInp = document.getElementById('finExpDate');
+  const filterInp = document.getElementById('finExpFilterDate');
+  if (!dash || !list) return;
+
+  const today = getTodayString();
+  if (dateInp && !dateInp.value) dateInp.value = today;
+
+  const exps = Array.isArray(notesData.expenses) ? notesData.expenses : [];
+  const filterDate = (filterInp?.value || '').trim();
+
+  const todayTotal = exps.filter(e => e.date === today).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const curMonth = today.slice(0, 7);
+  const monthTotal = exps.filter(e => String(e.date || '').startsWith(curMonth)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const allTotal = exps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+  dash.innerHTML = `
+    <div class="fin-kpi-grid">
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">Today</div>
+        <div class="fin-kpi-val" style="color:#f87171;">₹${finMoney(todayTotal)}</div>
+      </div>
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">This Month</div>
+        <div class="fin-kpi-val" style="color:#fbbf24;">₹${finMoney(monthTotal)}</div>
+      </div>
+      <div class="fin-kpi-box">
+        <div class="fin-kpi-lbl">Total Spend</div>
+        <div class="fin-kpi-val" style="color:#f8fafc;">₹${finMoney(allTotal)}</div>
+      </div>
+    </div>`;
+
+  const rows = exps
+    .filter(e => !filterDate || e.date === filterDate)
+    .slice()
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  if (rows.length === 0) {
+    list.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:14px; font-size:12px;">No expense entries found. Add a daily expense above.</div>`;
+    return;
+  }
+
+  list.innerHTML = rows.map(e => `
+    <div class="groww-item-row" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:10px;">
+      <div class="groww-item-main">
+        <div class="groww-item-name">💸 ${escapeHtml(e.title)}</div>
+        <div class="groww-item-sub">📅 ${escapeHtml(e.date || '—')}${e.time ? ' &bull; ' + escapeHtml(e.time) : ''}${e.note ? ' &bull; ' + escapeHtml(e.note) : ''}</div>
+      </div>
+      <div class="groww-item-right">
+        <div class="groww-item-cur" style="color:#f87171;">-₹${finMoney(e.amount)}</div>
+      </div>
+      <div class="groww-item-actions">
+        <button type="button" class="groww-icon-btn del" title="Delete" onclick="deleteFinanceExpense('${e.id}')">🗑️</button>
+      </div>
+    </div>`).join('');
+}
+
 function fmtShortDayMonth(isoDate) {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-').map(Number);
   const mons = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   return `${String(d).padStart(2, '0')} ${mons[(m || 1) - 1]}`;
+}
+
+let cashbookLastObservedDay = '';
+function syncCashbookDateToToday(force) {
+  const today = getTodayString();
+  const dateInput = document.getElementById('cashFilterDate');
+  if (!dateInput) return;
+  if (!cashbookLastObservedDay) cashbookLastObservedDay = today;
+  if (force || today !== cashbookLastObservedDay) {
+    cashbookLastObservedDay = today;
+    dateInput.value = today;
+    if (activeTabId === 'cash' || document.visibilityState === 'visible') renderCashCards();
+  }
 }
 
 function renderCashCards() {
@@ -3086,7 +4120,7 @@ function renderCashCards() {
     if (isIn) { if (isCash) totalCash += val; else totalOnline += val; }
     else { if (isCash) totalCash -= val; else totalOnline -= val; }
 
-    if (tx.date === filterDate) {
+    if (chronoDateKey(tx.date) === filterDate) {
       if (isIn && isCash) dayCashIn += val;
       if (!isIn && isCash) dayCashOut += val;
       if (isIn && !isCash) dayOnlineIn += val;
@@ -3099,14 +4133,34 @@ function renderCashCards() {
   const dayNetOnline = dayOnlineIn - dayOnlineOut;
   const dayNetTotal = dayNetCash + dayNetOnline;
 
+  // Opening balances are the cumulative net of all entries before the selected date.
+  // Closing balances are opening balances plus the selected date's IN/OUT totals.
+  let openingCash = 0, openingOnline = 0;
+  cashData.forEach(tx => {
+    const txDateKey = chronoDateKey(tx.date);
+    if (!txDateKey || txDateKey >= filterDate) return;
+    const value = Number(tx.amt) || 0;
+    const sign = tx.type === 'IN' ? 1 : -1;
+    if (tx.mode && tx.mode !== 'CASH') openingOnline += sign * value;
+    else openingCash += sign * value;
+  });
+  const closingCash = openingCash + dayNetCash;
+  const closingOnline = openingOnline + dayNetOnline;
+  const openingTotal = openingCash + openingOnline;
+  const closingTotal = closingCash + closingOnline;
+
   document.getElementById('cbHeroTotalBal').innerText = `₹${grandTotalBal.toLocaleString('en-IN')}`;
   document.getElementById('cbHeroTotalCash').innerText = `₹${totalCash.toLocaleString('en-IN')}`;
   document.getElementById('cbHeroTotalOnline').innerText = `₹${totalOnline.toLocaleString('en-IN')}`;
   document.getElementById('cbHeroTodayBal').innerText = `₹${dayNetTotal.toLocaleString('en-IN')}`;
   document.getElementById('cbHeroTodayCash').innerText = `₹${dayNetCash.toLocaleString('en-IN')}`;
   document.getElementById('cbHeroTodayOnline').innerText = `₹${dayNetOnline.toLocaleString('en-IN')}`;
+  const openingEl = document.getElementById('cbDayOpeningBalance');
+  const closingEl = document.getElementById('cbDayClosingBalance');
+  if (openingEl) openingEl.innerText = `₹${openingTotal.toLocaleString('en-IN')} (Cash ₹${openingCash.toLocaleString('en-IN')} / UPI ₹${openingOnline.toLocaleString('en-IN')})`;
+  if (closingEl) closingEl.innerText = `₹${closingTotal.toLocaleString('en-IN')} (Cash ₹${closingCash.toLocaleString('en-IN')} / UPI ₹${closingOnline.toLocaleString('en-IN')})`;
 
-  const dayItems = cashData.filter(tx => tx.date === filterDate);
+  const dayItems = cashData.filter(tx => chronoDateKey(tx.date) === filterDate);
   dayItems.sort(chronoCompareDesc);
   document.getElementById('cbActiveDateTitle').innerText = fmtShortDayMonth(filterDate);
   document.getElementById('cbActiveEntryCount').innerText = `${dayItems.length} ${dayItems.length === 1 ? 'Entry' : 'Entries'}`;
@@ -3658,7 +4712,7 @@ function updateAutoAttBtn() {
   if (!b) return;
   b.classList.toggle('on', !!autoAttendanceOn);
   b.innerText = autoAttendanceOn ? '🤖 Auto: ON' : '🤖 Auto: OFF';
-  b.title = autoAttendanceOn ? 'Auto attendance ON — roz unmarked staff Present (P) ho jata hai' : 'Auto attendance OFF';
+  b.title = autoAttendanceOn ? 'Auto Attendance ON — unmarked staff are marked Present (P) each day' : 'Auto attendance OFF';
 }
 
 function runAutoAttendance(force) {
@@ -3681,18 +4735,18 @@ function runAutoAttendance(force) {
     safeSave('st_staff_ios_v3', staffData);
     renderStaffList();
     if (activeStaffId) refreshStaffDetailModal();
-    showToast(`🤖 Auto Attendance: ${n} staff Present (P) mark hue`);
+    showToast(`🤖 Auto Attendance: ${n} staff member(s) marked Present (P)`);
   }
 }
 
 function toggleAutoAttendance() {
-  if (currentRoleContext.isStaff) return showToast('Auto Attendance ON/OFF sirf owner kar sakta hai.');
+  if (currentRoleContext.isStaff) return showToast('Only the owner can turn Auto Attendance ON or OFF.');
   autoAttendanceOn = !autoAttendanceOn;
   autoAttDirty = true;
   try { localStorage.setItem(userKey('st_auto_att_v1'), autoAttendanceOn ? '1' : '0'); } catch (e) {}
   updateAutoAttBtn();
   pushShopDataToFirebaseCloud();
-  if (autoAttendanceOn) { autoAttLastRun = ''; cloudSyncedOnce = true; runAutoAttendance(true); showToast('🤖 Auto Attendance ON — roz unmarked staff Present (P) hoga'); }
+  if (autoAttendanceOn) { autoAttLastRun = ''; cloudSyncedOnce = true; runAutoAttendance(true); showToast('🤖 Auto Attendance ON — unmarked staff will be marked Present (P) each day'); }
   else showToast('Auto Attendance OFF');
 }
 
@@ -3813,8 +4867,9 @@ function openAddStaffModal() {
   document.getElementById('btnDeleteStaffInside').style.display = 'none';
   selectSalaryType('DAILY');
   selectStaffAccessMode('LIMITED');
-  ['jobs', 'stock', 'canAdd', 'canEdit'].forEach(k => { document.getElementById('perm_' + k).checked = true; });
-  ['tc', 'khata', 'cash', 'staff', 'settings', 'canDelete'].forEach(k => { document.getElementById('perm_' + k).checked = false; });
+  renderStaffPermGrid({ jobs: true, stock: true });
+  ['canAdd', 'canEdit'].forEach(k => { document.getElementById('perm_' + k).checked = true; });
+  document.getElementById('perm_canDelete').checked = false;
   document.getElementById('staffFormModal').style.display = 'flex';
 }
 
@@ -3834,9 +4889,8 @@ function openEditActiveStaff() {
   selectSalaryType(st.salaryType || 'DAILY');
   selectStaffAccessMode(st.accessMode || 'LIMITED');
   const p = st.permissions || {};
-  ['jobs', 'tc', 'khata', 'stock', 'cash', 'staff', 'settings', 'canAdd', 'canEdit', 'canDelete'].forEach(k => {
-    document.getElementById('perm_' + k).checked = !!p[k];
-  });
+  renderStaffPermGrid(p);
+  ['canAdd', 'canEdit', 'canDelete'].forEach(k => { document.getElementById('perm_' + k).checked = !!p[k]; });
   document.getElementById('staffFormModal').style.display = 'flex';
 }
 
@@ -3886,18 +4940,8 @@ function saveStaffMember() {
   if (!email) return showToast('Staff Login Email ID is required!');
   if (rate <= 0) return showToast('Please enter a valid salary rate!');
 
-  const permissions = {
-    jobs: document.getElementById('perm_jobs').checked,
-    tc: document.getElementById('perm_tc').checked,
-    khata: document.getElementById('perm_khata').checked,
-    stock: document.getElementById('perm_stock').checked,
-    cash: document.getElementById('perm_cash').checked,
-    staff: document.getElementById('perm_staff').checked,
-    settings: document.getElementById('perm_settings').checked,
-    canAdd: document.getElementById('perm_canAdd').checked,
-    canEdit: document.getElementById('perm_canEdit').checked,
-    canDelete: document.getElementById('perm_canDelete').checked
-  };
+  const oldStaffPerms = editId ? ((staffData.find(x => x.id === editId) || {}).permissions || {}) : {};
+  const permissions = readStaffPermGrid(oldStaffPerms);
 
   if (editId) {
     const idx = staffData.findIndex(x => x.id === editId);
@@ -4179,10 +5223,10 @@ function calculatePartyBalance(party) {
   });
   if (party.type === 'CUSTOMER') {
     const net = gaveTotal - gotTotal - returnTotal;
-    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Get (Lena Hai)" : net < 0 ? "Advance (Dena Hai)" : "Settled" };
+    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Get" : net < 0 ? "Advance Given" : "Settled" };
   } else {
     const net = gotTotal - gaveTotal - returnTotal;
-    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Give (Dena Hai)" : net < 0 ? "Advance Paid (Lena Hai)" : "Settled" };
+    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Give" : net < 0 ? "Advance Received" : "Settled" };
   }
 }
 
@@ -4289,7 +5333,7 @@ function renderKhataDashboard() {
         giveCount += 1;
       }
     } else {
-      // SUPPLIER: net > 0 means "You'll Give (Dena Hai)", net < 0 means "Advance Paid (Lena Hai)"
+      // SUPPLIER: net > 0 means "You'll Give", net < 0 means "Advance Received"
       if (bal.net > 0) {
         totalGive += bal.net;
         giveCount += 1;
@@ -4419,7 +5463,7 @@ function convertPartyType(partyId) {
   const toType = party.type === 'CUSTOMER' ? 'SUPPLIER' : 'CUSTOMER';
   const fromLbl = party.type === 'CUSTOMER' ? 'Customer' : 'Supplier';
   const toLbl = toType === 'CUSTOMER' ? 'Customer' : 'Supplier';
-  if (!confirm(`"${party.name}" ko ${fromLbl} se ${toLbl} me move karein?\n(Saari entries safe rahengi.)`)) { renderKhataCards(); return; }
+  if (!confirm(`Move "${party.name}" from ${fromLbl} to ${toLbl}?\n(All entries will be preserved.)`)) { renderKhataCards(); return; }
   party.type = toType;
   safeSave('st_parties_ios_v3', partiesData);
   renderKhataCards();
@@ -4436,7 +5480,7 @@ function normalizeWaNumber(raw) {
 async function shareGeneratedPdfDirectly(built, opts) {
   opts = opts || {};
   if (!built || !built.doc) {
-    showToast('PDF library load nahi hui, internet check karein.');
+    showToast('The PDF library could not be loaded. Check your internet connection.');
     return false;
   }
   const fileName = built.fileName || `SumaiyaTelecom_${getTodayString()}.pdf`;
@@ -4447,7 +5491,7 @@ async function shareGeneratedPdfDirectly(built, opts) {
   // Primary flow: Native share sheet with ONLY the original .pdf File attached (no plain-text body replacement)
   if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
     try {
-      showToast(`WhatsApp chuno, phir ${targetLabel} par original PDF send karein`);
+      showToast(`Choose WhatsApp, then send the original PDF to ${targetLabel}.`);
       await navigator.share({
         files: [pdfFile],
         title: fileName
@@ -4462,10 +5506,10 @@ async function shareGeneratedPdfDirectly(built, opts) {
   built.doc.save(fileName);
   const wa = normalizeWaNumber(opts.phone || '');
   if (wa) {
-    showToast(`Original PDF downloaded. WhatsApp chat khul rahi hai — 📎 se "${fileName}" attach karein.`);
+    showToast(`Original PDF downloaded. WhatsApp is opening — attach "${fileName}" using 📎.`);
     setTimeout(() => { window.open(`https://wa.me/${wa}`, '_blank'); }, 550);
   } else {
-    showToast(`Original PDF downloaded (${fileName}). WhatsApp khol kar 📎 se PDF attach karein.`);
+    showToast(`Original PDF downloaded (${fileName}). Open WhatsApp and attach the PDF using 📎.`);
     setTimeout(() => { window.open('https://wa.me/', '_blank'); }, 550);
   }
   return true;
@@ -4668,7 +5712,7 @@ function runQuickSearch() {
   }
 
   if (displayList.length === 0) {
-    out.innerHTML = `<div style="font-size:12px; color:var(--text-sub); padding:10px; text-align:center;">Kuch nahi mila.</div>`;
+    out.innerHTML = `<div style="font-size:12px; color:var(--text-sub); padding:10px; text-align:center;">No results found.</div>`;
     return;
   }
 
@@ -4990,7 +6034,7 @@ function openAddEntryModal(type) {
   const heading = document.getElementById('addEntryHeading'), btn = document.getElementById('btnSaveEntryConfirm');
   if (type === 'GAVE') { heading.innerText = '🔴 You Gave (Debit -)'; heading.style.color = '#ff3b30'; btn.style.background = '#ff3b30'; btn.innerText = 'Save Debit (-)'; }
   else if (type === 'GOT') { heading.innerText = '🟢 You Got (Credit +)'; heading.style.color = '#34c759'; btn.style.background = '#34c759'; btn.innerText = 'Save Credit (+)'; }
-  else { heading.innerText = '🔵 Return (Wapas Aaya)'; heading.style.color = '#ff9f0a'; btn.style.background = '#ff9f0a'; btn.innerText = 'Save Return'; }
+  else { heading.innerText = '🔵 Return'; heading.style.color = '#ff9f0a'; btn.style.background = '#ff9f0a'; btn.innerText = 'Save Return'; }
   document.getElementById('addEntryModalView').style.display = 'flex';
 }
 
@@ -5021,7 +6065,7 @@ function submitLedgerEntry() {
   const date = document.getElementById('entDate').value || getTodayString();
   const note = document.getElementById('entNote').value.trim();
   if (!isFinite(amt) || amt <= 0) return showToast('Enter valid amount!');
-  if (amt > 100000000) return showToast('Amount bahut bada hai, dobara check karein!');
+  if (amt > 100000000) return showToast('The amount is unusually large. Please verify it.');
   const party = partiesData.find(p => p.id === activePartyId);
   if (!party) return;
   if (!party.entries) party.entries = [];
@@ -5396,15 +6440,10 @@ function setPhoneDealFilter(f) {
 
 function handlePhoneQuickAction(txType) {
   pendingPhoneQuickTx = txType;
-  setPhoneDealFilter(txType);
-  const box = document.getElementById('phoneTypeSelectorBox');
-  const title = document.getElementById('phoneTypeSelectorTitle');
-  if (title) {
-    title.innerText = txType === 'BUY'
-      ? '📥 Buy Phone — Choose Device Condition'
-      : '📤 Sell Phone — Choose Device Condition';
-  }
-  if (box) box.style.display = 'block';
+  closePhoneTypeSelector();
+  // Toggle filter if clicked again, or filter strictly by BUY / SELL without opening any popup/form
+  const nextFilter = (currentPhoneDealFilter === txType) ? 'ALL' : txType;
+  setPhoneDealFilter(nextFilter);
 }
 
 function closePhoneTypeSelector() {
@@ -5968,7 +7007,7 @@ async function exportFullBackupFile() {
         if (perm !== 'granted') root = null;
       }
       if (!root) {
-        showToast('Pehli baar: jahan "' + BACKUP_FOLDER_NAME + '" folder banana hai wo jagah chuniye (jaise Documents / Downloads).');
+        showToast('First, choose where to create the "' + BACKUP_FOLDER_NAME + '" folder (for example, Documents or Downloads).');
         root = await window.showDirectoryPicker({ id: 'st-backup', mode: 'readwrite', startIn: 'documents' });
         await _bkSetHandle(root);
       }
@@ -5981,25 +7020,25 @@ async function exportFullBackupFile() {
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;   // user ne folder choose nahi kiya
-      console.error('Folder save failed, normal download use ho raha hai', err);
+      console.error('Folder save failed; using a regular download instead', err);
     }
   }
 
-  // Phone browser (Android/iOS): browser folder choose/banane nahi deta -> phone ke Downloads me file save hoti hai
+  // Phone browsers (Android/iOS) save the backup to the Downloads folder.
   _bkDownload(text, fileName);
-  showToast('✅ Backup phone ke Downloads me save hua: ' + fileName);
+  showToast('✅ Backup saved to your phone Downloads folder: ' + fileName);
 }
 
 function importFullBackupFile(input) {
   if (!input.files || !input.files[0]) return;
-  if (input.files[0].size > 50 * 1024 * 1024) { alert('Backup file bahut badi hai (50MB se zyada).'); input.value = ''; return; }
+  if (input.files[0].size > 50 * 1024 * 1024) { alert('The backup file is too large (over 50 MB).'); input.value = ''; return; }
   const reader = new FileReader();
   reader.onload = function(e) {
     try {
       const parsed = JSON.parse(e.target.result);
       if (!applyCloudSnapshotData(parsed)) return;
       pushShopDataToFirebaseCloud();
-      showToast("✅ Merge ho gaya. " + lastRestoreSummary);
+      showToast("✅ Merge completed. " + lastRestoreSummary);
     } catch (err) {
       alert("Invalid backup file.");
     } finally {
@@ -6061,7 +7100,7 @@ function ensureJobPad() {
   jobPadCtl = buildPatternPad(el, jobFormState.pattern || '', function(seq) {
     jobFormState.pattern = seq;
     const t = document.getElementById('jPatternTxt');
-    if (t) t.innerText = seq ? ('Pattern: ' + seq) : 'Pattern draw karein';
+    if (t) t.innerText = seq ? ('Pattern: ' + seq) : 'Draw pattern';
   });
 }
 
@@ -6069,7 +7108,7 @@ function clearJobPattern() {
   if (jobPadCtl) jobPadCtl.clear();
   jobFormState.pattern = '';
   const t = document.getElementById('jPatternTxt');
-  if (t) t.innerText = 'Pattern draw karein';
+  if (t) t.innerText = 'Draw pattern';
 }
 
 function setJobSeg(kind, val) {
@@ -6285,7 +7324,8 @@ function renderJobListInto(boxId, tc) {
           <div class="chip-row">
             <span class="chip chip-static ${paid ? 'paid' : 'unpaid'}">${paid ? '✅ Paid' : '⏳ Unpaid'}</span>
             <span class="chip chip-static">${svcChip}</span>
-            <span class="chip-hint">✏️ Status Edit se badlein</span>
+            ${outcomeChipHtml(job, tc)}
+            <span class="chip-hint">✏️ Change status from Edit</span>
           </div>
           <div class="btn-bar">
             <button class="btn-slip" onclick="openSlipModal(${idx})">🧾 Slip</button>
@@ -6328,14 +7368,14 @@ function ensureTcPad() {
   tcPadCtl = buildPatternPad(el, tcFormState.pattern || '', function(seq) {
     tcFormState.pattern = seq;
     const t = document.getElementById('tcPatternTxt');
-    if (t) t.innerText = seq ? ('Pattern: ' + seq) : 'Pattern draw karein';
+    if (t) t.innerText = seq ? ('Pattern: ' + seq) : 'Draw pattern';
   });
 }
 function clearTcPattern() {
   if (tcPadCtl) tcPadCtl.clear();
   tcFormState.pattern = '';
   const t = document.getElementById('tcPatternTxt');
-  if (t) t.innerText = 'Pattern draw karein';
+  if (t) t.innerText = 'Draw pattern';
 }
 function setTcSeg(kind, val) {
   tcFormState[kind] = val;
@@ -6446,7 +7486,7 @@ function openStockLog(index) {
       <div class="${r.type === 'IN' ? 'stk-log-in' : 'stk-log-out'}">${r.type === 'IN' ? '⬆️ IN' : '⬇️ OUT'} ${r.qty} pcs${priceTag}${sellTag}${profitTag}${noteTag}${actorLine(r)}</div>
       <span style="color:var(--text-sub); font-size:10.5px; text-align:right; white-space:nowrap;">${escapeHtml(r.date)}<br>${escapeHtml(r.time || '')}</span>
     </div>`;
-  }).join('') : '<div style="color:var(--text-sub); text-align:center; padding:12px; font-size:12px;">Abhi koi IN/OUT history nahi hai.</div>');
+  }).join('') : '<div style="color:var(--text-sub); text-align:center; padding:12px; font-size:12px;">No IN/OUT history yet.</div>');
   document.getElementById('stockLogModalView').style.display = 'flex';
 }
 function closeStockLog() { document.getElementById('stockLogModalView').style.display = 'none'; }
@@ -6495,19 +7535,50 @@ function toggleStockSection(id, btn) {
 
 function renderStockCards() {
   updateStockLowAlertCounter();
-  try { renderStockDashboard(); } catch (e) { console.warn('Stock dashboard error', e); }
-  const query = (document.getElementById('stockSearchInput').value || '').toLowerCase().trim();
-  const box = document.getElementById('stockItemsList');
+  const stkInp = document.getElementById('stockSearchInput');
+  if (stkInp) syncClearBtn(stkInp);
+  const query = ((stkInp && stkInp.value) || '').toLowerCase().trim();
+  const isSearching = query.length > 0;
+
+  const triggerRow = document.getElementById('stockTriggerRow');
+  const dashEl = document.getElementById('stockDashboard');
+  const catBodyEl = document.getElementById('stockCatBody');
   const headEl = document.getElementById('stockActiveOptionHeader');
+
+  if (isSearching) {
+    if (triggerRow) triggerRow.style.display = 'none';
+    if (dashEl) dashEl.style.display = 'none';
+    if (catBodyEl) catBodyEl.style.display = 'none';
+    if (headEl) headEl.style.display = 'none';
+  } else {
+    if (triggerRow) triggerRow.style.display = '';
+    if (dashEl) {
+      dashEl.style.display = '';
+      try { renderStockDashboard(); } catch (e) { console.warn('Stock dashboard error', e); }
+    }
+    if (catBodyEl) catBodyEl.style.display = '';
+    if (headEl) headEl.style.display = '';
+  }
+
+  const box = document.getElementById('stockItemsList');
   const canEdit = hasPerm('canEdit');
   const canDelete = hasPerm('canDelete');
 
   const isLowAlertTab = (activeStockOption === 'LOW_ALERT');
-  const scopedItems = stockData.filter(item => isLowAlertTab ? isStockItemLow(item) : (item.cat || 'Others') === activeStockOption);
-  const filtered = scopedItems.filter(item => !query || (item.name || '').toLowerCase().includes(query) || (item.compat || '').toLowerCase().includes(query));
+  const scopedItems = isSearching
+    ? stockData
+    : stockData.filter(item => isLowAlertTab ? isStockItemLow(item) : (item.cat || 'Others') === activeStockOption);
+  const filtered = scopedItems.filter(item =>
+    !query ||
+    (item.name || '').toLowerCase().includes(query) ||
+    (item.compat || '').toLowerCase().includes(query) ||
+    (item.cat || '').toLowerCase().includes(query)
+  );
   filtered.sort(chronoCompareDesc);
 
-  if (headEl) headEl.innerText = isLowAlertTab ? `⚠️ Low Alert Items (${filtered.length} found)` : `📦 ${activeStockOption} (${filtered.length} items)`;
+  if (headEl && !isSearching) {
+    headEl.innerText = isLowAlertTab ? `⚠️ Low Alert Items (${filtered.length} found)` : `📦 ${activeStockOption} (${filtered.length} items)`;
+  }
 
   if (filtered.length === 0) {
     box.innerHTML = `<div style="color:var(--text-sub); text-align:center; padding:18px;">No items found in this view.</div>`;
@@ -6736,8 +7807,26 @@ function openEditModal(type, index) {
       <div class="row-split">
         <select id="ed_jPay" class="select-ctrl"><option value="UNPAID" ${item.pay !== 'PAID' ? 'selected' : ''}>Unpaid</option><option value="PAID" ${item.pay === 'PAID' ? 'selected' : ''}>Paid</option></select>
         ${_tc
-          ? `<select id="ed_jSvc" class="select-ctrl"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
-          : `<select id="ed_jSvc" class="select-ctrl"><option value="PICKUP" ${item.svc !== 'DELIVERY' ? 'selected' : ''}>Pickup</option><option value="DELIVERY" ${item.svc === 'DELIVERY' ? 'selected' : ''}>Delivery</option></select>`}
+          ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
+          : `<select id="ed_jSvc" class="select-ctrl" onchange="editSvcChanged()"><option value="PICKUP" ${item.svc !== 'DELIVERY' ? 'selected' : ''}>Pickup</option><option value="DELIVERY" ${item.svc === 'DELIVERY' ? 'selected' : ''}>Delivery</option></select>`}
+      </div>
+      <div id="ed_tcOutcomeWrap" style="display:block; margin:6px 0;">
+        <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">🛠️ Repairing Status</div>
+        <div class="job-outcome-seg" id="ed_tcOutcomeSeg">
+          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_CANCEL' ? ' active' : ''}" data-v="REPAIR_CANCEL" onclick="setEditTcOutcome('REPAIR_CANCEL')">🚫 Repairing Cancel</button>
+          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_SUCCESS' ? ' active' : ''}" data-v="REPAIR_SUCCESS" onclick="setEditTcOutcome('REPAIR_SUCCESS')">✅ Repairing Successful</button>
+          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_FAILED' ? ' active' : ''}" data-v="REPAIR_FAILED" onclick="setEditTcOutcome('REPAIR_FAILED')">❌ Repairing Failed</button>
+        </div>
+        <input type="hidden" id="ed_tcOutcome" value="${escapeHtml(item.tcOutcome || '')}">
+      </div>
+      <div id="ed_jOutcomeWrap" style="display:${(!_tc && item.svc !== 'DELIVERY') ? 'block' : 'none'}; margin:6px 0;">
+        <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">📦 Pickup Outcome</div>
+        <div class="job-outcome-seg" id="ed_jOutcomeSeg">
+          <button type="button" class="job-outcome-btn${item.outcome === 'READY' ? ' active' : ''}" data-v="READY" onclick="setEditJobOutcome('READY')">✅ Ready</button>
+          <button type="button" class="job-outcome-btn${item.outcome === 'RETURN' ? ' active' : ''}" data-v="RETURN" onclick="setEditJobOutcome('RETURN')">↩️ Return</button>
+          <button type="button" class="job-outcome-btn${item.outcome === 'NO_SOLUTION' ? ' active' : ''}" data-v="NO_SOLUTION" onclick="setEditJobOutcome('NO_SOLUTION')">⛔ No Solution</button>
+        </div>
+        <input type="hidden" id="ed_jOutcome" value="${escapeHtml(item.outcome || '')}">
       </div>
       <select id="ed_jLock" class="select-ctrl" onchange="editLockChanged()">
         <option value="NONE" ${lt === 'NONE' ? 'selected' : ''}>No Lock</option>
@@ -6746,7 +7835,7 @@ function openEditModal(type, index) {
       </select>
       <div id="ed_jPatWrap" style="display:${lt === 'PATTERN' ? 'block' : 'none'}; text-align:center; margin:8px 0;">
         <div id="ed_jPatPad"></div>
-        <div class="pat-txt" id="ed_jPatTxt" style="margin-top:4px;">${lt === 'PATTERN' && item.lockValue ? 'Pattern: ' + escapeHtml(item.lockValue) : 'Pattern draw karein'}</div>
+        <div class="pat-txt" id="ed_jPatTxt" style="margin-top:4px;">${lt === 'PATTERN' && item.lockValue ? 'Pattern: ' + escapeHtml(item.lockValue) : 'Draw pattern'}</div>
       </div>
       <input type="text" id="ed_jPass" class="input-ctrl" style="display:${lt === 'PASSWORD' ? 'block' : 'none'};" placeholder="Phone Password / PIN" value="${lt === 'PASSWORD' ? escapeHtml(item.lockValue || '') : ''}">
       <div style="background:var(--input-bg); border:1px dashed var(--border-line); border-radius:10px; padding:10px; margin-top:6px;">
@@ -6761,7 +7850,7 @@ function openEditModal(type, index) {
     window._edPattern = (lt === 'PATTERN') ? (item.lockValue || '') : '';
     editPadCtl = buildPatternPad(document.getElementById('ed_jPatPad'), window._edPattern, function(seq) {
       window._edPattern = seq;
-      document.getElementById('ed_jPatTxt').innerText = seq ? ('Pattern: ' + seq) : 'Pattern draw karein';
+      document.getElementById('ed_jPatTxt').innerText = seq ? ('Pattern: ' + seq) : 'Draw pattern';
     });
   } else if (type === 'party') {
     const item = partiesData[index]; title.innerText = `Edit Party`;
@@ -6786,7 +7875,7 @@ function openEditModal(type, index) {
 function submitEditForm() {
   if (activeEditId) {
     const ei = recordsForType(activeEditTarget).findIndex(x => x && x.id === activeEditId);
-    if (ei === -1) { closeEditModal(); showToast('⚠️ Ye record cloud sync se badal/hat gaya, dobara khol kar edit karein.'); return; }
+    if (ei === -1) { closeEditModal(); showToast('⚠️ This record changed or was removed during cloud sync. Reopen it before editing.'); return; }
     activeEditIndex = ei;
   }
   if (activeEditTarget === 'job') {
@@ -6801,6 +7890,8 @@ function submitEditForm() {
     t.time = time24To12(document.getElementById('ed_jTime').value);
     t.pay = document.getElementById('ed_jPay').value;
     t.svc = document.getElementById('ed_jSvc').value;
+    t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
+    t.tcOutcome = (document.getElementById('ed_tcOutcome') && document.getElementById('ed_tcOutcome').value) || '';
     const lk = document.getElementById('ed_jLock').value;
     const lv = (lk === 'PATTERN') ? (window._edPattern || '') : (lk === 'PASSWORD' ? document.getElementById('ed_jPass').value.trim() : '');
     t.lockType = lv ? lk : 'NONE'; t.lockValue = lv;
@@ -6853,7 +7944,7 @@ function askDelete(type, index) {
 function proceedDeleteRecord() {
   if (pendingDeleteId) {
     const di = recordsForType(pendingDeleteType).findIndex(x => x && x.id === pendingDeleteId);
-    if (di === -1) { closeDeleteConfirmModal(); showToast('⚠️ Ye record ab list me nahi mila (sync se badal gaya). Dobara try karein.'); return; }
+    if (di === -1) { closeDeleteConfirmModal(); showToast('⚠️ This record is no longer in the list (it changed during sync). Please try again.'); return; }
     pendingDeleteIndex = di;
   }
   if (pendingDeleteType === 'job') {
@@ -6901,6 +7992,7 @@ function buildJobSlipPdf(job) {
   const NAVY = [15, 23, 42], GOLD = [245, 158, 11], GREEN = [21, 128, 61], RED = [185, 28, 28], DARK = [20, 24, 31], SUB = [90, 98, 110];
   const due = jobDue(job);
   const isPaid = job.pay === 'PAID';
+  const isOrderSlip = job.kind === 'ORDER';
 
   // Top Header Banner
   doc.setFillColor(...NAVY);
@@ -6926,7 +8018,7 @@ function buildJobSlipPdf(job) {
   doc.setTextColor(...DARK);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text(isTcJob(job) ? 'TC / SERVICE JOB SLIP' : 'CUSTOMER REPAIR JOB SLIP', ML + 4, 42);
+  doc.text(isOrderSlip ? 'CUSTOMER ORDER BOOKING SLIP' : (isTcJob(job) ? 'TC / SERVICE JOB SLIP' : 'CUSTOMER REPAIR JOB SLIP'), ML + 4, 42);
   doc.setTextColor(3, 64, 140);
   doc.text(`Token: #${job.id || ''}`, PW - MR - 4, 42, { align: 'right' });
 
@@ -6935,9 +8027,8 @@ function buildJobSlipPdf(job) {
     ['Date & Time', `${job.date || '—'} ${job.time || ''}`.trim()],
     [isTcJob(job) ? 'Technician Name' : 'Customer Name', String(job.name || 'N/A')],
     ['Mobile Number', String(job.phone || 'N/A')],
-    ['Device Model', String(job.model || 'N/A')],
-    ['Reported Problem', String(job.fault || 'N/A')],
-    ['Service Type', jobSvcLabel(job)],
+    [isOrderSlip ? 'Order Items' : 'Device Model', String(job.model || 'N/A')],
+    ...(isOrderSlip ? [['Order Status', String(job.orderStatus || 'Order Book')]] : [['Reported Problem', String(job.fault || 'N/A')], ['Service Type', jobSvcLabel(job)]]),
     ['Payment Status', isPaid ? 'PAID' : 'UNPAID']
   ];
   if (job.lockType && job.lockType !== 'NONE' && job.lockValue) {
@@ -7036,7 +8127,7 @@ function buildJobSlipPdf(job) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.2);
   doc.setTextColor(...SUB);
-  doc.text(isTcJob(job) ? '• Please bring this slip at the time of device collection.' : '• Please bring this slip at the time of device delivery.', ML, termsY);
+  doc.text(isOrderSlip ? '• Please keep this order booking slip for your reference.' : (isTcJob(job) ? '• Please bring this slip at the time of device collection.' : '• Please bring this slip at the time of device delivery.'), ML, termsY);
   doc.text('• Shop is not responsible for pre-existing liquid/board damage or data loss.', ML, termsY + 4.5);
 
   doc.setFillColor(...NAVY);
@@ -7048,15 +8139,15 @@ function buildJobSlipPdf(job) {
 
   const safeCust = (job.name || 'Customer').replace(/[^a-zA-Z0-9_-]/g, '_');
   const safeTok = (job.id || 'Slip').replace(/[^a-zA-Z0-9_-]/g, '_');
-  return { doc, fileName: `SumaiyaTelecom_${isTcJob(job) ? 'TcServiceSlip' : 'JobSlip'}_${safeCust}_${safeTok}.pdf` };
+  return { doc, fileName: `SumaiyaTelecom_${isOrderSlip ? 'OrderSlip' : (isTcJob(job) ? 'TcServiceSlip' : 'JobSlip')}_${safeCust}_${safeTok}.pdf` };
 }
 
 function downloadJobSlipPdf(index) {
   const idx = (typeof index === 'number') ? index : activeSlipIndex;
   const job = jobsData[idx];
-  if (!job) return showToast('Job slip nahi mili.');
+  if (!job) return showToast('Job slip not found.');
   const built = buildJobSlipPdf(job);
-  if (!built) return showToast('PDF library load nahi hui, internet check karein.');
+  if (!built) return showToast('The PDF library could not be loaded. Check your internet connection.');
   built.doc.save(built.fileName);
   showToast(`PDF Saved: ${built.fileName}`);
 }
@@ -7064,7 +8155,7 @@ function downloadJobSlipPdf(index) {
 async function shareJobSlipPdfWhatsApp(index) {
   const idx = (typeof index === 'number') ? index : activeSlipIndex;
   const job = jobsData[idx];
-  if (!job) return showToast('Job slip nahi mili.');
+  if (!job) return showToast('Job slip not found.');
   const built = buildJobSlipPdf(job);
   await shareGeneratedPdfDirectly(built, { recipientName: job.name, phone: job.phone });
 }
@@ -7114,9 +8205,9 @@ function buildJobSlipSmsText(job) {
 
 function sendSlipSms() {
   const job = jobsData[activeSlipIndex];
-  if (!job) return showToast('Slip nahi mili.');
+  if (!job) return showToast('Slip not found.');
   const num = String(job.phone || '').replace(/[^\d+]/g, '');
-  if (num.replace(/\D/g, '').length < 7) return showToast('Is job me valid mobile number nahi hai. Edit karke number daalein.');
+  if (num.replace(/\D/g, '').length < 7) return showToast('This job has no valid mobile number. Add a number in Edit.');
   const body = encodeURIComponent(buildJobSlipSmsText(job));
   window.location.href = `sms:${num}?&body=${body}`;
 }
@@ -7188,7 +8279,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (currentUser) return;
     if (savedSession) {
       completeUserLogin(savedSession)
-        .then(() => { if (!fbAuth || !fbAuth.currentUser) { try { setCloudSyncStatus('⚠ Offline mode: cloud sync band hai', '#f59e0b'); } catch (x) {} } })
+        .then(() => { if (!fbAuth || !fbAuth.currentUser) { try { setCloudSyncStatus('⚠ Offline mode: cloud sync is paused', '#f59e0b'); } catch (x) {} } })
         .catch((e) => { console.error('Login setup error:', e); if (!currentUser) showAuthGate(); });
     } else {
       showAuthGate();
@@ -7384,7 +8475,7 @@ async function startCameraStream() {
     await v.play().catch(() => {});
     camSetMsg('');
   } catch (err) {
-    camSetMsg('Camera open nahi hua (permission blocked ya HTTPS nahi). Neeche “Phone Cam” dabake photo lijiye.');
+    camSetMsg('The camera could not be opened (permission denied or HTTPS required). Use “Phone Camera” below to take a photo.');
   }
 }
 
@@ -7392,7 +8483,7 @@ function openLiveCamera(context) {
   camContext = context;
   camBlob = null;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showToast('Live camera is browser me support nahi — phone camera khul raha hai.');
+    showToast('Live camera is not supported in this browser. Opening the phone camera instead.');
     return openNativeCameraFallback();
   }
   document.getElementById('camTitle').innerText = CAM_TITLES[context] || '📸 Live Camera';
@@ -7438,14 +8529,14 @@ function compressCameraBlob(blob, maxDim = 800, quality = 0.7) {
 
 function captureCameraPhoto() {
   const v = document.getElementById('camVideo');
-  if (!camStream || !v.videoWidth) return showToast('Camera abhi ready nahi hai.');
+  if (!camStream || !v.videoWidth) return showToast('The camera is not ready yet.');
   const canvas = document.createElement('canvas');
   canvas.width = v.videoWidth; canvas.height = v.videoHeight;
   canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
   canvas.toBlob(async raw => {
-    if (!raw) return showToast('Photo capture fail hua, dobara try karein.');
+    if (!raw) return showToast('Photo capture failed. Please try again.');
     const blob = await compressCameraBlob(raw);
-    showToast('📸 Photo compress hua: ' + Math.max(1, Math.round(blob.size / 1024)) + ' KB');
+    showToast('📸 Photo compressed: ' + Math.max(1, Math.round(blob.size / 1024)) + ' KB');
     camBlob = blob;
     if (camSnapUrl) { try { URL.revokeObjectURL(camSnapUrl); } catch (e) {} }
     camSnapUrl = URL.createObjectURL(blob);
@@ -7560,7 +8651,7 @@ function _closeLayerEl(el) {
 }
 // Watches every popup/sub-page open/close and keeps the history stack in step with it.
 function _syncLayers() {
-  document.querySelectorAll('.modal-curtain, .ledger-fullscreen').forEach(el => {
+  document.querySelectorAll('.modal-curtain, .ledger-fullscreen, .fullpage-form-view').forEach(el => {
     if (_isLayerOpen(el) && !_layers.some(l => l.el === el)) {
       const pushed = _backGuardReady;
       _layers.push({ el, id: ++_layerSeq, pushed });
@@ -7605,7 +8696,7 @@ window.addEventListener('popstate', (e) => {
   const now = Date.now();
   if (now - _lastBackAt < 2000) { _backGuardReady = false; try { history.back(); } catch (err) {} return; }
   _lastBackAt = now;
-  showToast('Bahar jaane ke liye dobara Back dabayein');
+  showToast('Press Back again to exit.');
   _histPush({ st: 'tab', id: activeTabId || _firstPermittedTabId() });
 });
 
@@ -7627,16 +8718,86 @@ function toggleGoogleComboMenu(ev) {
   }
 }
 
+const GOOGLE_BROWSER_PREF_KEY = 'st_google_browser_pref_v2';
+
+function detectInstalledDeviceBrowsers() {
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const brands = (navigator.userAgentData && Array.isArray(navigator.userAgentData.brands))
+    ? navigator.userAgentData.brands.map(b => String(b.brand || '').toLowerCase()).join(' ')
+    : '';
+  const sig = ua + ' ' + brands;
+
+  const detected = [];
+  if (/brave/.test(sig) || typeof navigator.brave !== 'undefined') {
+    detected.push({ value: 'brave', label: '🦁 Brave Browser (Installed)' });
+  }
+  if (/edg/.test(sig)) {
+    detected.push({ value: 'edge', label: '🔷 Microsoft Edge (Installed)' });
+  }
+  if (/samsungbrowser/.test(sig)) {
+    detected.push({ value: 'samsung', label: '📱 Samsung Internet (Installed)' });
+  }
+  if (/firefox|fxios/.test(sig)) {
+    detected.push({ value: 'firefox', label: '🦊 Mozilla Firefox (Installed)' });
+  }
+  if (/opr|opera/.test(sig)) {
+    detected.push({ value: 'opera', label: '🔴 Opera Browser (Installed)' });
+  }
+  if (/chrome|crios|chromium|wv/.test(sig) && !/edg|opr|brave|samsungbrowser/.test(sig)) {
+    detected.push({ value: 'chrome', label: '🟢 Google Chrome (Installed)' });
+  }
+  if (detected.length === 0) {
+    detected.push({ value: 'device_browser', label: '🌐 Installed System Browser' });
+  }
+  return detected;
+}
+
+function getGoogleBrowserPref() {
+  const installed = detectInstalledDeviceBrowsers();
+  const validVals = installed.map(b => b.value);
+  try {
+    const saved = localStorage.getItem(GOOGLE_BROWSER_PREF_KEY);
+    if (saved && validVals.includes(saved)) return saved;
+  } catch (e) {}
+  return installed[0].value;
+}
+
+function populateInstalledBrowsersSelect() {
+  const sel = document.getElementById('googleBrowserPrefSelect');
+  if (!sel) return;
+  const installed = detectInstalledDeviceBrowsers();
+  const cur = getGoogleBrowserPref();
+  sel.innerHTML = installed.map(b => `<option value="${escapeHtml(b.value)}">${escapeHtml(b.label)}</option>`).join('');
+  sel.value = cur;
+}
+
+function saveGoogleBrowserPref(val) {
+  try { localStorage.setItem(GOOGLE_BROWSER_PREF_KEY, val || getGoogleBrowserPref()); } catch (e) {}
+  showToast('Google Search browser preference saved!');
+}
+
 function openEmbeddedGoogleSearch(query) {
   const q = (query || '').trim();
   const menu = document.getElementById('googleComboMenu');
   if (menu) menu.style.display = 'none';
+
+  const installed = detectInstalledDeviceBrowsers();
+  const prefVal = getGoogleBrowserPref();
+  const chosenBrowser = installed.find(b => b.value === prefVal) || installed[0];
+
   const modal = document.getElementById('googleSearchModal');
   const modalInput = document.getElementById('googleModalSearchInput');
   const iframe = document.getElementById('googleSearchIframe');
+  const badge = document.getElementById('googleActiveBrowserBadge');
   if (!modal || !iframe) return;
-  if (modalInput) modalInput.value = q;
-  // Use igu=1 embed-compatible Google Search URL so results render inside the in-app popup modal without opening a new browser tab
+
+  if (badge && chosenBrowser) {
+    badge.innerText = 'In-App • ' + chosenBrowser.label.replace(/\s*\(Installed\)/i, '');
+  }
+  if (modalInput) {
+    modalInput.value = q;
+    syncClearBtn(modalInput);
+  }
   const embedUrl = q
     ? 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q)
     : 'https://www.google.com/webhp?igu=1';
@@ -7874,13 +9035,22 @@ function scrollNavTabIntoView(tabId) {
   else bar.scrollLeft = Math.max(0, target);
 }
 
-// ---------- SETTINGS: CLOCK / HIDE CLOCK / UPI / ACCOUNT (v55) ----------
+// ---------- SETTINGS: CLOCK / HIDE CLOCK / MULTI-USER UPI / ACCOUNT ----------
 const UPI_PREF_DEFAULT = { upiId: '', payee: 'Sumaiya Telecom', voice: true };
+
+function upiUserAccountKey(base) {
+  const actorId = (currentUser && (currentUser.uid || (currentUser.email || '').toLowerCase())) || activeShopOwnerUid || 'default';
+  return `${base}_actor_${actorId}`;
+}
 
 function getUpiPrefs() {
   try {
-    const raw = localStorage.getItem(userKey('st_upi_prefs_v1'));
-    return Object.assign({}, UPI_PREF_DEFAULT, raw ? JSON.parse(raw) : {});
+    const raw = localStorage.getItem(upiUserAccountKey('st_upi_prefs_v2')) || localStorage.getItem(userKey('st_upi_prefs_v1'));
+    const parsed = raw ? JSON.parse(raw) : {};
+    const defPayee = (currentRoleContext && currentRoleContext.isStaff && currentUser && currentUser.name)
+      ? currentUser.name
+      : 'Sumaiya Telecom';
+    return Object.assign({}, { upiId: '', payee: defPayee, voice: true }, parsed);
   } catch (e) {
     return Object.assign({}, UPI_PREF_DEFAULT);
   }
@@ -7890,6 +9060,7 @@ function getUpiPrefs() {
 function syncSettingsTopCard() {
   const hideEl = document.getElementById('chkHideClock');
   if (hideEl) hideEl.checked = !!(clockPrefs && clockPrefs.visible === 'no');
+  populateInstalledBrowsersSelect();
 }
 
 function toggleHideClockFromSettings(hide) {
@@ -7901,7 +9072,6 @@ function toggleHideClockFromSettings(hide) {
 }
 
 function saveUpiPrefsFromUI() {
-  if (currentRoleContext && currentRoleContext.isStaff) return showToast('UPI ID settings sirf Owner edit kar sakta hai.');
   const upi = (document.getElementById('upiIdInput').value || '').trim();
   if (upi && !/^[A-Za-z0-9._\-]{2,256}@[A-Za-z0-9.\-]{2,64}$/.test(upi)) {
     return showToast('UPI ID sahi format me daalein (jaise shop@okaxis)');
@@ -7955,18 +9125,11 @@ async function openUpiQrModal() {
   document.getElementById('upiQrAmount').value = '';
   m.style.display = 'flex';
   renderUpiQr();
-  if ((!p.upiId || !getUpiQrBg()) && getShopCloudDocRef()) {
-    try {
-      const snap = await getShopCloudDocRef().get();
-      if (snap.exists) {
-        reconcileUpiFromCloud(snap.data() || {});
-        p = getUpiPrefs();
-        document.getElementById('upiQrPayeeLbl').innerText = p.payee || 'Sumaiya Telecom';
-        document.getElementById('upiQrIdLbl').innerText = p.upiId || 'Not set';
-        renderUpiQr();
-      }
-    } catch (e) {}
-  }
+  await loadPersonalUpiFromCloud();
+  p = getUpiPrefs();
+  document.getElementById('upiQrPayeeLbl').innerText = p.payee || (currentUser && currentUser.name) || 'Sumaiya Telecom';
+  document.getElementById('upiQrIdLbl').innerText = p.upiId || 'Not set';
+  renderUpiQr();
 }
 
 function closeUpiQrModal() {
@@ -7993,7 +9156,7 @@ async function renderUpiQr() {
 
   const ok = await loadQrLib();
   if (!ok || !window.QRCode) {
-    box.innerHTML = '<div style="font-size:12px; color:#ff6b6b; text-align:center;">QR library load nahi hui. Internet check karke dobara kholein.</div>';
+    box.innerHTML = '<div style="font-size:12px; color:#ff6b6b; text-align:center;">The QR library could not be loaded. Check your internet connection and try again.</div>';
     return;
   }
   box.innerHTML = '';
@@ -8013,17 +9176,17 @@ function announcePaymentReceived(amount) {
   const p = getUpiPrefs();
   if (p.voice === false) return false;
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-    showToast('Is browser me voice alert support nahi hai');
+    showToast('Voice alerts are not supported in this browser.');
     return false;
   }
   const amt = Number(amount) || 0;
   const text = amt > 0
-    ? `Sumaiya Telecom par ${amt} rupaye payment receive hue`
-    : 'Sumaiya Telecom par payment receive hua';
+    ? `Payment of ${amt} rupees received by Sumaiya Telecom.`
+    : 'Payment received by Sumaiya Telecom.';
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'hi-IN';
+    u.lang = 'en-IN';
     u.rate = 0.95;
     u.pitch = 1;
     u.volume = 1; // loudest
@@ -8072,7 +9235,6 @@ function bindEditPartySwitchSwipe() {
 
 // ---------- v56: UPI popup open/close, receipts history, basic calculator ----------
 function openUpiSettingsModal() {
-  if (currentRoleContext && currentRoleContext.isStaff) return showToast('UPI ID settings sirf Owner edit kar sakta hai.');
   const p = getUpiPrefs();
   const u = document.getElementById('upiIdInput'); if (u) u.value = p.upiId || '';
   const n = document.getElementById('upiNameInput'); if (n) n.value = p.payee || 'Sumaiya Telecom';
@@ -8157,7 +9319,7 @@ function bcClear() { _bcExpr = ''; _bcAnswered = false; _bcLastExpr = ''; bcRend
 function bcEqual() {
   if (!_bcExpr || _bcAnswered) return;
   const v = bcEval(_bcExpr);
-  if (v === null) { showToast('Calculation sahi nahi hai'); return; }
+  if (v === null) { showToast('The calculation is invalid.'); return; }
   _bcLastExpr = _bcExpr;
   _bcExpr = String(v);
   _bcAnswered = true;
@@ -8188,29 +9350,68 @@ document.addEventListener('keydown', e => {
 // Staff cannot read the cashbook, so the owner also publishes a history snapshot in the shop doc.
 
 function setUpiPrefs(p) {
+  const defPayee = (currentRoleContext && currentRoleContext.isStaff && currentUser && currentUser.name)
+    ? currentUser.name
+    : 'Sumaiya Telecom';
   const data = {
     upiId: (p && p.upiId) || '',
-    payee: (p && p.payee) || 'Sumaiya Telecom',
+    payee: (p && p.payee) || defPayee,
     voice: !(p && p.voice === false),
     _at: Date.now()
   };
-  try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(data)); } catch (e) {}
-  upiSyncPush();
+  try { localStorage.setItem(upiUserAccountKey('st_upi_prefs_v2'), JSON.stringify(data)); } catch (e) {}
+  savePersonalUpiToCloud(data);
+  if (!currentRoleContext.isStaff) upiSyncPush();
+}
+
+async function savePersonalUpiToCloud(data) {
+  if (!fbDb || !currentUser || !currentUser.uid) return;
+  try {
+    const bg = getUpiQrBg();
+    const bgAt = getUpiQrBgAt();
+    await fbDb.collection('sumaiya_telecom_user_upi').doc(currentUser.uid).set({
+      email: (currentUser.email || '').toLowerCase(),
+      name: currentUser.name || '',
+      ownerUid: activeShopOwnerUid || currentUser.uid,
+      upiPrefs: data,
+      upiQrBg: bg,
+      upiQrBgAt: bgAt,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+  } catch (e) {}
+}
+
+async function loadPersonalUpiFromCloud() {
+  if (!fbDb || !currentUser || !currentUser.uid) return;
+  try {
+    const snap = await fbDb.collection('sumaiya_telecom_user_upi').doc(currentUser.uid).get();
+    if (snap.exists) {
+      const d = snap.data() || {};
+      if (d.upiPrefs && Number(d.upiPrefs._at || 0) > Number(getUpiPrefs()._at || 0)) {
+        try { localStorage.setItem(upiUserAccountKey('st_upi_prefs_v2'), JSON.stringify(d.upiPrefs)); } catch (e) {}
+      }
+      if (d.upiQrBgAt !== undefined && typeof d.upiQrBg === 'string') {
+        const at = Number(d.upiQrBgAt) || 0;
+        if (at > getUpiQrBgAt()) writeUpiQrBgLocal(d.upiQrBg, at);
+      }
+      refreshUpiUiIfOpen();
+    }
+  } catch (e) {}
 }
 
 function upiSyncPush() { try { pushShopDataToFirebaseCloud(); } catch (e) {} }
 
 function getUpiQrBg() {
-  try { return localStorage.getItem(userKey('st_upi_qr_bg_v1')) || ''; } catch (e) { return ''; }
+  try { return localStorage.getItem(upiUserAccountKey('st_upi_qr_bg_v2')) || localStorage.getItem(userKey('st_upi_qr_bg_v1')) || ''; } catch (e) { return ''; }
 }
 function getUpiQrBgAt() {
-  try { return Number(localStorage.getItem(userKey('st_upi_qr_bg_at_v1'))) || 0; } catch (e) { return 0; }
+  try { return Number(localStorage.getItem(upiUserAccountKey('st_upi_qr_bg_at_v2'))) || Number(localStorage.getItem(userKey('st_upi_qr_bg_at_v1'))) || 0; } catch (e) { return 0; }
 }
 function writeUpiQrBgLocal(data, at) {
   try {
-    if (data) localStorage.setItem(userKey('st_upi_qr_bg_v1'), data);
-    else localStorage.removeItem(userKey('st_upi_qr_bg_v1'));
-    localStorage.setItem(userKey('st_upi_qr_bg_at_v1'), String(at));
+    if (data) localStorage.setItem(upiUserAccountKey('st_upi_qr_bg_v2'), data);
+    else localStorage.removeItem(upiUserAccountKey('st_upi_qr_bg_v2'));
+    localStorage.setItem(upiUserAccountKey('st_upi_qr_bg_at_v2'), String(at));
     return true;
   } catch (e) { return false; }
 }
@@ -8218,7 +9419,8 @@ function setUpiQrBg(data) {
   if (!writeUpiQrBgLocal(data, Date.now())) return false;
   paintUpiBgPreview();
   applyUpiQrBg();
-  upiSyncPush();
+  savePersonalUpiToCloud(getUpiPrefs());
+  if (!currentRoleContext.isStaff) upiSyncPush();
   return true;
 }
 
@@ -8241,13 +9443,14 @@ function buildUpiSharedForCloud() {
   return out;
 }
 
-// Both sides: take cloud values that are newer (prefs, background) and merge hidden ids
+// Each user manages their own UPI ID & QR; only fall back to shop doc if user has never set their own
 function reconcileUpiFromCloud(src) {
   if (!src || typeof src !== 'object') return;
+  if (currentRoleContext && currentRoleContext.isStaff) return;
   let changed = false;
   if (src.upiPrefs && typeof src.upiPrefs === 'object') {
     if (Number(src.upiPrefs._at || 0) > Number(getUpiPrefs()._at || 0)) {
-      try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(src.upiPrefs)); } catch (e) {}
+      try { localStorage.setItem(upiUserAccountKey('st_upi_prefs_v2'), JSON.stringify(src.upiPrefs)); } catch (e) {}
       changed = true;
     }
   }
@@ -8294,7 +9497,7 @@ function paintUpiBgPreview() {
 function pickUpiQrBgImage(input) {
   const f = input && input.files && input.files[0];
   if (!f) return;
-  if (!/^image\//.test(f.type)) return showToast('Sirf image file chunein');
+  if (!/^image\//.test(f.type)) return showToast('Select an image file only.');
   const url = URL.createObjectURL(f);
   const img = new Image();
   img.onload = () => {
@@ -8307,10 +9510,10 @@ function pickUpiQrBgImage(input) {
     const data = cv.toDataURL('image/jpeg', 0.85);
     URL.revokeObjectURL(url);
     input.value = '';
-    if (!setUpiQrBg(data)) return showToast('Image save nahi hui (storage full). Chhoti image chunein.');
-    showToast('QR background set ho gaya');
+    if (!setUpiQrBg(data)) return showToast('The image could not be saved (storage is full). Choose a smaller image.');
+    showToast('QR background updated.');
   };
-  img.onerror = () => { URL.revokeObjectURL(url); showToast('Image load nahi hui'); };
+  img.onerror = () => { URL.revokeObjectURL(url); showToast('The image could not be loaded.'); };
   img.src = url;
 }
 
@@ -8330,7 +9533,7 @@ function renderStaffSelfAttendance() {
   const email = ((currentUser && currentUser.email) || '').toLowerCase();
   const st = (staffData || []).find(s => (s.email || '').toLowerCase() === email);
   if (!st) {
-    container.innerHTML = '<div class="form-card" style="text-align:center;padding:24px;color:var(--text-sub);">Attendance record is login se linked nahi hai. Owner se contact karein.</div>';
+    container.innerHTML = '<div class="form-card" style="text-align:center;padding:24px;color:var(--text-sub);">This attendance record is not linked to this login. Contact the owner.</div>';
     return;
   }
   const now = new Date();
@@ -8387,3 +9590,25 @@ function staffSelfShift(delta) {
   renderStaffSelfAttendance();
 }
 
+
+
+// =========================================================
+// PERSISTENT SEARCH CLEAR (X) HELPERS
+// =========================================================
+function syncClearBtn(inputEl) {
+  if (!inputEl) return;
+  const wrap = inputEl.closest('.search-clear-wrap');
+  if (!wrap) return;
+  const btn = wrap.querySelector('.search-clear-btn');
+  if (!btn) return;
+  btn.classList.toggle('visible', String(inputEl.value || '').length > 0);
+}
+
+function clearSearchInput(inputId, callbackFn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  inp.value = '';
+  syncClearBtn(inp);
+  if (typeof callbackFn === 'function') callbackFn();
+  inp.focus();
+}

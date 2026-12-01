@@ -148,21 +148,46 @@
         <div id="googleComboMenu" class="google-combo-menu" style="display:none;">
           <div class="g-menu-title">Google Search</div>
           <form onsubmit="submitGoogleComboSearch(event)" style="display:flex; gap:5px;">
-            <input type="text" id="googleComboInput" class="input-ctrl" style="margin-bottom:0; padding:6px 9px; font-size:12px; flex:1;" placeholder="Search Google..." autocomplete="off">
+            <div class="search-clear-wrap" style="flex:1;">
+              <input type="text" id="googleComboInput" class="input-ctrl search-has-clear" style="margin-bottom:0; padding:6px 26px 6px 9px; font-size:12px;" placeholder="Search Google..." oninput="syncClearBtn(this)" autocomplete="off">
+              <button type="button" class="search-clear-btn mini" aria-label="Clear search" onclick="clearSearchInput('googleComboInput')">✕</button>
+            </div>
             <button type="submit" class="btn-google-go">🔍</button>
           </form>
         </div>
       </div>
-      <button type="button" class="btn-upi-qr header-pill-btn" id="upiQrOpenBtn" title="UPI QR / Receive Payment" onclick="openUpiQrModal()">💳 UPI</button>
-      <button type="button" class="btn-calc-header header-pill-btn" id="basicCalcOpenBtn" title="Calculator" onclick="openBasicCalc()">🧮 Calc</button>
+      <button type="button" class="btn-upi-qr header-pill-btn" id="upiQrOpenBtn" title="UPI QR / Receive Payment" onclick="openUpiQrModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h3M20 20h0"></path>
+        </svg>
+        <span>UPI</span>
+      </button>
+      <button type="button" class="btn-calc-header header-pill-btn" id="basicCalcOpenBtn" title="CLTR" onclick="openBasicCalc()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
+          <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+          <line x1="8" y1="6" x2="16" y2="6"></line>
+          <line x1="8" y1="10" x2="8.01" y2="10"></line>
+          <line x1="12" y1="10" x2="12.01" y2="10"></line>
+          <line x1="16" y1="10" x2="16.01" y2="10"></line>
+          <line x1="8" y1="14" x2="8.01" y2="14"></line>
+          <line x1="12" y1="14" x2="12.01" y2="14"></line>
+          <line x1="16" y1="14" x2="16.01" y2="14"></line>
+          <line x1="8" y1="18" x2="8.01" y2="18"></line>
+          <line x1="12" y1="18" x2="16" y2="18"></line>
+        </svg><span>CLTR</span></button>
       <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 <span class="hb-long">Quick Search</span><span class="hb-short">Search</span></button>
     </div>
   </header>
 
   <div id="quickSearchPanel" class="qs-panel" style="display:none;">
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
-      <input type="text" id="quickSearchInput" class="input-ctrl" style="margin-bottom:0; flex:1;" placeholder="🔍 Search Stock, Khata, Jobs, TC, Phone Bill, Cash, Staff..." oninput="runQuickSearch()" autocomplete="off">
-      <button type="button" class="btn-customize-mini" style="color:var(--danger); padding:6px 10px;" onclick="toggleQuickSearch(false)">✕</button>
+      <div class="search-clear-wrap" style="flex:1;">
+        <input type="text" id="quickSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search Stock, Khata, Jobs, TC, Phone Bill, Cash, Staff..." oninput="runQuickSearch(); syncClearBtn(this)" autocomplete="off">
+        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('quickSearchInput', runQuickSearch)">✕</button>
+      </div>
+      <button type="button" class="btn-customize-mini" style="color:var(--danger); padding:6px 10px;" onclick="toggleQuickSearch(false)">Close</button>
     </div>
     <div id="quickSearchSummaryBar" style="font-size:10.5px; color:var(--text-sub); margin-bottom:6px; font-weight:700;"></div>
     <div id="quickSearchResults" class="qs-results" style="max-height:62vh;"></div>
@@ -251,7 +276,7 @@
       <div id="jPatternWrap" style="display:none; text-align:center; margin-bottom:9px;">
         <div id="jPatternPad"></div>
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px;">
-          <span class="pat-txt" id="jPatternTxt">Pattern draw karein</span>
+          <span class="pat-txt" id="jPatternTxt">Draw pattern</span>
           <button type="button" class="mini-btn" onclick="clearJobPattern()">Clear</button>
         </div>
       </div>
@@ -317,7 +342,7 @@
       <div id="tcPatternWrap" style="display:none; text-align:center; margin-bottom:9px;">
         <div id="tcPatternPad"></div>
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px;">
-          <span class="pat-txt" id="tcPatternTxt">Pattern draw karein</span>
+          <span class="pat-txt" id="tcPatternTxt">Draw pattern</span>
           <button type="button" class="mini-btn" onclick="clearTcPattern()">Clear</button>
         </div>
       </div>
@@ -376,7 +401,10 @@
       <button class="btn-main-action" style="background:var(--info); color:#fff;" onclick="saveNewParty()">📒 + Create Khata Account</button>
     </div>
 
-    <input type="text" id="partySearchInput" class="input-ctrl" placeholder="🔍 Search Khata by Name or Phone..." oninput="renderKhataCards()">
+    <div class="search-clear-wrap" style="margin-bottom:9px;">
+      <input type="text" id="partySearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search Khata by Name or Phone..." oninput="renderKhataCards(); syncClearBtn(this)">
+      <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('partySearchInput', renderKhataCards)">✕</button>
+    </div>
     <div class="items-container" id="khataPartiesList"></div>
   </main>
 
@@ -403,7 +431,10 @@
     </div>
 
     <div style="display:flex; gap:8px; margin-bottom:8px;">
-      <input type="text" id="staffSearchInput" class="input-ctrl" style="margin-bottom:0;" placeholder="🔍 Search Staff by Name, Email or Phone..." oninput="renderStaffList()">
+      <div class="search-clear-wrap" style="flex:1;">
+        <input type="text" id="staffSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search Staff by Name, Email or Phone..." oninput="renderStaffList(); syncClearBtn(this)">
+        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('staffSearchInput', renderStaffList)">✕</button>
+      </div>
       <button type="button" id="btnAddStaffMain" class="btn-main-action" style="width:auto; padding:0 16px; background:var(--info); color:#fff; white-space:nowrap;" onclick="openAddStaffModal()">🧑‍💼 + ADD STAFF</button>
     </div>
 
@@ -420,12 +451,15 @@
   <main id="paneStock" style="display: none;">
     <!-- Search bar is always visible on entry -->
     <div class="form-card" style="padding:12px;">
-      <input type="text" id="stockSearchInput" class="input-ctrl" style="margin-bottom:0;" placeholder="🔍 Search inside selected option..." oninput="renderStockCards()">
+      <div class="search-clear-wrap">
+        <input type="text" id="stockSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search spare parts, models, categories..." oninput="renderStockCards(); syncClearBtn(this)">
+        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('stockSearchInput', renderStockCards)">✕</button>
+      </div>
     </div>
 
     <!-- Two independent trigger buttons, placed right above the item list.
          Each one opens/closes only its own panel (collapsed by default). -->
-    <div class="stk-trigger-row">
+    <div class="stk-trigger-row" id="stockTriggerRow">
       <button type="button" class="stk-section-toggle" aria-expanded="false" onclick="toggleStockSection('stockDashboard', this)">📊 Stock Dashboard <span class="stk-caret">▾</span></button>
       <!-- Add Spare Part: square button in the middle of the top row (same height as the two toggles) -->
       <div id="stockCreateCard" class="stk-add-bar">
@@ -448,6 +482,163 @@
     <div class="items-container" id="stockItemsList"></div>
   </main>
 
+  <!-- TAB: NOTES & ORDERS (owner only) -->
+  <main id="paneNote" style="display: none;">
+    <div class="note-compact-shell">
+      <div class="note-gloss-bar">
+        <button type="button" class="note-gloss-btn active" id="btnNoteTabCat" onclick="toggleNoteCatDrawer()">📂 Category</button>
+        <button type="button" class="note-gloss-btn primary" id="btnNoteTabAdd" onclick="openNoteForm(null)">➕ Add Note</button>
+        <button type="button" class="note-gloss-btn" id="btnNoteTabOrders" onclick="switchNoteSubTab('ORDERS')">📦 Orders</button>
+      </div>
+
+      <div class="note-subtab-strip">
+        <button type="button" class="note-subtab active" id="subTabNotesBtn" onclick="switchNoteSubTab('NOTES')">📝 Notes (<span id="noteTabCount">0</span>)</button>
+        <button type="button" class="note-subtab" id="subTabOrdersBtn" onclick="switchNoteSubTab('ORDERS')">📦 Orders (<span id="orderTabCount">0</span>)</button>
+      </div>
+
+      <div id="noteCatDrawer" class="note-cat-drawer" style="display:none;">
+        <div id="noteCatBar" class="filter-chips" style="margin-bottom:8px; flex-wrap:wrap;"></div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="text" id="noteNewCatInput" class="input-ctrl" style="margin-bottom:0; padding:6px 10px; font-size:12px;" placeholder="New category name" onkeydown="if(event.key==='Enter') addNoteCategory()">
+          <button type="button" class="note-gloss-btn primary" onclick="addNoteCategory()">➕ Add</button>
+          <button type="button" class="note-gloss-btn danger" onclick="deleteActiveNoteCategory()">🗑️</button>
+        </div>
+      </div>
+
+      <div class="items-container" id="noteList" style="margin-top:8px;"></div>
+    </div>
+  </main>
+
+  <!-- TAB: FINANCE MANAGEMENT (owner only) -->
+  <main id="paneFinance" style="display: none;">
+    <div class="fin-compact-shell groww-fin-shell">
+      <div class="fin-subtab-bar fin-subtab-bar-3">
+        <button type="button" class="fin-subtab active" id="finSubLoansBtn" onclick="switchFinanceSubTab('LOANS')">🏦 Loans</button>
+        <button type="button" class="fin-subtab" id="finSubInvestBtn" onclick="switchFinanceSubTab('INVESTMENTS')">📈 Investments</button>
+        <button type="button" class="fin-subtab" id="finSubExpenseBtn" onclick="switchFinanceSubTab('EXPENSES')">💸 Expenses</button>
+      </div>
+
+      <!-- LOANS SUB-TAB -->
+      <div id="finPaneLoans">
+        <div id="financeLoanDash" class="fin-dark-dash"></div>
+        <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+          <button type="button" class="note-gloss-btn primary" onclick="openFinanceForm(null)">➕ Add Loan</button>
+        </div>
+        <div id="financeList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+
+      <!-- INVESTMENTS SUB-TAB (Groww-style minimalist dark mode) -->
+      <div id="finPaneInvestments" style="display:none;">
+        <div id="financeInvestDash" class="groww-hero-dash"></div>
+
+        <!-- Mutual Funds Section -->
+        <div class="groww-sec-card">
+          <div class="groww-sec-head">
+            <div class="groww-sec-title-wrap">
+              <span class="groww-dot" style="background:#00d09c;"></span>
+              <span class="groww-sec-title">Mutual Funds</span>
+            </div>
+            <span class="groww-sec-total" id="growwMfTotal">₹0</span>
+          </div>
+          <div id="growwMfList" class="groww-item-list"></div>
+          <div class="groww-quick-add">
+            <input type="text" id="quickMfName" class="groww-inp" placeholder="Fund name (e.g. Parag Parikh Flexi)">
+            <div class="groww-inp-row">
+              <input type="number" id="quickMfInvested" class="groww-inp" placeholder="Invested ₹">
+              <input type="number" id="quickMfCurrent" class="groww-inp" placeholder="Current ₹">
+              <button type="button" class="groww-add-btn" onclick="quickAddInvestment('Mutual Fund')">+ Add</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SIPs Section -->
+        <div class="groww-sec-card">
+          <div class="groww-sec-head">
+            <div class="groww-sec-title-wrap">
+              <span class="groww-dot" style="background:#5367ff;"></span>
+              <span class="groww-sec-title">SIPs</span>
+            </div>
+            <span class="groww-sec-total" id="growwSipTotal">₹0</span>
+          </div>
+          <div id="growwSipList" class="groww-item-list"></div>
+          <div class="groww-quick-add">
+            <input type="text" id="quickSipName" class="groww-inp" placeholder="SIP name & date (e.g. Nifty 50 SIP • 5th)">
+            <div class="groww-inp-row">
+              <input type="number" id="quickSipInvested" class="groww-inp" placeholder="Monthly / Invested ₹">
+              <input type="number" id="quickSipCurrent" class="groww-inp" placeholder="Current ₹">
+              <button type="button" class="groww-add-btn" onclick="quickAddInvestment('SIP')">+ Add</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stocks Section -->
+        <div class="groww-sec-card">
+          <div class="groww-sec-head">
+            <div class="groww-sec-title-wrap">
+              <span class="groww-dot" style="background:#38bdf8;"></span>
+              <span class="groww-sec-title">Stocks</span>
+            </div>
+            <span class="groww-sec-total" id="growwStockTotal">₹0</span>
+          </div>
+          <div id="growwStockList" class="groww-item-list"></div>
+          <div class="groww-quick-add">
+            <input type="text" id="quickStockName" class="groww-inp" placeholder="Stock symbol / name (e.g. TCS, Reliance)">
+            <div class="groww-inp-row">
+              <input type="number" id="quickStockInvested" class="groww-inp" placeholder="Buy Value ₹">
+              <input type="number" id="quickStockCurrent" class="groww-inp" placeholder="Current ₹">
+              <button type="button" class="groww-add-btn" onclick="quickAddInvestment('Stocks')">+ Add</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="investmentOtherWrap" style="display:none;">
+          <div class="groww-sec-card">
+            <div class="groww-sec-head">
+              <div class="groww-sec-title-wrap">
+                <span class="groww-dot" style="background:#f59e0b;"></span>
+                <span class="groww-sec-title">Other Assets</span>
+              </div>
+              <button type="button" class="groww-link-btn" onclick="openInvestmentForm(null)">+ Detailed Form</button>
+            </div>
+            <div id="investmentList" class="groww-item-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EXPENSES SUB-TAB -->
+      <div id="finPaneExpenses" style="display:none;">
+        <div id="financeExpenseDash" class="groww-hero-dash"></div>
+
+        <!-- Simple Daily Expense Input Layout -->
+        <div class="groww-sec-card">
+          <div class="groww-sec-head">
+            <div class="groww-sec-title-wrap">
+              <span class="groww-dot" style="background:#f87171;"></span>
+              <span class="groww-sec-title">Add Daily Expense</span>
+            </div>
+            <input type="date" id="finExpDate" class="groww-date-inp">
+          </div>
+          <div class="groww-quick-add" style="border-top:none; padding-top:2px; margin-top:0;">
+            <div class="groww-inp-row" style="grid-template-columns: 1.5fr 1fr;">
+              <input type="text" id="finExpTitle" class="groww-inp" placeholder="Expense details (e.g. Tea, Fuel, Rent)">
+              <input type="number" id="finExpAmount" class="groww-inp" placeholder="Amount ₹">
+            </div>
+            <div class="groww-inp-row" style="grid-template-columns: 1fr auto;">
+              <input type="text" id="finExpNote" class="groww-inp" placeholder="Category / Note (optional)">
+              <button type="button" class="groww-add-btn expense" onclick="addFinanceExpense()">+ Add Expense</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 2px 6px;">
+          <span style="font-size:11px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.04em;">Daily Expense History</span>
+          <input type="date" id="finExpFilterDate" class="groww-date-inp" onchange="renderExpensesSection()" title="Filter by date">
+        </div>
+        <div id="financeExpenseList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+  </main>
+
   <!-- TAB 5: CASHBOOK -->
   <main id="paneCash" style="display: none;">
     <div class="cb-hero-wrapper">
@@ -461,7 +652,7 @@
               <b id="cbHeroTotalCash">₹0</b>
             </div>
             <div class="cb-split-line">
-              <span>Online</span>
+              <span>UPI</span>
               <b id="cbHeroTotalOnline">₹0</b>
             </div>
           </div>
@@ -474,7 +665,7 @@
               <b id="cbHeroTodayCash">₹0</b>
             </div>
             <div class="cb-split-line">
-              <span>Online</span>
+              <span>UPI</span>
               <b id="cbHeroTodayOnline">₹0</b>
             </div>
           </div>
@@ -505,7 +696,6 @@
         </div>
       </div>
     </div>
-
     <div id="cashEntriesList"></div>
 
     <div class="cb-bottom-dock" id="cashBottomDock">
@@ -666,7 +856,10 @@
       </div>
     </div>
 
-    <input type="text" id="phoneDealSearchInput" class="input-ctrl" placeholder="🔍 Search by Name, Mobile, Model, Bill Type or IMEI..." oninput="renderPhoneDealCards()">
+    <div class="search-clear-wrap" style="margin-bottom:9px;">
+      <input type="text" id="phoneDealSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search by Name, Mobile, Model, Bill Type or IMEI..." oninput="renderPhoneDealCards(); syncClearBtn(this)">
+      <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('phoneDealSearchInput', renderPhoneDealCards)">✕</button>
+    </div>
     <div class="items-container" id="phoneDealsList"></div>
   </main>
 
@@ -683,6 +876,7 @@
         <span>🕒 Hide Clock on main page</span>
         <input type="checkbox" id="chkHideClock" onchange="toggleHideClockFromSettings(this.checked)">
       </div>
+
     </div>
     <div class="settings-sub-bar" style="grid-template-columns: repeat(6, 1fr);">
       <button type="button" id="setSubBackupBtn" class="settings-sub-btn active" onclick="switchSettingsSubTab('backup')">💾 1. Backup</button>
@@ -701,7 +895,7 @@
           <button type="button" class="btn-customize-mini" onclick="copySyncLog()">📋 Copy Log</button>
           <button type="button" class="btn-customize-mini" onclick="runCloudSync(true)">🔄 Sync Ab</button>
         </div>
-        <pre id="syncLogBox" style="max-height:220px; overflow:auto; font-size:11px; white-space:pre-wrap; background:var(--input-bg); color:var(--text-main); padding:8px; border-radius:8px; margin:0;">Abhi koi sync log nahi.</pre>
+        <pre id="syncLogBox" style="max-height:220px; overflow:auto; font-size:11px; white-space:pre-wrap; background:var(--input-bg); color:var(--text-main); padding:8px; border-radius:8px; margin:0;">No sync logs yet.</pre>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
         <span style="font-weight:800; font-size:14px; color:var(--accent);">💾 1. Backup & Recovery</span>
@@ -738,14 +932,14 @@
       <div class="gdrive-box">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <span class="field-lbl" style="margin-bottom:0;">↩ Undo Last Restore</span>
-          <button id="btnUndoRestore" type="button" disabled onclick="undoLastRestore()" style="background:var(--danger); color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; opacity:0.5;">Wapas Laayein</button>
+          <button id="btnUndoRestore" type="button" disabled onclick="undoLastRestore()" style="background:var(--danger); color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; opacity:0.5;">Undo Restore</button>
         </div>
-        <div id="lblUndoRestoreInfo" style="font-size:11px; color:var(--text-sub); margin-top:6px;">Koi restore abhi tak nahi hua.</div>
+        <div id="lblUndoRestoreInfo" style="font-size:11px; color:var(--text-sub); margin-top:6px;">No restore has been performed yet.</div>
       </div>
 
       <div class="form-heading" style="margin-top:6px;">Manual File Backup & Restore</div>
       <button class="btn-main-action" style="background:var(--accent); color:#000; margin-bottom:10px;" onclick="exportFullBackupFile()">⬇️ Export Full Backup (.JSON)</button>
-      <div style="font-size:11px; color:var(--text-sub); margin:-4px 0 10px 0; line-height:1.4;">📁 Backup <b>Sumaiya Telecom webapp backup</b> folder me jata hai (computer par). Phone browser me folder banana allowed nahi, wahan file Downloads me save hoti hai.</div>
+      <div style="font-size:11px; color:var(--text-sub); margin:-4px 0 10px 0; line-height:1.4;">📁 Backups are saved in the <b>Sumaiya Telecom webapp backup</b> folder on computers. On phones, the backup file is saved to Downloads because folder selection is not supported.</div>
       <label class="btn-main-action" style="background:#34c759; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;">
         <span>⬆️ Select Backup File (Merge Restore)</span>
         <input type="file" accept=".json" onchange="importFullBackupFile(this)" style="display:none;">
@@ -838,6 +1032,10 @@
         <div class="theme-card" data-theme-id="royal-blue" onclick="setTheme('royal-blue')"><div class="theme-prev prev-royal-blue"></div><b>Royal Blue</b><small>Rich royal blue, clean cards</small></div>
         <div class="theme-card" data-theme-id="sunset-amber" onclick="setTheme('sunset-amber')"><div class="theme-prev prev-sunset-amber"></div><b>Sunset Amber</b><small>Warm amber on dark bronze</small></div>
         <div class="theme-card" data-theme-id="cyber-purple" onclick="setTheme('cyber-purple')"><div class="theme-prev prev-cyber-purple"></div><b>Cyber Purple</b><small>Violet neon on deep plum</small></div>
+        <div class="theme-card" data-theme-id="cyberpunk-neon" onclick="setTheme('cyberpunk-neon')"><div class="theme-prev" style="background:linear-gradient(135deg,#050817,#00e5ff,#a855f7);"></div><b>Cyberpunk Neon</b><small>Midnight, electric cyan + neon purple</small></div>
+        <div class="theme-card" data-theme-id="holographic-glass" onclick="setTheme('holographic-glass')"><div class="theme-prev" style="background:linear-gradient(120deg,#17213c,#7c3aed,#06b6d4,#f0abfc);"></div><b>Holographic Glass</b><small>Frosted glass with iridescent shine</small></div>
+        <div class="theme-card" data-theme-id="quantum-matrix" onclick="setTheme('quantum-matrix')"><div class="theme-prev" style="background:linear-gradient(135deg,#02130f,#064e3b,#2dd4bf);"></div><b>Quantum Matrix</b><small>Digital grid, emerald + teal</small></div>
+        <div class="theme-card" data-theme-id="royal-obsidian-gold" onclick="setTheme('royal-obsidian-gold')"><div class="theme-prev" style="background:linear-gradient(135deg,#050505,#27211a,#d6b66e);"></div><b>Royal Obsidian &amp; Gold</b><small>Matte black, champagne-gold luxury</small></div>
       </div>
       <div class="gdrive-box" id="themeAutoBox" style="margin-top:12px;">
         <div class="toggle-row"><span>🔄 Automatically rotate themes</span><input type="checkbox" id="themeAutoEnabled" onchange="saveThemeAutoSettings()"></div>
@@ -862,7 +1060,7 @@
       <div class="gdrive-box" id="liveTempFxBox" style="margin-top:12px;">
         <div class="toggle-row"><span>🌦️ Live Temperature UI Effect</span><input type="checkbox" id="liveTempFxEnabled" onchange="setLiveTempFxEnabled(this.checked)"></div>
         <p id="liveTempStatusLine" style="font-size:12px; color:var(--text-sub); margin:8px 0 10px;">Nandigram: loading…</p>
-        <label class="field-lbl">Preview Effect (test, sirf is session mein)</label>
+        <label class="field-lbl">Preview Effect (session only)</label>
         <select id="liveTempPreviewSelect" class="select-ctrl" onchange="setLiveTempPreview(this.value)">
           <option value="">Live (mausam ke hisaab se)</option>
           <option value="cold">❄️ Cold</option>
@@ -870,7 +1068,7 @@
           <option value="rain">🌧️ Rain</option>
           <option value="pleasant">🍃 Pleasant</option>
         </select>
-        <p style="font-size:11px;color:var(--text-sub);margin:8px 0 0;">Toggle ON karne par effect live temperature ke hisaab se chalega. Preview save nahi hota. Background mein app ho to effect pause ho jaata hai.</p>
+        <p style="font-size:11px;color:var(--text-sub);margin:8px 0 0;">When enabled, the effect follows the live temperature. Preview settings are not saved. The effect pauses when the app is in the background.</p>
       </div>
     </div>
 
@@ -950,7 +1148,7 @@
         <span style="font-size:12px; font-weight:700; color:#475569;">Payment Mode</span>
         <div class="calc-pills">
           <button type="button" id="pillModeCash" class="calc-pill active-in" onclick="setCalcPayMode('CASH')">Cash</button>
-          <button type="button" id="pillModeOnline" class="calc-pill" onclick="setCalcPayMode('ONLINE')">Online</button>
+          <button type="button" id="pillModeOnline" class="calc-pill" onclick="setCalcPayMode('ONLINE')">UPI</button>
         </div>
       </div>
 
@@ -1292,16 +1490,12 @@
 
     <div id="manualPermCheckboxesBox">
       <label class="field-lbl">Allowed Modules & Actions for Staff</label>
+      <div style="font-size:10px; color:var(--text-sub); margin:-4px 0 6px 0; line-height:1.4;">Only modules enabled by the Owner in the menu appear here.</div>
+      <div class="perm-box-grid" id="permModulesGrid"></div>
+      <label class="field-lbl" style="margin-top:8px;">Actions</label>
       <div class="perm-box-grid">
-        <label class="perm-chk-item"><input type="checkbox" id="perm_jobs" checked> 📋 Job Sheets</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_tc"> 🛠️ Tc / Service</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_khata"> 👥 Khata Ledger</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_stock" checked> 📦 Stock Inventory</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_cash"> 💰 Cashbook</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_staff"> 🧑‍💼 Staff View</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_settings"> ⚙️ Settings / Bin</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_canAdd" checked> ➕ Can Add Entries</label>
-        <label class="perm-chk-item"><input type="checkbox" id="perm_canEdit" checked> ✏️ Can Edit Entries</label>
+        <label class="perm-chk-item"><input type="checkbox" id="perm_canAdd"> ➕ Can Add Entries</label>
+        <label class="perm-chk-item"><input type="checkbox" id="perm_canEdit"> ✏️ Can Edit Entries</label>
         <label class="perm-chk-item"><input type="checkbox" id="perm_canDelete"> 🗑️ Can Delete Entries</label>
       </div>
     </div>
@@ -1368,7 +1562,7 @@
         <button type="button" onclick="markStaffDayAttendance('PL')" style="padding:8px 4px; border-radius:8px; border:none; background:#475569; color:#fff; font-size:11px; font-weight:800; cursor:pointer;">Paid Leave</button>
       </div>
       <button type="button" onclick="clearStaffDayAttendance()" style="width:100%; margin-top:6px; padding:8px 4px; border-radius:8px; border:1px dashed var(--accent); background:transparent; color:var(--accent); font-size:11.5px; font-weight:800; cursor:pointer;">↩️ Unmark / Clear Attendance</button>
-      <div style="font-size:9.5px; color:var(--text-sub); margin-top:5px; text-align:center;">Tip: marked code dobara dabane se bhi unmark ho jata hai.</div>
+      <div style="font-size:9.5px; color:var(--text-sub); margin-top:5px; text-align:center;">Tip: Tap the selected code again to clear the mark.</div>
     </div>
 
     <div style="font-size:11px; font-weight:800; color:var(--accent); margin:14px 0 6px 0; text-transform:uppercase;">
@@ -1448,11 +1642,11 @@
       </button>
       <button class="btn-big-got" onclick="openAddEntryModal('GOT')">
         <span style="font-size:16px;">🟢 YOU GOT ₹</span>
-        <span style="font-size:11px; opacity:0.9;">Mujhe Mila (Credit +)</span>
+        <span style="font-size:11px; opacity:0.9;">Received (Credit +)</span>
       </button>
       <button class="btn-big-return" onclick="openAddEntryModal('RETURN')">
         <span style="font-size:16px;">🔵 RETURN</span>
-        <span style="font-size:11px; opacity:0.9;">Wapas Aaya (Adjust)</span>
+        <span style="font-size:11px; opacity:0.9;">Return (Adjustment)</span>
       </button>
     </div>
 
@@ -1602,7 +1796,7 @@
       <h3 style="border:none; margin-bottom:0;">⚙️ Customize Menu Options</h3>
       <button type="button" onclick="closeNavCustomizeModal()" style="background:none; border:none; color:#ff3b30; font-size:22px; font-weight:bold; cursor:pointer;">&times;</button>
     </div>
-    <div style="font-size:11px; color:var(--text-sub); margin-bottom:8px;">☑ = menu me dikhao &nbsp;•&nbsp; ⭐ = Default Page (app kholte hi samne) &nbsp;•&nbsp; ↑↓ = order</div>
+    <div style="font-size:11px; color:var(--text-sub); margin-bottom:8px;">☑ = Show in menu &nbsp;•&nbsp; ⭐ = Default Page (shown when the app opens) &nbsp;•&nbsp; ↑↓ = Reorder</div>
     <div id="navCustomizeList"></div>
     <div class="modal-btn-row">
       <button type="button" class="btn-save-confirm" onclick="saveNavCustomizeSettings()">Save Order & Names</button>
@@ -1700,6 +1894,80 @@
   </div>
 </div>
 
+<div class="modal-curtain" id="noteFormModal" onclick="if(event.target===this) closeNoteForm()">
+  <div class="modal-box" onclick="event.stopPropagation()" style="max-height:92vh; overflow-y:auto;">
+    <h3 id="noteFormTitle">+ Add Note</h3>
+
+    <!-- NOTE FIELDS -->
+    <div id="noteOnlyFieldsWrap">
+      <label class="field-lbl">Title / Heading *</label>
+      <input type="text" id="noteTitle" class="input-ctrl" placeholder="e.g. Supplier call list">
+
+      <label class="field-lbl">Note Details</label>
+      <textarea id="noteDetails" class="input-ctrl" rows="4" placeholder="Enter details here..." style="resize:vertical;"></textarea>
+      <div class="row-split">
+        <div><label class="field-lbl">Reference (optional)</label><input type="text" id="noteRef" class="input-ctrl" placeholder="Ref / bill no"></div>
+        <div><label class="field-lbl">Amount ₹ (optional)</label><input type="number" id="noteAmt" class="input-ctrl" placeholder="0"></div>
+      </div>
+      <label class="field-lbl">Tag (optional)</label>
+      <input type="text" id="noteTag" class="input-ctrl" placeholder="e.g. urgent">
+      <div class="modal-btn-row">
+        <button type="button" class="btn-save-confirm" onclick="saveNoteForm()">SAVE NOTE</button>
+        <button type="button" class="btn-cancel-close" onclick="closeNoteForm()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- ORDER FIELDS (No Reference or Tag; Customer Name, Customer Number + Contact Picker, Items, Advance Amount, 3 Status Buttons) -->
+    <div id="orderOnlyFieldsWrap" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <label class="field-lbl" style="margin-bottom:0;">Customer Name *</label>
+        <button type="button" class="btn-customize-mini" onclick="pickPhoneContactForOrder()">📱 Select Contact</button>
+      </div>
+      <input type="text" id="orderCustName" class="input-ctrl" placeholder="Customer Name">
+
+      <label class="field-lbl">Customer Number *</label>
+      <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
+        <input type="tel" id="orderCustPhone" class="input-ctrl" style="margin-bottom:0; flex:1;" placeholder="Mobile Number">
+        <button type="button" class="btn-customize-mini" style="white-space:nowrap; padding:10px 12px;" onclick="pickPhoneContactForOrder()">📇 Contacts</button>
+      </div>
+
+      <label class="field-lbl">Items *</label>
+      <textarea id="orderItems" class="input-ctrl" rows="3" placeholder="Enter ordered items..." style="resize:vertical;"></textarea>
+
+      <div class="row-split">
+        <div>
+          <label class="field-lbl">Total Amount (₹)</label>
+          <input type="number" id="orderTotalAmt" class="input-ctrl" placeholder="0">
+        </div>
+        <div>
+          <label class="field-lbl">Advance Amount (₹)</label>
+          <input type="number" id="orderAdvanceAmt" class="input-ctrl" placeholder="0">
+        </div>
+      </div>
+      <div>
+        <label class="field-lbl">Category</label>
+        <select id="orderCat" class="select-ctrl"></select>
+      </div>
+
+      <label class="field-lbl">Order Status</label>
+      <input type="hidden" id="orderStatusInput" value="Order Book">
+      <div id="orderStatusEditOnly" class="order-status-btn-row">
+        <button type="button" class="order-status-btn active" data-status="Order Book" onclick="selectOrderStatus('Order Book')">📘 Order Book</button>
+        <button type="button" class="order-status-btn" data-status="Collect Order" onclick="selectOrderStatus('Collect Order')">📦 Collect Order</button>
+        <button type="button" class="order-status-btn" data-status="Cancel Order" onclick="selectOrderStatus('Cancel Order')">❌ Cancel Order</button>
+        <button type="button" class="order-status-btn" data-status="Complete Order" onclick="selectOrderStatus('Complete Order')">✅ Complete Order</button>
+      </div>
+
+      <div class="modal-btn-row" style="margin-top:12px;">
+        <button type="button" class="btn-save-confirm" onclick="saveNoteForm()">SAVE ORDER</button>
+        <button type="button" class="btn-cancel-close" onclick="closeNoteForm()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
 <div class="modal-curtain" id="upiQrModal" onclick="if(event.target===this) closeUpiQrModal()">
   <div class="modal-box upi-qr-box" onclick="event.stopPropagation()" style="max-height:92vh; overflow-y:auto;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -1707,10 +1975,11 @@
       <button type="button" onclick="closeUpiQrModal()" style="background:none; border:none; color:#ff3b30; font-size:24px; font-weight:bold; cursor:pointer; line-height:1;">&times;</button>
     </div>
     <div style="font-size:12px; color:var(--text-sub); margin-bottom:8px;">Payee: <b id="upiQrPayeeLbl">Sumaiya Telecom</b> &bull; UPI: <b id="upiQrIdLbl">--</b></div>
-    <div id="upiQrNoIdMsg" style="display:none; font-size:12px; color:#ff9f0a; margin-bottom:8px; line-height:1.4;">⚠️ UPI ID save nahi hai. Settings → ⚙️ Quick Settings → 💳 UPI ID Settings me daalein.</div>
+    <div id="upiQrNoIdMsg" style="display:none; font-size:12px; color:#ff9f0a; margin-bottom:8px; line-height:1.4;">⚠️ No UPI ID is saved. Add one in Settings → ⚙️ Quick Settings → 💳 UPI ID Settings.</div>
     <label class="field-lbl">💰 QR amount (optional)</label>
-    <input type="number" id="upiQrAmount" class="input-ctrl" placeholder="Khali chhod sakte hain" oninput="renderUpiQr()">
+    <input type="number" id="upiQrAmount" class="input-ctrl" placeholder="Leave blank to use no amount" oninput="renderUpiQr()">
     <div class="upi-qr-canvas"><div id="upiQrBox"></div></div>
+    <div style="display:flex; justify-content:center; margin:4px 0 8px;"><button type="button" class="btn-customize-mini" onclick="openUpiSettingsModal()">⚙️ UPI ID Settings</button></div>
     <div id="upiQrUriLbl" style="text-align:center; font-weight:800; font-size:13px; margin:4px 0 10px;"></div>
 
     <div class="modal-btn-row"><button type="button" class="btn-cancel-close" onclick="closeUpiQrModal()">Close</button></div>
@@ -1732,10 +2001,10 @@
       <div class="rx-head"><b>🖼️ QR Background Image</b></div>
       <div id="upiBgPreview" class="upi-bg-preview">No image (default white QR)</div>
       <div class="upi-bg-btns">
-        <label class="btn-customize-mini upi-bg-pick">📁 Gallery se choose karein<input type="file" accept="image/*" onchange="pickUpiQrBgImage(this)" style="display:none;"></label>
+        <label class="btn-customize-mini upi-bg-pick">📁 Choose from Gallery<input type="file" accept="image/*" onchange="pickUpiQrBgImage(this)" style="display:none;"></label>
         <button type="button" class="btn-customize-mini" style="color:var(--danger);" onclick="removeUpiQrBg()">🗑️ Remove</button>
       </div>
-      <div class="upi-bg-hint">QR ek safed panel me rehta hai, isliye background ke upar bhi scan hota rahega.</div>
+      <div class="upi-bg-hint">The QR code stays on a white panel so it remains scannable over any background.</div>
     </div>
     <div class="modal-btn-row" style="margin-top:12px;">
       <button type="button" class="btn-main-action" style="background:var(--accent); color:#000;" onclick="saveUpiPrefsFromUI()">💾 Save</button>
@@ -1747,7 +2016,18 @@
 <div class="modal-curtain legacy-popup" id="basicCalcModal" onclick="if(event.target===this) closeBasicCalc()">
   <div class="bc-sheet" onclick="event.stopPropagation()">
     <div class="bc-head">
-      <span class="bc-title">🧮 Calculator</span>
+      <span class="bc-title" style="display:inline-flex; align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px; margin-right:5px;">
+          <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+          <line x1="8" y1="6" x2="16" y2="6"></line>
+          <line x1="8" y1="10" x2="8.01" y2="10"></line>
+          <line x1="12" y1="10" x2="12.01" y2="10"></line>
+          <line x1="16" y1="10" x2="16.01" y2="10"></line>
+          <line x1="8" y1="14" x2="8.01" y2="14"></line>
+          <line x1="12" y1="14" x2="12.01" y2="14"></line>
+          <line x1="16" y1="14" x2="16.01" y2="14"></line>
+          <line x1="8" y1="18" x2="8.01" y2="18"></line>
+          <line x1="12" y1="18" x2="16" y2="18"></line>
+        </svg>CLTR</span>
       <button type="button" class="bc-close" onclick="closeBasicCalc()" aria-label="Close">×</button>
     </div>
     <div class="bc-screen">
@@ -1781,14 +2061,18 @@
 <div class="modal-curtain" id="googleSearchModal" onclick="if(event.target===this) closeGoogleSearchModal()">
   <div class="modal-box google-embed-box" style="max-width:860px; width:96%; height:88vh; display:flex; flex-direction:column; padding:12px;" onclick="event.stopPropagation()">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-shrink:0;">
-      <div style="display:flex; align-items:center; gap:7px;">
+      <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
         <span class="g-logo-badge">G</span>
         <h3 style="border:none; margin-bottom:0;">Google Search</h3>
+        <span id="googleActiveBrowserBadge" style="font-size:10px; font-weight:700; padding:2px 7px; border-radius:999px; background:var(--input-bg); border:1px solid var(--border-line); color:var(--text-sub);">In-App Popup</span>
       </div>
-      <button type="button" onclick="closeGoogleSearchModal()" style="background:none; border:none; color:#ff3b30; font-size:24px; font-weight:bold; cursor:pointer; line-height:1;">&times;</button>
+      <button type="button" onclick="closeGoogleSearchModal()" aria-label="Close Google Search" style="background:rgba(255,59,48,0.14); border:1px solid rgba(255,59,48,0.35); color:#ff3b30; width:30px; height:30px; border-radius:50%; font-size:18px; font-weight:bold; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; line-height:1;">&times;</button>
     </div>
     <form onsubmit="submitEmbeddedGoogleSearch(event)" style="display:flex; gap:6px; margin-bottom:8px; flex-shrink:0;">
-      <input type="text" id="googleModalSearchInput" class="input-ctrl" style="margin-bottom:0; flex:1;" placeholder="Search anything on Google..." autocomplete="off">
+      <div class="search-clear-wrap" style="flex:1;">
+        <input type="text" id="googleModalSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="Search anything on Google..." oninput="syncClearBtn(this)" autocomplete="off">
+        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('googleModalSearchInput')">✕</button>
+      </div>
       <button type="submit" class="btn-main-action" style="width:auto; padding:0 16px; white-space:nowrap;">🔍 Search</button>
     </form>
     <div id="googleEmbedFrameWrap" style="flex:1; min-height:0; border-radius:12px; overflow:hidden; border:1px solid var(--border-line); background:#fff; position:relative;">
@@ -1820,5 +2104,76 @@
     });
   }
 </script>
+
+<!-- FULL-PAGE LOAN FORM VIEW -->
+<section id="loanFullPageView" class="fullpage-form-view" aria-label="Loan Form">
+  <div class="fullpage-form-bar">
+    <button type="button" class="btn-fp-back btn-cancel-close" onclick="closeFinanceForm()">← Back</button>
+    <div class="fullpage-form-title" id="financeFormHeading">➕ Add Loan</div>
+    <button type="button" class="btn-fp-save" onclick="saveFinanceEntry()">Save</button>
+  </div>
+  <div class="fullpage-form-body">
+    <div class="fin-dark-card">
+      <div class="row-split">
+        <div><label class="field-lbl">Lender / Bank Name *</label><input type="text" id="finLender" class="input-ctrl" placeholder="e.g. HDFC Bank, Bajaj"></div>
+        <div><label class="field-lbl">Disbursing Bank Account *</label><input type="text" id="finDisbursingBank" class="input-ctrl" placeholder="e.g. SBI A/c ••1234 / EMI Bank"></div>
+      </div>
+      <div class="row-split">
+        <div><label class="field-lbl">Total Loan Amount (₹) *</label><input type="number" id="finTotalLoan" class="input-ctrl" placeholder="0"></div>
+        <div><label class="field-lbl">Monthly Payment / EMI (₹) *</label><input type="number" id="finMonthlyPay" class="input-ctrl" placeholder="0"></div>
+      </div>
+      <div class="row-split">
+        <div><label class="field-lbl">Start Date *</label><input type="date" id="finStartDate" class="input-ctrl"></div>
+        <div><label class="field-lbl">End Date (Month/Year) *</label><input type="month" id="finEndMonth" class="input-ctrl"></div>
+      </div>
+      <div><label class="field-lbl">Notes (optional)</label><input type="text" id="finNote" class="input-ctrl" placeholder="Optional"></div>
+    </div>
+  </div>
+  <div class="fullpage-form-bar bottom-bar">
+    <button type="button" class="btn-fp-back" onclick="closeFinanceForm()">← Back</button>
+    <button type="button" class="btn-fp-save" onclick="saveFinanceEntry()">Save</button>
+  </div>
+</section>
+
+<!-- FULL-PAGE INVESTMENT FORM VIEW -->
+<section id="investFullPageView" class="fullpage-form-view" aria-label="Investment Form">
+  <div class="fullpage-form-bar">
+    <button type="button" class="btn-fp-back btn-cancel-close" onclick="closeInvestmentForm()">← Back</button>
+    <div class="fullpage-form-title" id="investFormHeading">➕ Add Investment</div>
+    <button type="button" class="btn-fp-save" onclick="saveInvestmentEntry()">Save</button>
+  </div>
+  <div class="fullpage-form-body">
+    <div class="fin-dark-card">
+      <div class="row-split">
+        <div><label class="field-lbl">Investment Name *</label><input type="text" id="invName" class="input-ctrl" placeholder="e.g. Nifty 50 SIP, Gold"></div>
+        <div>
+          <label class="field-lbl">Type *</label>
+          <select id="invType" class="select-ctrl">
+            <option value="Mutual Fund">Mutual Fund</option>
+            <option value="SIP">SIP</option>
+            <option value="Stocks">Stocks</option>
+            <option value="Gold / Silver">Gold / Silver</option>
+            <option value="FD / RD">FD / RD</option>
+            <option value="Property / Business">Property / Business</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="row-split">
+        <div><label class="field-lbl">Invested Amount (₹) *</label><input type="number" id="invInvested" class="input-ctrl" placeholder="0"></div>
+        <div><label class="field-lbl">Current Value (₹) *</label><input type="number" id="invCurrent" class="input-ctrl" placeholder="0"></div>
+      </div>
+      <div class="row-split">
+        <div><label class="field-lbl">Start / Buy Date</label><input type="date" id="invDate" class="input-ctrl"></div>
+        <div><label class="field-lbl">Notes (optional)</label><input type="text" id="invNote" class="input-ctrl" placeholder="Optional"></div>
+      </div>
+    </div>
+  </div>
+  <div class="fullpage-form-bar bottom-bar">
+    <button type="button" class="btn-fp-back" onclick="closeInvestmentForm()">← Back</button>
+    <button type="button" class="btn-fp-save" onclick="saveInvestmentEntry()">Save</button>
+  </div>
+</section>
+
 </body>
 </html>

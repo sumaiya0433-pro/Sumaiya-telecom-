@@ -1,3 +1,11 @@
+=== v68 UI & ORDER STATUS UPDATES ===
+1. Stock Tab Vector Icon:
+   - Replaced the battery emoji on the top navigation "Stock" tab with a clean, modern 3D inventory box vector SVG icon matching the rest of the navigation bar.
+2. "Collect Order" Status Button in Note -> Orders:
+   - Added "Collect Order" as a 4th order status option in both the Add/Edit Order form and the quick status strip on every Order card, complete with a matching amber status badge.
+3. Settings Page Cleanup:
+   - Removed the "GOOGLE SEARCH BROWSER (INSTALLED BROWSERS)" dropdown and description block from Quick Settings.
+
 SUMAIYA TELECOM WebApp v27 upgrade
 
 Included:
@@ -213,3 +221,83 @@ FIX v60 (auto theme selection + live temperature effect):
 - Status line in Settings: "Nandigram: 24°C, Clear • Live effect: pleasant".
 - Effect is a separate overlay (#liveTempFxLayer). It pauses when the app is in the background and is off for reduced-motion users.
 - Existing clock weather effects, themes, layout and Firestore rules are unchanged. No data migration.
+
+FIX v62 (Job pickup outcome, Note section, staff permissions, CLTR):
+- Job Sheets > ✏️ Edit (Pickup only): "📦 Pickup Outcome" button group with ✅ Ready / ↩️ Return / ⛔ No Solution. Tap the active one again to clear. Saved on the job as job.outcome (READY | RETURN | NO_SOLUTION). The card shows a colored outcome chip. Delivery and Tc/Service are unaffected.
+- New "📝 Note" tab (owner only; hidden from staff even with Full Access):
+  - Category chips (All + each category) with "➕ Add" for a custom category name. Empty categories can be deleted.
+  - "+ Add Note": title, category, details, optional reference, amount and tag. Every note has ✏️ Edit and 🗑️ Delete.
+  - "💰 Finance Management": "➕ Add My Financial" (platform name, EMI amount, optional due day and start date, notes). Edit and delete are supported. A total dashboard shows total monthly payment and a per-platform bar breakdown.
+  - Storage: local key st_notes_v1 = { categories, notes, finance }. Cloud: shop root meta field notesData (owner writes). No Firestore rules change is needed for this, but the root document has a 1 MiB limit.
+  - Backup export includes notesData.
+- Staff permissions: "Allowed Modules & Actions for Staff" lists only the modules the Owner has ON in the menu (Note is never listed). Modules hidden from the menu keep their saved value. Actions (Add / Edit / Delete) are listed separately.
+- UPI ID: the staff account can open "⚙️ UPI ID Settings" from the 💳 UPI popup (view, edit ID / name / voice alert / QR background). Staff changes are saved on that device. To sync staff UPI edits to the cloud, the Firestore rules must allow staff with Settings+Edit to write upiPrefs / upiQrBg / upiQrBgAt on the shop root doc. This is NOT changed in this version.
+- Calculator button and popup renamed to "CLTR". Functionality unchanged.
+
+FIX v64 (Finance full-page forms, Disbursing Bank Account, retroactive EMI calculation, UI cleanup, Notes/Orders labels & Dashboard Loan Analysis):
+- Finance > Loans & Investments: Removed inline form cards; '+ Add Loan', 'Edit', '+ Add Investment', and 'Edit' now open dedicated full-page views (#loanFullPageView and #investFullPageView) with top and bottom Back and Save buttons.
+- Loan Form & Card: Added 'Disbursing Bank Account' field alongside 'Lender / Bank Name', saved on loan records, and displayed on loan cards.
+- Retroactive Calculation: Paid, Remaining, and Total Paid are calculated retroactively from loan Start Date to current date using elapsed months multiplied by Monthly EMI, summed across loans for summary cards and dashboard.
+- Finance UI Cleanup: Removed 'Log Payment' button from loan cards; styled 'Edit' as a sleek outlined pill button and made 'Delete' small and subtle.
+- Notes & Orders: Kept 'Title / Heading *' on Add Note form and changed label to 'Items *' when on Add Order form.
+- Dashboard Loan Analysis: Added 'Loan Analysis' section on the dashboard displaying Total Loan Amount, Total Paid, and Total Due with small 'i' info buttons showing brief explanations when tapped.
+
+FIX v65 (Finance Dashboard Redesign, Groww-Style Investments, Expenses Tab & Orders Status Update):
+- Home Dashboard: Completely removed the Loan Analysis card and metric info tooltip popover.
+- Finance Section: Added three side-by-side navigation tabs: Loans, Investments, and Expenses.
+- Loans Tab: Updated 'Total Liabilities' label to 'Total Due'.
+- Investments Tab: Designed a minimalist Groww-style dark mode layout with a portfolio value/returns header and separate clean sections for Mutual Funds, SIPs, and Stocks, each with a quick inline add form below it.
+- Expenses Tab: Added a clean daily expense input layout (date, expense detail, amount, optional note) with Today/This Month/Total Spend cards and date-filterable expense history.
+- Orders Form & Cards: Removed Reference and Tag fields; added Customer Name, Customer Number with direct phone contact selection, Items, Advance Amount, and three status buttons ('Order Book', 'Cancel Order', 'Complete Order').
+
+FIX v66 (Persistent Search Clear X, Stock Search Auto-Hide UI, Notes Without Category, Multi-User Staff UPI, TC Collect Outcomes, Phone Bill Filter-Only, Clean UPI Header & Browser Selector):
+- All Search Bars (Stock, Quick Search, Google Search, Khata, Staff, Phone Bill): Added a persistent one-click 'Clear' (X) icon inside every search input.
+- Stock Search Immediate UI Transition: Typing in the Stock search bar immediately hides the Dashboard, Category pills, and summary header so search results appear directly below the input, and restores the full UI instantly when cleared.
+- Notes vs Orders: Removed the Category field from Note create/edit screens and Note cards for direct saving, while keeping the Category dropdown in Add Order.
+- Multi-User Staff UPI ID & QR: Staff members logged in with their own accounts can independently set and save their own UPI ID, Payee Name, QR background, and view their own QR code without affecting or being overwritten by the owner's UPI ID.
+- TC/Service Collect Status Options: Added 'Repairing Failed' and 'Repairing Successful' buttons directly on Collect cards and inside the Collect Edit form.
+- Phone Bill Filter-Only Buttons: 'Buy Phone' and 'Sell Phone' now only filter and display saved entries without opening a pop-up or Create Bill form; the form opens strictly via 'Create Bill'.
+- UPI Header Button: Restyled to match adjacent header pills with a clean QR code symbol.
+- Google Search Browser Preference: Added a browser selection setting in Settings (Default Browser, Chrome, Brave, Edge, Firefox, Samsung Internet, or In-App Popup) with Google account sign-in support.
+
+FIX v67 (In-App Google Search Popup & Installed Browsers, Clean CLTR Calculator Icon, Add Order Total Amount, Tactile Button Press Effect & Compact Repairing Status in Edit Menu):
+- In-App Google Search Popup: Tapping Google opens an in-app popup modal directly instead of redirecting to an external browser, using the device's installed browser engine and closing cleanly inside the app.
+- Installed Browsers Only in Settings: Settings > 'Google Search Browser' dynamically detects and lists only the browsers currently installed on the user's phone.
+- Clean Calculator Icon on CLTR: Replaced the abacus emoji on the header CLTR button and inside the calculator popup with a clean vector calculator icon.
+- Add Order Total Amount Field: Added 'Total Amount (₹)' right next to 'Advance Amount (₹)' on the Add/Edit Order screen, with automatic due calculation on Order cards.
+- Tactile Press Effect: Added responsive active press feedback across all buttons, tabs, chips, and interactive elements throughout the UI.
+- Clean Main Cards & Edit Menu Repairing Status Buttons: Removed large 'Repairing Successful' and 'Repairing Failed' buttons from the main card and added three compact buttons ('Repairing Cancel', 'Repairing Successful', 'Repairing Failed') inside the Job Sheets & TC/Service Edit menu.
+
+
+=== v69 ORDER SLIPS + FUTURISTIC THEMES ===
+1. Note -> Orders: added Slip and WhatsApp PDF actions to every order card.
+   - Generates an A5 customer order booking slip using the same SUMAIYA TELECOM branded PDF layout as Job Sheets.
+   - Includes order ID, date/time, customer name/mobile, ordered items, order status, total, advance and due.
+   - WhatsApp PDF uses the saved customer mobile number and the app's existing generated-PDF sharing flow.
+2. Added four selectable themes: Cyberpunk Neon, Holographic Glass, Quantum Matrix, and Royal Obsidian & Gold.
+   - Added high-contrast text, cards, borders, and theme-aware accent colors.
+   - Added smooth theme transitions; respects reduced-motion accessibility settings.
+3. No database schema migration or Firebase Rules change required. Existing order records remain compatible.
+
+
+=== v70 ORDER STATUS + CASHBOOK DATE/BALANCE FIX ===
+1. Note > Orders status controls:
+   - Removed all four status action buttons from the outer order card.
+   - The outer card now shows only the current read-only status badge.
+   - Status controls are displayed only while editing an existing order; they are hidden on Add Order.
+   - Removed the old quick-update action handler.
+2. Cashbook date and daily balance management:
+   - Cashbook automatically switches its date filter to the current local date after midnight (30-second check), and also checks immediately when the app becomes visible again.
+   - Historical date selection remains available until the calendar day actually changes.
+   - Added selected-date Opening Balance and Closing Balance, calculated from all earlier dated entries plus the selected day's Cash and UPI IN/OUT totals.
+   - Selected-day entry list and IN/OUT totals remain filtered to the exact selected date; lifetime cash/UPI balances remain separate.
+   - Cashbook payment-mode labels use English 'UPI'.
+3. No Firebase schema or rules change is required. Opening/Closing balances are derived from existing dated entries; no duplicate balance records are stored.
+
+=== v72 CODE AUDIT + PWA / CASHBOOK / ENGLISH UI FIXES ===
+1. Replaced network-only service worker with versioned app-shell caching and offline navigation fallback. Static application assets and eligible CDN scripts are cached after fetch.
+2. Added 192px and 512px PWA icons and updated manifest icon declarations.
+3. Cashbook date filtering and historical opening-balance calculations normalize ISO and legacy DD/MM/YYYY or DD-MM-YYYY dates.
+4. Updated identified user-facing Hinglish messages and UPI spoken payment announcement to English (en-IN).
+5. Existing data keys, Firestore paths, and order Edit-only status workflow are preserved.
+6. See AUDIT_REPORT_v72.md for tests passed, limitations, and required live acceptance checks.
