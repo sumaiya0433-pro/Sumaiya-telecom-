@@ -93,13 +93,13 @@ let isEditingEntry = false;
 let activeEditingEntryIndex = -1;
 
 const DEFAULT_NAV_OPTIONS = [
-  { id: 'jobs', label: 'Job Sheets', visible: true },
+  { id: 'jobs', label: '🔧 Job Sheets', visible: true },
   { id: 'tc', label: '🛠️ Tc/Service', visible: true },
   { id: 'khata', label: '👥 Khata', visible: true },
   { id: 'phones', label: '📱 Phone Bill', visible: true },
   { id: 'staff', label: '🧑‍💼 Staff', visible: true },
-  { id: 'stock', label: 'Stock', visible: true },
-  { id: 'cash', label: 'Cashbook', visible: true },
+  { id: 'stock', label: '🔋 Stock', visible: true },
+  { id: 'cash', label: '🧾 Cashbook', visible: true },
   { id: 'settings', label: '⚙️ Settings', visible: true }
 ];
 
@@ -611,7 +611,7 @@ function renderMainNavBar() {
   }
   navBar.innerHTML = listToRender.map(opt => {
     const isActive = (opt.id === activeTabId);
-    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${escapeHtml(opt.label)}</button>`;
+    return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${escapeHtml(navLabelFor(opt))}</button>`;
   }).join('');
 
   switchTab(activeTabId, true);
@@ -2824,7 +2824,8 @@ function switchTab(tab, fromSystem) {
   if (tab === 'staff') renderStaffList();
   if (tab === 'stock') { renderStockCategoryUI(); renderStockCards(); }
   if (tab === 'cash') renderCashCards();
-  if (tab === 'settings') renderRecycleBinList();
+  if (tab === 'settings') { renderRecycleBinList(); try { syncSettingsTopCard(); } catch (e) {} }
+  try { scrollNavTabIntoView(tab); } catch (e) {}
   if (!fromSystem) scheduleUiSave();
   if (!fromSystem && _backGuardReady && tab !== _prevTab) _histPush({ st: 'tab', id: tab });
 }
@@ -3089,6 +3090,7 @@ function saveCashbookCalcEntry() {
     }
   }
   if (!currentRoleContext.isStaff && editIdxStr !== '') safeSave('st_cash_ios_v3', cashData);
+  if (editIdxStr === '' && calcTxType === 'IN' && calcPayMode === 'ONLINE') { try { addUpiRxFromCash(amt, desc); announcePaymentReceived(amt); } catch (e) {} }
   document.getElementById('cashFilterDate').value = date;
   closeCashbookCalcModal();
   renderCashCards();
@@ -4170,6 +4172,8 @@ function renderKhataCards() {
 // ---- Swipe: Customer <-> Supplier ----
 let _khSwipeBound = false, _khSwiped = false;
 function attachKhataSwipe() {
+  // v56: direct card swipe is disabled. Customer <-> Supplier change is only via the Edit switch.
+  return;
   if (_khSwipeBound) return;
   const box = document.getElementById('khataPartiesList');
   if (!box) return;
@@ -5846,7 +5850,7 @@ function toggleJobForm(forceOpen) {
   if (!body) return;
   const open = (typeof forceOpen === 'boolean') ? forceOpen : (body.style.display === 'none');
   body.style.display = open ? 'block' : 'none';
-  if (btn) btn.innerText = open ? '✕ Close Form' : '+ New Job';
+  if (btn) btn.innerText = open ? '✕ Close Form' : '🔧 + New Job';
   if (open) {
     setJobFormDateTimeNow();
     ensureJobPad();
@@ -6112,7 +6116,7 @@ function toggleTcForm(forceOpen) {
   if (!body) return;
   const open = (typeof forceOpen === 'boolean') ? forceOpen : (body.style.display === 'none');
   body.style.display = open ? 'block' : 'none';
-  if (btn) btn.innerText = open ? '✕ Close Form' : '+ New TC/Service';
+  if (btn) btn.innerText = open ? '✕ Close Form' : '🛠️ + New TC/Service';
   if (open) {
     const d = document.getElementById('tcDate'), t = document.getElementById('tcTime');
     if (d) d.value = getTodayString();
@@ -6564,7 +6568,9 @@ function openEditModal(type, index) {
     });
   } else if (type === 'party') {
     const item = partiesData[index]; title.innerText = `Edit Party`;
-    box.innerHTML = `<input type="text" id="ed_pName" class="input-ctrl" value="${escapeHtml(item.name)}"><input type="tel" id="ed_pPhone" class="input-ctrl" value="${escapeHtml(item.phone||'')}"><input type="text" id="ed_pNote" class="input-ctrl" value="${escapeHtml(item.note||'')}">`;
+    const isSuppParty = item.type === 'SUPPLIER';
+    box.innerHTML = `<input type="text" id="ed_pName" class="input-ctrl" value="${escapeHtml(item.name)}"><input type="tel" id="ed_pPhone" class="input-ctrl" value="${escapeHtml(item.phone||'')}"><input type="text" id="ed_pNote" class="input-ctrl" value="${escapeHtml(item.note||'')}"><label class="field-lbl" style="margin-top:6px;">Khata Type (Customer ⇄ Supplier)</label><div class="kh-type-switch" id="edPartyTypeSwitch" role="switch" aria-checked="${isSuppParty ? 'true' : 'false'}" onclick="toggleEditPartyType()"><span class="kts-cust${isSuppParty ? '' : ' on'}">👤 Customer</span><span class="kts-knob${isSuppParty ? ' right' : ''}">⇄</span><span class="kts-supp${isSuppParty ? ' on' : ''}">🏢 Supplier</span></div><input type="hidden" id="ed_pType" value="${isSuppParty ? 'SUPPLIER' : 'CUSTOMER'}">`;
+    setTimeout(bindEditPartySwitchSwipe, 0);
   } else if (type === 'stock') {
     const item = stockData[index]; title.innerText = `Edit Stock`;
     const alertVal = (item.lowAlertQty !== undefined && item.lowAlertQty !== null) ? item.lowAlertQty : 5;
@@ -6609,6 +6615,7 @@ function submitEditForm() {
     t.name = document.getElementById('ed_pName').value.trim() || t.name;
     t.phone = document.getElementById('ed_pPhone').value.trim();
     t.note = document.getElementById('ed_pNote').value.trim();
+    if (document.getElementById('ed_pType')) t.type = (document.getElementById('ed_pType').value === 'SUPPLIER') ? 'SUPPLIER' : 'CUSTOMER';
     stampEditActor(t);
     safeSave('st_parties_ios_v3', partiesData); renderKhataCards();
   } else if (activeEditTarget === 'stock') {
@@ -7468,31 +7475,35 @@ document.addEventListener('click', function(ev) {
 });
 
 /* ============================================================
-   SWIPE LEFT / RIGHT ANYWHERE TO SWITCH MAIN NAV TABS (v54.1)
-   - Swipe left  -> next tab (same order as the nav bar)
-   - Swipe right -> previous tab
-   - Uses touch events (not pointer events): on phones the browser cancels
-     pointer events as soon as a pan starts, which broke swipes.
-   - Trackpad / shift+wheel horizontal scroll also switches tabs.
-   - Ignored: inputs, pattern pads, Khata swipe cards, horizontal scrollers,
-     open popups, touches starting within 24px of a screen edge, multi-finger.
+   SWIPE LEFT / RIGHT TO SWITCH MAIN TABS (v55 - jelly drag)
+   - The page follows the finger with a rubber-band (jelly) feel
+   - Past the threshold -> next/previous tab, new page jellies in
+   - Short or edge swipe -> page springs back (no wrap-around)
+   - Nav bar auto-scrolls so the active tab stays visible (switchTab)
+   - Phones/tablets: touch. Laptops: trackpad / shift+wheel.
+   - Ignored: inputs, pattern pads, Khata type switch, horizontal
+     scrollers, open popups, touches starting within 24px of an edge.
 ============================================================ */
 (function setupNavSwipe() {
-  const SWIPE_MIN_X = 60;    // px of horizontal travel needed
-  const SWIPE_MAX_Y = 80;    // max vertical drift allowed
-  const SWIPE_MAX_MS = 700;  // must be a quick flick
-  const EDGE_ZONE = 24;      // ignore touches starting this close to the screen edge
-  const WHEEL_MIN_X = 40;    // trackpad horizontal travel needed
+  const SWIPE_MIN_X = 60;     // px of horizontal travel to count as a swipe
+  const SWIPE_MAX_Y = 80;     // max vertical drift
+  const SWIPE_MAX_MS = 700;   // must be a quick flick
+  const EDGE_ZONE = 24;       // ignore touches starting this close to the edge
+  const WHEEL_MIN_X = 40;
   const WHEEL_COOLDOWN = 700;
+  const DRAG_START_PX = 8;    // horizontal travel before the page follows the finger
+  const DRAG_MAX_PX = 120;    // rubber-band saturation distance
+  const SPRING_EASE = 'cubic-bezier(.25,.9,.4,1)';
 
   const SKIP_SELECTOR = [
     'input', 'textarea', 'select', 'canvas', '[contenteditable="true"]',
     '#mainNavTabBar', '.tab-bar', '.filter-chips', '.settings-sub-bar',
-    '.sec-action-row', '.stk-trigger-row', '.kh-pair-row',
-    '.swipe-wrap', '#jPatternWrap', '#tcPatternWrap', '#jPatternPad', '#tcPatternPad'
+    '.sec-action-row', '.stk-trigger-row', '.kh-type-switch',
+    '#jPatternWrap', '#tcPatternWrap', '#jPatternPad', '#tcPatternPad'
   ].join(',');
 
-  // true if the element sits inside something that scrolls sideways
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   function insideHorizontalScroller(el) {
     for (let n = el; n && n !== document.body; n = n.parentElement) {
       if (n.scrollWidth > n.clientWidth + 2) {
@@ -7503,7 +7514,6 @@ document.addEventListener('click', function(ev) {
     return false;
   }
 
-  // no swipe while the app shell is hidden or any popup/modal is open
   function navSwipeBlocked() {
     const shell = document.getElementById('mainAppShell');
     if (!shell || shell.style.display === 'none') return true;
@@ -7511,36 +7521,62 @@ document.addEventListener('click', function(ev) {
       .some(m => getComputedStyle(m).display !== 'none');
   }
 
-  // tab ids in the order they appear in the nav bar
   function getNavTabOrder() {
     return Array.from(document.querySelectorAll('#mainNavTabBar [data-tab]'))
       .map(b => b.getAttribute('data-tab'));
   }
 
-  function swipeNavigate(dir) { // +1 = next tab (swipe left), -1 = previous (swipe right)
+  function paneIdFor(tab) { return 'pane' + tab.charAt(0).toUpperCase() + tab.slice(1); }
+  function activePane() { return document.getElementById(paneIdFor(activeTabId)); }
+
+  // rubber band: follows the finger, saturates smoothly; edges resist more
+  function rubberBand(dx, hasTarget) {
+    const k = hasTarget ? 0.85 : 0.35;
+    return Math.sign(dx) * DRAG_MAX_PX * (1 - Math.exp(-Math.abs(dx) * k / DRAG_MAX_PX));
+  }
+
+  function resetPaneStyle(pane) {
+    if (!pane) return;
+    pane.style.transition = '';
+    pane.style.transform = '';
+    pane.style.opacity = '';
+  }
+
+  // jelly spring-back when the swipe did not switch tabs
+  function springBack(pane) {
+    if (!pane) return;
+    if (reduceMotion()) { resetPaneStyle(pane); return; }
+    pane.style.transition = `transform .55s ${SPRING_EASE}, opacity .3s ease`;
+    pane.style.transform = '';
+    pane.style.opacity = '';
+    setTimeout(() => { if (pane.style.transform === '') pane.style.transition = ''; }, 600);
+  }
+
+  // dir: +1 = next tab (swipe left), -1 = previous tab (swipe right)
+  function swipeNavigate(dir, dragPane) {
     const order = getNavTabOrder();
     const idx = order.indexOf(activeTabId);
-    if (idx === -1) return;
+    if (idx === -1) return false;
     const target = order[idx + dir];
-    if (target === undefined) return; // first/last tab: stay put
+    if (target === undefined) return false; // first / last tab: no wrap-around
 
+    resetPaneStyle(dragPane);
     switchTab(target);
 
-    // slide the new page in from the side the finger moved toward
-    const paneId = 'pane' + target.charAt(0).toUpperCase() + target.slice(1);
-    const pane = document.getElementById(paneId);
-    if (pane) {
-      const cls = dir > 0 ? 'nav-slide-l' : 'nav-slide-r';
-      pane.classList.remove('nav-slide-l', 'nav-slide-r');
+    const pane = document.getElementById(paneIdFor(target));
+    if (pane && !reduceMotion()) {
+      const cls = dir > 0 ? 'nav-jelly-l' : 'nav-jelly-r';
+      pane.classList.remove('nav-jelly-l', 'nav-jelly-r');
       void pane.offsetWidth; // restart animation
       pane.classList.add(cls);
       pane.addEventListener('animationend', () => pane.classList.remove(cls), { once: true });
     }
+    return true;
   }
 
   // ---- touch (phones / tablets) ----
-  let g = null;       // gesture in progress: {x, y, t}
-  let multi = false;  // a second finger touched during this gesture
+  let g = null;       // gesture in progress
+  let multi = false;  // a second finger touched
 
   document.addEventListener('touchstart', e => {
     if (g || e.touches.length > 1) { multi = true; return; }
@@ -7549,9 +7585,36 @@ document.addEventListener('click', function(ev) {
     if (touch.clientX < EDGE_ZONE || touch.clientX > window.innerWidth - EDGE_ZONE) return;
     const t = e.target instanceof Element ? e.target : null;
     if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
-    g = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    g = { x: touch.clientX, y: touch.clientY, t: Date.now(), live: false, dead: false, pane: null };
     multi = false;
   }, { passive: true });
+
+  // live jelly drag: only becomes active for a clearly horizontal finger movement
+  document.addEventListener('touchmove', e => {
+    if (!g || g.dead || multi || e.touches.length > 1) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const dx = touch.clientX - g.x;
+    const dy = touch.clientY - g.y;
+
+    if (!g.live) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g.dead = true; return; } // vertical scroll wins
+      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      g.live = true;
+      g.pane = activePane();
+      if (g.pane) g.pane.style.transition = 'none';
+    }
+    if (!g.pane) return;
+
+    const dir = dx < 0 ? 1 : -1;
+    const order = getNavTabOrder();
+    const idx = order.indexOf(activeTabId);
+    const hasTarget = idx !== -1 && order[idx + dir] !== undefined;
+    const off = rubberBand(dx, hasTarget);
+    g.pane.style.transform = `translate3d(${off.toFixed(1)}px,0,0)`;
+    g.pane.style.opacity = (1 - Math.min(Math.abs(off) / 600, 0.1)).toFixed(3);
+    if (e.cancelable) e.preventDefault(); // stop the browser from also panning / back-swiping
+  }, { passive: false });
 
   document.addEventListener('touchend', e => {
     if (!g) return;
@@ -7565,11 +7628,17 @@ document.addEventListener('click', function(ev) {
       && Math.abs(dx) > Math.abs(dy) * 1.5
       && Math.abs(dy) <= SWIPE_MAX_Y
       && dt <= SWIPE_MAX_MS;
+    const wasLive = g.live;
+    const pane = g.pane;
     g = null;
-    if (isSwipe) swipeNavigate(dx < 0 ? 1 : -1);
+    if (isSwipe && swipeNavigate(dx < 0 ? 1 : -1, pane)) return;
+    if (wasLive) springBack(pane);
   }, { passive: true });
 
-  document.addEventListener('touchcancel', () => { g = null; }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    if (g && g.live) springBack(g.pane);
+    g = null;
+  }, { passive: true });
 
   // ---- trackpad / shift+wheel horizontal scroll (laptops, desktops) ----
   let wheelLockUntil = 0;
@@ -7579,6 +7648,384 @@ document.addEventListener('click', function(ev) {
     const t = e.target instanceof Element ? e.target : null;
     if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
     wheelLockUntil = Date.now() + WHEEL_COOLDOWN;
-    swipeNavigate(e.deltaX > 0 ? 1 : -1);
+    swipeNavigate(e.deltaX > 0 ? 1 : -1, null);
   }, { passive: true });
 })();
+
+// ---------- NAV HELPERS (v55) ----------
+// Keeps a saved old label (e.g. "Job Sheets") from hiding the new emoji default.
+// A custom rename by the owner is kept as-is.
+function navLabelFor(opt) {
+  const def = DEFAULT_NAV_OPTIONS.find(d => d.id === opt.id);
+  if (!def) return opt.label;
+  const plain = s => String(s || '').replace(/[^A-Za-z\/ ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return plain(opt.label) === plain(def.label) ? def.label : opt.label;
+}
+
+// Auto-scroll the nav bar horizontally so the active tab is always visible
+function scrollNavTabIntoView(tabId) {
+  const bar = document.getElementById('mainNavTabBar');
+  if (!bar || !tabId) return;
+  const btn = bar.querySelector(`[data-tab="${tabId}"]`);
+  if (!btn) return;
+  const br = bar.getBoundingClientRect();
+  const tr = btn.getBoundingClientRect();
+  if (!br.width || !tr.width) return;
+  const target = bar.scrollLeft + (tr.left - br.left) - (bar.clientWidth - tr.width) / 2;
+  if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  else bar.scrollLeft = Math.max(0, target);
+}
+
+// ---------- SETTINGS: CLOCK / HIDE CLOCK / UPI / ACCOUNT (v55) ----------
+const UPI_PREF_DEFAULT = { upiId: '', payee: 'Sumaiya Telecom', voice: true };
+
+function getUpiPrefs() {
+  try {
+    const raw = localStorage.getItem(userKey('st_upi_prefs_v1'));
+    return Object.assign({}, UPI_PREF_DEFAULT, raw ? JSON.parse(raw) : {});
+  } catch (e) {
+    return Object.assign({}, UPI_PREF_DEFAULT);
+  }
+}
+
+function setUpiPrefs(p) {
+  try { localStorage.setItem(userKey('st_upi_prefs_v1'), JSON.stringify(p)); } catch (e) {}
+}
+
+function syncSettingsTopCard() {
+  const hideEl = document.getElementById('chkHideClock');
+  if (hideEl) hideEl.checked = !!(clockPrefs && clockPrefs.visible === 'no');
+}
+
+function toggleHideClockFromSettings(hide) {
+  clockPrefs.visible = hide ? 'no' : 'yes';
+  try { localStorage.setItem(ST_CLOCK_PREF_KEY, JSON.stringify(clockPrefs)); } catch (e) {}
+  applyClockPreferences();
+  try { pushShopDataToFirebaseCloud(); } catch (e) {}
+  showToast(hide ? 'Clock hidden' : 'Clock visible');
+}
+
+function saveUpiPrefsFromUI() {
+  const upi = (document.getElementById('upiIdInput').value || '').trim();
+  if (upi && !/^[A-Za-z0-9._\-]{2,256}@[A-Za-z0-9.\-]{2,64}$/.test(upi)) {
+    return showToast('UPI ID sahi format me daalein (jaise shop@okaxis)');
+  }
+  setUpiPrefs({
+    upiId: upi,
+    payee: (document.getElementById('upiNameInput').value || '').trim() || 'Sumaiya Telecom',
+    voice: !!document.getElementById('chkUpiVoice').checked
+  });
+  const idLbl = document.getElementById('upiQrIdLbl');
+  if (idLbl) idLbl.innerText = upi || '--';
+  closeUpiSettingsModal();
+  showToast('UPI settings saved!');
+}
+
+// ---------- UPI QR (Receive Payment) (v55) ----------
+let _qrLibPromise = null;
+
+// QR encoder loaded from cdnjs on first use (same host the app already uses for jsPDF)
+function loadQrLib() {
+  if (window.QRCode) return Promise.resolve(true);
+  if (_qrLibPromise) return _qrLibPromise;
+  _qrLibPromise = new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.async = true;
+    s.onload = () => resolve(!!window.QRCode);
+    s.onerror = () => { _qrLibPromise = null; resolve(false); };
+    document.head.appendChild(s);
+  });
+  return _qrLibPromise;
+}
+
+function buildUpiUri(upiId, payee, amount) {
+  const params = [
+    'pa=' + encodeURIComponent(upiId).replace(/%40/g, '@'),
+    'pn=' + encodeURIComponent(payee || 'Sumaiya Telecom'),
+    'cu=INR',
+    'tn=' + encodeURIComponent('Sumaiya Telecom Payment')
+  ];
+  if (amount) params.push('am=' + Number(amount).toFixed(2));
+  return 'upi://pay?' + params.join('&');
+}
+
+function openUpiQrModal() {
+  const m = document.getElementById('upiQrModal');
+  if (!m) return;
+  const p = getUpiPrefs();
+  document.getElementById('upiQrPayeeLbl').innerText = p.payee || 'Sumaiya Telecom';
+  document.getElementById('upiQrIdLbl').innerText = p.upiId || 'Not set';
+  document.getElementById('upiQrAmount').value = '';
+  m.style.display = 'flex';
+  renderUpiQr();
+  renderUpiRx();
+}
+
+function closeUpiQrModal() {
+  const m = document.getElementById('upiQrModal');
+  if (m) m.style.display = 'none';
+}
+
+async function renderUpiQr() {
+  const box = document.getElementById('upiQrBox');
+  const msg = document.getElementById('upiQrNoIdMsg');
+  const lbl = document.getElementById('upiQrUriLbl');
+  if (!box) return;
+  applyUpiQrBg();
+  const p = getUpiPrefs();
+  if (!p.upiId) {
+    box.innerHTML = '';
+    if (msg) msg.style.display = 'block';
+    if (lbl) lbl.innerText = '';
+    return;
+  }
+  if (msg) msg.style.display = 'none';
+  const raw = document.getElementById('upiQrAmount').value;
+  const amt = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+
+  const ok = await loadQrLib();
+  if (!ok || !window.QRCode) {
+    box.innerHTML = '<div style="font-size:12px; color:#ff6b6b; text-align:center;">QR library load nahi hui. Internet check karke dobara kholein.</div>';
+    return;
+  }
+  box.innerHTML = '';
+  new QRCode(box, {
+    text: buildUpiUri(p.upiId, p.payee, amt),
+    width: 220,
+    height: 220,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+  if (lbl) lbl.innerText = amt ? ('QR amount: ₹ ' + amt.toFixed(2)) : '';
+}
+
+// ---------- PAYMENT VOICE ALERT (v55) ----------
+function announcePaymentReceived(amount) {
+  const p = getUpiPrefs();
+  if (p.voice === false) return false;
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    showToast('Is browser me voice alert support nahi hai');
+    return false;
+  }
+  const amt = Number(amount) || 0;
+  const text = amt > 0
+    ? `Sumaiya Telecom par ${amt} rupaye payment receive hue`
+    : 'Sumaiya Telecom par payment receive hua';
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'hi-IN';
+    u.rate = 0.95;
+    u.pitch = 1;
+    u.volume = 1; // loudest
+    window.speechSynthesis.speak(u);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+
+// ---------- KHATA EDIT: CUSTOMER <-> SUPPLIER SWITCH (v55) ----------
+function paintEditPartyType() {
+  const h = document.getElementById('ed_pType');
+  const sw = document.getElementById('edPartyTypeSwitch');
+  if (!h || !sw) return;
+  const supp = h.value === 'SUPPLIER';
+  sw.setAttribute('aria-checked', supp ? 'true' : 'false');
+  const c = sw.querySelector('.kts-cust'), s = sw.querySelector('.kts-supp'), k = sw.querySelector('.kts-knob');
+  if (c) c.classList.toggle('on', !supp);
+  if (s) s.classList.toggle('on', supp);
+  if (k) k.classList.toggle('right', supp);
+}
+
+function toggleEditPartyType() {
+  const h = document.getElementById('ed_pType');
+  if (!h) return;
+  h.value = (h.value === 'SUPPLIER') ? 'CUSTOMER' : 'SUPPLIER';
+  paintEditPartyType();
+}
+
+// horizontal swipe on the switch card also flips Customer <-> Supplier
+function bindEditPartySwitchSwipe() {
+  const sw = document.getElementById('edPartyTypeSwitch');
+  if (!sw || sw._swipeBound) return;
+  sw._swipeBound = true;
+  let sx = null;
+  sw.addEventListener('touchstart', e => { sx = e.touches[0] ? e.touches[0].clientX : null; }, { passive: true });
+  sw.addEventListener('touchend', e => {
+    if (sx === null || !e.changedTouches[0]) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    sx = null;
+    if (Math.abs(dx) > 30) { toggleEditPartyType(); }
+  }, { passive: true });
+}
+
+// ---------- v56: UPI popup open/close, receipts history, basic calculator ----------
+function openUpiSettingsModal() {
+  const p = getUpiPrefs();
+  const u = document.getElementById('upiIdInput'); if (u) u.value = p.upiId || '';
+  const n = document.getElementById('upiNameInput'); if (n) n.value = p.payee || 'Sumaiya Telecom';
+  const v = document.getElementById('chkUpiVoice'); if (v) v.checked = p.voice !== false;
+  paintUpiBgPreview();
+  const m = document.getElementById('upiSettingsModal'); if (m) m.style.display = 'flex';
+}
+function closeUpiSettingsModal() {
+  const m = document.getElementById('upiSettingsModal'); if (m) m.style.display = 'none';
+}
+
+// Received payments history (per owner, stored on this device)
+function getUpiRx() {
+  try {
+    const r = localStorage.getItem(userKey('st_upi_rx_v1'));
+    const arr = r ? JSON.parse(r) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function setUpiRx(arr) {
+  try { localStorage.setItem(userKey('st_upi_rx_v1'), JSON.stringify(arr)); } catch (e) {}
+}
+
+
+
+// Basic calculator (popup, theme-matched)
+let _bcExpr = '';
+function openBasicCalc() {
+  const m = document.getElementById('basicCalcModal'); if (!m) return;
+  m.style.display = 'flex';
+  bcRender();
+}
+function closeBasicCalc() {
+  const m = document.getElementById('basicCalcModal'); if (m) m.style.display = 'none';
+}
+function bcRender() {
+  const d = document.getElementById('bcDisplay');
+  if (d) d.innerText = _bcExpr ? _bcExpr.replace(/\*/g, '×').replace(/\//g, '÷') : '0';
+}
+function bcPress(ch) {
+  const ops = '+-*/';
+  if (ops.indexOf(ch) !== -1) {
+    if (!_bcExpr) { if (ch !== '-') return; }
+    else if (ops.indexOf(_bcExpr.slice(-1)) !== -1) { _bcExpr = _bcExpr.slice(0, -1); }
+  }
+  if (ch === '.') {
+    const seg = _bcExpr.split(/[+\-*/]/).pop();
+    if (seg.indexOf('.') !== -1) return;
+    if (seg === '') _bcExpr += '0';
+  }
+  if (_bcExpr.length >= 24) return;
+  _bcExpr += ch;
+  bcRender();
+}
+function bcBack() { _bcExpr = _bcExpr.slice(0, -1); bcRender(); }
+function bcClear() { _bcExpr = ''; bcRender(); }
+function bcEqual() {
+  if (!_bcExpr) return;
+  const cleaned = _bcExpr.replace(/[+\-*/.]+$/, '');
+  if (!cleaned || !/^[0-9+\-*/.]+$/.test(cleaned)) { showToast('Calculation sahi nahi hai'); return; }
+  try {
+    const r = Function('"use strict"; return (' + cleaned + ')')();
+    if (!Number.isFinite(r)) { showToast('Calculation sahi nahi hai'); return; }
+    _bcExpr = String(Math.round(r * 100000000) / 100000000);
+  } catch (e) {
+    showToast('Calculation sahi nahi hai');
+    return;
+  }
+  bcRender();
+}
+
+// ---------- v57: QR payment history (delete), QR background image ----------
+function renderUpiRx() {
+  const box = document.getElementById('upiRxList');
+  const tot = document.getElementById('upiRxTotal');
+  if (!box) return;
+  const list = getUpiRx();
+  const sum = list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  if (tot) tot.innerText = '₹ ' + sum.toFixed(2) + ' (' + list.length + ')';
+  if (!list.length) { box.innerHTML = '<div class="rx-empty">Abhi koi online payment history nahi hai. Cashbook me ONLINE IN entry save hote hi yahan dikhegi.</div>'; return; }
+  box.innerHTML = list.map(r => {
+    const when = new Date(r.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<div class="rx-row"><div><div class="rx-amt">₹ ${Number(r.amount).toFixed(2)}</div><div class="rx-note">${escapeHtml(r.note || '—')}</div></div><div class="rx-right"><div class="rx-time">${escapeHtml(when)}</div><button type="button" class="rx-del" onclick="deleteUpiRx('${escapeHtml(r.id)}')">🗑️</button></div></div>`;
+  }).join('');
+}
+
+// Called when an ONLINE IN cashbook entry is saved (payment received via UPI/QR)
+function addUpiRxFromCash(amount, note) {
+  const amt = Math.round((Number(amount) || 0) * 100) / 100;
+  if (amt <= 0) return;
+  const now = new Date();
+  const list = getUpiRx();
+  list.unshift({ id: 'RX' + now.getTime() + Math.floor(Math.random() * 1000), amount: amt, note: (note || '').trim(), ts: now.toISOString() });
+  setUpiRx(list);
+  renderUpiRx();
+}
+
+function deleteUpiRx(id) {
+  if (!confirm('Ye payment history entry delete karein? (Cashbook entry par koi asar nahi hoga)')) return;
+  setUpiRx(getUpiRx().filter(r => r.id !== id));
+  renderUpiRx();
+  showToast('History entry deleted');
+}
+
+function clearUpiRxAll() {
+  if (!getUpiRx().length) return showToast('History khali hai');
+  if (!confirm('Poori QR payment history delete karein? (Cashbook entries safe rahengi)')) return;
+  setUpiRx([]);
+  renderUpiRx();
+  showToast('Payment history cleared');
+}
+
+// QR background image (stored per owner as a small compressed JPEG)
+function getUpiQrBg() {
+  try { return localStorage.getItem(userKey('st_upi_qr_bg_v1')) || ''; } catch (e) { return ''; }
+}
+
+function applyUpiQrBg() {
+  const c = document.querySelector('.upi-qr-canvas');
+  if (!c) return;
+  const bg = getUpiQrBg();
+  if (bg) { c.classList.add('has-bg'); c.style.backgroundImage = 'url("' + bg + '")'; }
+  else { c.classList.remove('has-bg'); c.style.backgroundImage = ''; }
+}
+
+function paintUpiBgPreview() {
+  const el = document.getElementById('upiBgPreview');
+  if (!el) return;
+  const bg = getUpiQrBg();
+  el.innerHTML = bg ? '<img src="' + bg + '" alt="QR background">' : 'No image (default white QR)';
+}
+
+function pickUpiQrBgImage(input) {
+  const f = input && input.files && input.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)) return showToast('Sirf image file chunein');
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => {
+    const max = 720;
+    const s = Math.min(1, max / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * s)), hh = Math.max(1, Math.round(img.height * s));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = hh;
+    cv.getContext('2d').drawImage(img, 0, 0, w, hh);
+    const data = cv.toDataURL('image/jpeg', 0.85);
+    URL.revokeObjectURL(url);
+    input.value = '';
+    try { localStorage.setItem(userKey('st_upi_qr_bg_v1'), data); }
+    catch (e) { return showToast('Image save nahi hui (storage full). Chhoti image chunein.'); }
+    paintUpiBgPreview();
+    applyUpiQrBg();
+    showToast('QR background set ho gaya');
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); showToast('Image load nahi hui'); };
+  img.src = url;
+}
+
+function removeUpiQrBg() {
+  try { localStorage.removeItem(userKey('st_upi_qr_bg_v1')); } catch (e) {}
+  paintUpiBgPreview();
+  applyUpiQrBg();
+  showToast('QR background hata diya');
+}

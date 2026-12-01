@@ -155,3 +155,35 @@ FIX v54 (swipe to switch tabs):
 - Phones/tablets: touch swipe (uses touch events so the browser does not cancel the gesture).
 - Laptops: trackpad horizontal swipe or shift+wheel switches tabs. Mouse drag is not used.
 - Uses the same switchTab() path as the nav buttons, so browser/back navigation and auto-save still work. No data or Firestore changes.
+
+FIX v55 (UI + payments + swipe):
+- Mobile technician emojis on all main tabs, nav labels, and main action buttons (old saved tab labels are migrated automatically; custom renames are kept).
+- Main header cleaned: Clock and Logout removed. Google, UPI QR and Quick Search now sit in one row.
+- Google search popup is medium size (about 520px wide, 64vh tall) instead of full size.
+- Settings > "Clock, UPI & Account" card (top of Settings, all sub-tabs): Hide Clock toggle, Clock Settings button, UPI ID + payee name + voice alert toggle, and Logout.
+- UPI QR (Receive Payment): QR is generated from the saved UPI ID with an optional amount. The QR library loads from cdnjs on first open. "Payment Received (Voice)" announces the amount.
+- Payment voice alert: an ONLINE Cashbook IN entry announces "Sumaiya Telecom par [Amount] rupaye payment receive hue" at full volume.
+- Khata edit: Customer <-> Supplier switch (tap or swipe) inside the Edit Party popup. Saving moves the party to the chosen side.
+- Nav bar auto-scrolls so the active tab stays visible after a swipe or tap.
+- Page swipe now follows the finger with a jelly/rubber-band effect and springs into place on release. Edges still do not wrap around.
+- No Firestore rules change needed. No data migration needed. UPI ID is stored per device (localStorage).
+
+FIX v56 (Khata swipe off, stock jelly balance, UPI receipts, calculator, settings menu):
+- Khata: direct swipe on saved Customer/Supplier cards is disabled. Customer <-> Supplier change works only from the Edit popup switch. Swipe hint line removed.
+- Page swipe: all tabs (including Stock) now use the same balanced translate-only jelly bounce. The earlier scale stretch was removed to stop over-bounce on Stock.
+- UPI QR: "Amount khula (customer khud daalega)" text removed. Below the QR is a "Payment Receive Karein" box (amount + note + voice alert) and a "Received Transactions" list (amount, date/time, note, total). Stored per device.
+- Header row now has 4 buttons: Google, UPI QR, Calc, Quick Search. On very small phones the Quick Search label shortens to "Search".
+- Calculator popup (🧮 Calc) uses the active app theme colors. Supports + - × ÷, decimal, backspace and AC.
+- Settings: Clock Settings and UPI ID Settings are compact buttons (UPI opens its own popup). Hide Clock toggle kept. Logout moved to the bottom of the Settings page.
+- Note: automatic payment detection from a static QR is not possible in a web app. Owner confirms via "Payment Received" and the voice alert fires then. Real automation needs a payment gateway webhook or a bank/UPI notification listener.
+- No Firestore rules change, no data migration.
+
+FIX v57 (Khata swipe, header buttons, calculator popup, UPI history, QR background):
+- Khata page: swipes that start on Khata cards or the Customers/Suppliers tab buttons were ignored by the page-swipe handler (card-swipe was removed in v56). Those are now allowed, so left/right swipe moves to the next/previous page. The search box still ignores swipes so typing is not interrupted.
+- Header: Google, UPI, Calc and Quick Search are equal width and height in one row. Quick Search shows "Search" on phones up to 480px.
+- Button renamed from "UPI QR" to "UPI".
+- Calculator popup now opens as a small centered popup (legacy-popup) sized for phones.
+- UPI popup: "Payment Receive Karein" section removed.
+- QR payment history under the QR: lists Cashbook ONLINE IN entries (amount, note, date/time, total). Each row has a delete button and there is a Clear all. Deleting history does not change the Cashbook.
+- Settings > UPI ID Settings > QR Background Image: choose from gallery, image is compressed and stored per owner on this device. The QR sits on a white panel over the background so it still scans. Remove button restores the plain QR.
+- No Firestore rules change, no data migration.

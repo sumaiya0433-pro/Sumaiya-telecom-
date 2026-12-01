@@ -140,8 +140,6 @@
       <div style="display:none;"><b id="activeUserLabel">User</b><span id="activeRoleBadge" class="role-badge role-owner">OWNER</span></div>
     </div>
     <div class="header-actions header-single-row">
-      <button type="button" class="btn-logout header-pill-btn" onclick="logoutUser()">Logout</button>
-      <button type="button" class="btn-clock-cust header-pill-btn" onclick="openClockCustomizeModal()">⚙️ Clock</button>
       <div class="google-combo-wrap" style="position:relative; display:inline-flex; align-items:center; flex-shrink:0;">
         <button type="button" class="btn-google-combo header-pill-btn" id="googleComboBtn" title="Google Search" onclick="toggleGoogleComboMenu(event)">
           <span class="g-logo-badge">G</span>
@@ -155,7 +153,9 @@
           </form>
         </div>
       </div>
-      <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 Quick Search</button>
+      <button type="button" class="btn-upi-qr header-pill-btn" id="upiQrOpenBtn" title="UPI QR / Receive Payment" onclick="openUpiQrModal()">💳 UPI</button>
+      <button type="button" class="btn-calc-header header-pill-btn" id="basicCalcOpenBtn" title="Calculator" onclick="openBasicCalc()">🧮 Calc</button>
+      <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 <span class="hb-long">Quick Search</span><span class="hb-short">Search</span></button>
     </div>
   </header>
 
@@ -205,7 +205,7 @@
   <!-- TAB 1: REPAIR JOB SHEETS -->
   <main id="paneJobs">
     <div class="sec-action-row" id="jobActionRow">
-      <button type="button" class="btn-new-job sec-act-btn" id="btnNewJobToggle" onclick="toggleJobForm()">+ New Job</button>
+      <button type="button" class="btn-new-job sec-act-btn" id="btnNewJobToggle" onclick="toggleJobForm()">🔧 + New Job</button>
       <div class="filter-chips job-cat-bar" id="jobCatBar"></div>
     </div>
     <div id="jobCreateCard">
@@ -237,8 +237,8 @@
       </div>
       <div class="mini-row"><span class="mini-lbl">Service</span>
         <div class="mini-seg" id="jSvcSeg">
-          <button type="button" class="mini-btn active" data-v="PICKUP" onclick="setJobSeg('svc','PICKUP')">Pickup</button>
-          <button type="button" class="mini-btn" data-v="DELIVERY" onclick="setJobSeg('svc','DELIVERY')">Delivery</button>
+          <button type="button" class="mini-btn active" data-v="PICKUP" onclick="setJobSeg('svc','PICKUP')">🏪 Pickup</button>
+          <button type="button" class="mini-btn" data-v="DELIVERY" onclick="setJobSeg('svc','DELIVERY')">🚚 Delivery</button>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Lock</span>
@@ -271,7 +271,7 @@
   <!-- TAB: TC / SERVICE (job sheet jaisa; technician name + submit/collect) -->
   <main id="paneTc" style="display: none;">
     <div class="sec-action-row" id="tcActionRow">
-      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">+ New TC/Service</button>
+      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">🛠️ + New TC/Service</button>
       <div class="filter-chips job-cat-bar" id="tcCatBar"></div>
     </div>
     <div id="tcCreateCard">
@@ -303,8 +303,8 @@
       </div>
       <div class="mini-row"><span class="mini-lbl">Service</span>
         <div class="mini-seg" id="tcSvcSeg">
-          <button type="button" class="mini-btn active" data-v="SUBMIT" onclick="setTcSeg('svc','SUBMIT')">Submit</button>
-          <button type="button" class="mini-btn" data-v="COLLECT" onclick="setTcSeg('svc','COLLECT')">Collect</button>
+          <button type="button" class="mini-btn active" data-v="SUBMIT" onclick="setTcSeg('svc','SUBMIT')">📤 Submit</button>
+          <button type="button" class="mini-btn" data-v="COLLECT" onclick="setTcSeg('svc','COLLECT')">📥 Collect</button>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Lock</span>
@@ -352,14 +352,13 @@
     <div class="kh-pair-row" id="khataAddRow">
       <div class="kh-pair">
         <button type="button" class="tab-btn active" id="khataSubCustBtn" onclick="switchKhataType('CUSTOMER')">👤 Customers</button>
-        <button type="button" class="kh-add-mini" id="btnAddCustMini" onclick="openPartyForm('CUSTOMER')">+ Add Customer</button>
+        <button type="button" class="kh-add-mini" id="btnAddCustMini" onclick="openPartyForm('CUSTOMER')">➕👤 Add Customer</button>
       </div>
       <div class="kh-pair">
         <button type="button" class="tab-btn" id="khataSubSuppBtn" onclick="switchKhataType('SUPPLIER')">🏢 Suppliers</button>
-        <button type="button" class="kh-add-mini kh-add-supp" id="btnAddSuppMini" onclick="openPartyForm('SUPPLIER')">+ Add Supplier</button>
+        <button type="button" class="kh-add-mini kh-add-supp" id="btnAddSuppMini" onclick="openPartyForm('SUPPLIER')">➕🏢 Add Supplier</button>
       </div>
     </div>
-    <div class="kh-swipe-line"><span class="kh-swipe-hint">👈 Swipe card = Customer ⇄ Supplier</span></div>
 
     <div class="form-card" id="khataCreateCard" style="display:none; padding:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
@@ -374,7 +373,7 @@
         <input type="tel" id="pPhone" class="input-ctrl" placeholder="Mobile Number (WhatsApp)">
       </div>
       <input type="text" id="pNote" class="input-ctrl" placeholder="Note / Address / Details (Optional)">
-      <button class="btn-main-action" style="background:var(--info); color:#fff;" onclick="saveNewParty()">+ Create Khata Account</button>
+      <button class="btn-main-action" style="background:var(--info); color:#fff;" onclick="saveNewParty()">📒 + Create Khata Account</button>
     </div>
 
     <input type="text" id="partySearchInput" class="input-ctrl" placeholder="🔍 Search Khata by Name or Phone..." oninput="renderKhataCards()">
@@ -405,7 +404,7 @@
 
     <div style="display:flex; gap:8px; margin-bottom:8px;">
       <input type="text" id="staffSearchInput" class="input-ctrl" style="margin-bottom:0;" placeholder="🔍 Search Staff by Name, Email or Phone..." oninput="renderStaffList()">
-      <button type="button" id="btnAddStaffMain" class="btn-main-action" style="width:auto; padding:0 16px; background:var(--info); color:#fff; white-space:nowrap;" onclick="openAddStaffModal()">+ ADD STAFF</button>
+      <button type="button" id="btnAddStaffMain" class="btn-main-action" style="width:auto; padding:0 16px; background:var(--info); color:#fff; white-space:nowrap;" onclick="openAddStaffModal()">🧑‍💼 + ADD STAFF</button>
     </div>
 
     <div class="filter-chips">
@@ -432,7 +431,7 @@
       <div id="stockCreateCard" class="stk-add-bar">
         <button type="button" class="stk-add-btn" onclick="openAddStockModal()" title="Add Spare Part / Component">
           <span class="stk-add-plus">+</span>
-          <span>Add Spare</span>
+          <span>🔩 Add Spare</span>
         </button>
       </div>
       <button type="button" class="stk-section-toggle" aria-expanded="false" onclick="toggleStockSection('stockCatBody', this)">📂 Categories &amp; Low Alert <span class="stk-caret">▾</span></button>
@@ -673,13 +672,25 @@
 
   <!-- TAB 6: SETTINGS (1. BACKUP, 2. GOOGLE DRIVE AUTO-SYNC, 3. RECYCLE BIN) -->
   <main id="paneSettings" style="display: none;">
+    <!-- v56: compact quick settings (Clock / UPI buttons + Hide Clock) -->
+    <div class="cloud-card settings-quick-card" style="margin-bottom:10px; padding:12px;">
+      <div style="font-weight:800; font-size:13px; color:var(--accent); margin-bottom:8px;">⚙️ Quick Settings</div>
+      <div class="set-quick-grid">
+        <button type="button" class="set-quick-btn" onclick="openClockCustomizeModal()"><span class="set-q-ico">🕒</span><span>Clock Settings</span></button>
+        <button type="button" class="set-quick-btn" onclick="openUpiSettingsModal()"><span class="set-q-ico">💳</span><span>UPI ID Settings</span></button>
+      </div>
+      <div class="toggle-row" style="margin-top:10px;">
+        <span>🕒 Hide Clock on main page</span>
+        <input type="checkbox" id="chkHideClock" onchange="toggleHideClockFromSettings(this.checked)">
+      </div>
+    </div>
     <div class="settings-sub-bar" style="grid-template-columns: repeat(6, 1fr);">
-      <button type="button" id="setSubBackupBtn" class="settings-sub-btn active" onclick="switchSettingsSubTab('backup')">1. Backup</button>
-      <button type="button" id="setSubGdriveBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('gdrive')">2. Drive</button>
-      <button type="button" id="setSubRecycleBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('recycle')">3. Bin <span id="recycleCountBadge" class="recycle-badge">0</span></button>
-      <button type="button" id="setSubDisplayBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('display')">4. Display</button>
-      <button type="button" id="setSubThemeBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('theme')">5. Theme</button>
-      <button type="button" id="setSubCustomizeBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('customize')">6. Customize</button>
+      <button type="button" id="setSubBackupBtn" class="settings-sub-btn active" onclick="switchSettingsSubTab('backup')">💾 1. Backup</button>
+      <button type="button" id="setSubGdriveBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('gdrive')">☁️ 2. Drive</button>
+      <button type="button" id="setSubRecycleBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('recycle')">♻️ 3. Bin <span id="recycleCountBadge" class="recycle-badge">0</span></button>
+      <button type="button" id="setSubDisplayBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('display')">🖥️ 4. Display</button>
+      <button type="button" id="setSubThemeBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('theme')">🎨 5. Theme</button>
+      <button type="button" id="setSubCustomizeBtn" class="settings-sub-btn" onclick="switchSettingsSubTab('customize')">⚙️ 6. Customize</button>
     </div>
 
     <!-- SUB-SECTION 1: BACKUP & SNAPSHOTS -->
@@ -880,6 +891,9 @@
       </div>
 
       <button type="button" id="btnSettingsCustomizeMenu" class="btn-main-action" style="background:var(--accent); color:#000;" onclick="openNavCustomizeModal()">⚙️ Customize Options (Order, Names &amp; Visibility)</button>
+    </div>
+    <div class="settings-bottom-logout">
+      <button type="button" class="btn-main-action" style="background:#ff3b30; color:#fff;" onclick="logoutUser()">🚪 Logout</button>
     </div>
   </main>
 </div>
@@ -1655,6 +1669,81 @@
     </div>
     <div id="quickDetailBody" style="max-height:68vh; overflow-y:auto;"></div>
     <div class="modal-btn-row" id="quickDetailActions" style="flex-wrap:wrap; margin-top:12px;"></div>
+  </div>
+</div>
+
+<div class="modal-curtain" id="upiQrModal" onclick="if(event.target===this) closeUpiQrModal()">
+  <div class="modal-box upi-qr-box" onclick="event.stopPropagation()" style="max-height:92vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h3 style="border:none; margin-bottom:0;">💳 Receive Payment (UPI QR)</h3>
+      <button type="button" onclick="closeUpiQrModal()" style="background:none; border:none; color:#ff3b30; font-size:24px; font-weight:bold; cursor:pointer; line-height:1;">&times;</button>
+    </div>
+    <div style="font-size:12px; color:var(--text-sub); margin-bottom:8px;">Payee: <b id="upiQrPayeeLbl">Sumaiya Telecom</b> &bull; UPI: <b id="upiQrIdLbl">--</b></div>
+    <div id="upiQrNoIdMsg" style="display:none; font-size:12px; color:#ff9f0a; margin-bottom:8px; line-height:1.4;">⚠️ UPI ID save nahi hai. Settings → ⚙️ Quick Settings → 💳 UPI ID Settings me daalein.</div>
+    <label class="field-lbl">💰 QR amount (optional)</label>
+    <input type="number" id="upiQrAmount" class="input-ctrl" placeholder="Khali chhod sakte hain" oninput="renderUpiQr()">
+    <div class="upi-qr-canvas"><div id="upiQrBox"></div></div>
+    <div id="upiQrUriLbl" style="text-align:center; font-weight:800; font-size:13px; margin:4px 0 10px;"></div>
+
+    <div class="upi-rx-box">
+      <div class="rx-head"><b>🧾 Received Payment History</b><span><span id="upiRxTotal" class="rx-total"></span> <button type="button" class="rx-clear" onclick="clearUpiRxAll()">🗑️ Clear all</button></span></div>
+      <div id="upiRxList" class="rx-list"></div>
+    </div>
+    <div class="modal-btn-row"><button type="button" class="btn-cancel-close" onclick="closeUpiQrModal()">Close</button></div>
+  </div>
+</div>
+
+<div class="modal-curtain" id="upiSettingsModal" onclick="if(event.target===this) closeUpiSettingsModal()">
+  <div class="modal-box" style="max-width:400px; width:94%;" onclick="event.stopPropagation()">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="border:none; margin-bottom:0;">💳 UPI ID Settings</h3>
+      <button type="button" onclick="closeUpiSettingsModal()" style="background:none; border:none; color:#ff3b30; font-size:24px; font-weight:bold; cursor:pointer; line-height:1;">&times;</button>
+    </div>
+    <label class="field-lbl">UPI ID (QR Payment)</label>
+    <input type="text" id="upiIdInput" class="input-ctrl" placeholder="shopname@okaxis" autocomplete="off" style="margin-bottom:8px;">
+    <label class="field-lbl">Payee Name</label>
+    <input type="text" id="upiNameInput" class="input-ctrl" placeholder="Sumaiya Telecom" autocomplete="off" style="margin-bottom:8px;">
+    <div class="toggle-row"><span>🔊 Payment Voice Alert</span><input type="checkbox" id="chkUpiVoice" checked></div>
+    <div class="upi-bg-box">
+      <div class="rx-head"><b>🖼️ QR Background Image</b></div>
+      <div id="upiBgPreview" class="upi-bg-preview">No image (default white QR)</div>
+      <div class="upi-bg-btns">
+        <label class="btn-customize-mini upi-bg-pick">📁 Gallery se choose karein<input type="file" accept="image/*" onchange="pickUpiQrBgImage(this)" style="display:none;"></label>
+        <button type="button" class="btn-customize-mini" style="color:var(--danger);" onclick="removeUpiQrBg()">🗑️ Remove</button>
+      </div>
+      <div class="upi-bg-hint">QR ek safed panel me rehta hai, isliye background ke upar bhi scan hota rahega.</div>
+    </div>
+    <div class="modal-btn-row" style="margin-top:12px;">
+      <button type="button" class="btn-main-action" style="background:var(--accent); color:#000;" onclick="saveUpiPrefsFromUI()">💾 Save</button>
+      <button type="button" class="btn-cancel-close" onclick="closeUpiSettingsModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-curtain legacy-popup" id="basicCalcModal" onclick="if(event.target===this) closeBasicCalc()">
+  <div class="bc-sheet" onclick="event.stopPropagation()">
+    <div class="bc-head"><span>🧮 Calculator</span><button type="button" class="bc-close" onclick="closeBasicCalc()">&times;</button></div>
+    <div id="bcDisplay" class="bc-display">0</div>
+    <div class="bc-grid">
+      <button type="button" class="bc-k bc-fn" onclick="bcClear()">AC</button>
+      <button type="button" class="bc-k bc-fn" onclick="bcBack()">⌫</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('/')">÷</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('*')">×</button>
+      <button type="button" class="bc-k" onclick="bcPress('7')">7</button>
+      <button type="button" class="bc-k" onclick="bcPress('8')">8</button>
+      <button type="button" class="bc-k" onclick="bcPress('9')">9</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('-')">−</button>
+      <button type="button" class="bc-k" onclick="bcPress('4')">4</button>
+      <button type="button" class="bc-k" onclick="bcPress('5')">5</button>
+      <button type="button" class="bc-k" onclick="bcPress('6')">6</button>
+      <button type="button" class="bc-k bc-op" onclick="bcPress('+')">+</button>
+      <button type="button" class="bc-k" onclick="bcPress('1')">1</button>
+      <button type="button" class="bc-k" onclick="bcPress('2')">2</button>
+      <button type="button" class="bc-k" onclick="bcPress('3')">3</button>
+      <button type="button" class="bc-k bc-eq" onclick="bcEqual()">=</button>
+      <button type="button" class="bc-k bc-zero" onclick="bcPress('0')">0</button>
+      <button type="button" class="bc-k" onclick="bcPress('.')">.</button>
+    </div>
   </div>
 </div>
 
