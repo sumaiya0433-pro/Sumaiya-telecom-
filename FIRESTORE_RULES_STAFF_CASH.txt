@@ -1,0 +1,56 @@
+FIRESTORE RULES - STAFF CASHBOOK WRITES (v75 draft)
+==================================================
+The live rules are in the Firebase Console (Firestore > Rules). They were not in the zip,
+so this is a targeted snippet for the cash_entries collection only. Replace ONLY the
+cash_entries block, then click Publish. Check the field names against one real staff_links
+document before publishing (the helper expressions below assume `ownerUid`, `staffName`).
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // Staff is linked to this owner shop via sumaiya_telecom_staff_links/{staffEmail}
+    function linkedStaff(ownerUid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/sumaiya_telecom_staff_links/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/sumaiya_telecom_staff_links/$(request.auth.token.email.lower())).data.ownerUid == ownerUid;
+    }
+
+    match /sumaiya_telecom_shops/{ownerUid}/cash_entries/{entryId} {
+      // Owner and linked staff can read the cashbook
+      allow read: if signedIn() && (request.auth.uid == ownerUid || linkedStaff(ownerUid));
+
+      // Owner creates freely. Staff may only CREATE an entry for themselves.
+      allow create: if signedIn() && (
+          request.auth.uid == ownerUid
+        || (
+             linkedStaff(ownerUid)
+          && request.resource.data.keys().hasOnly([
+               'id', 'date', 'time', 'type', 'mode', 'amt', 'desc', 'billPhoto',
+               'ownerUid', 'staffUid', 'staffEmail', 'staffName', 'createdAt'])
+          && request.resource.data.ownerUid == ownerUid
+          && request.resource.data.staffUid == request.auth.uid
+          && request.resource.data.staffEmail == request.auth.token.email.lower()
+          && request.resource.data.type in ['IN', 'OUT']
+          && request.resource.data.amt is number && request.resource.data.amt > 0
+          && request.resource.data.date is string
+          && request.resource.data.staffName is string
+        ));
+
+      // Existing cash entries are append-only for staff. Owner may update/delete.
+      allow update, delete: if signedIn() && request.auth.uid == ownerUid;
+    }
+  }
+}
+
+WHY THE SAVE FAILED
+- The app used to put owner-only audit fields (enteredBy, enteredByEmail, enteredRole,
+  enteredAt) into staff cash payloads. The hasOnly() check rejects unknown keys, so every
+  staff save failed with a permission error. v75 stops sending those fields for staff.
+- If the save still fails, the toast now shows the Firebase error code (for example
+  "permission-denied"). Send that code and I will adjust the snippet.
+- If `billPhoto` is not in your current hasOnly list, add it (bill photos need it).
+- Other collections (jobs, stock, khata) are whole-document module writes. Their rules
+  were not in the zip, so review them in the Console too before a staff test.

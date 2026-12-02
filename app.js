@@ -6247,7 +6247,7 @@ function buildPartyKhatabookPdf(party) {
     const rb = Math.round(running * 100) / 100;
     body.push([
       { content: formatShortDateMon(e.date), styles: { fontStyle: 'bold' } },
-      { content: String(e.note || ''), styles: { textColor: [70, 76, 86], fontStyle: 'normal' } },
+      { content: (String(e.type || '').toUpperCase() === 'RETURN' ? 'RETURN • ' : '') + String(e.note || ''), styles: { textColor: String(e.type || '').toUpperCase() === 'RETURN' ? [180, 83, 9] : [70, 76, 86], fontStyle: String(e.type || '').toUpperCase() === 'RETURN' ? 'bold' : 'normal', fillColor: String(e.type || '').toUpperCase() === 'RETURN' ? [255, 247, 237] : [255,255,255] } },
       { content: isDebit ? fmt2(amt) : '', styles: { halign: 'right', fontStyle: 'bold', fillColor: [250, 238, 238] } },
       { content: !isDebit ? fmt2(amt) : '', styles: { halign: 'right', fontStyle: 'bold', fillColor: [229, 241, 235] } },
       { content: '', _balAmt: Math.abs(rb), _balTag: rb > 0 ? 'Cr' : (rb < 0 ? 'Dr' : ''), styles: { halign: 'right' } }

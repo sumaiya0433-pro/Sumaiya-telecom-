@@ -237,6 +237,7 @@
     <div class="form-card" id="jobFormBody" style="display:none; margin-top:10px;">
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
         <button type="button" class="btn-customize-mini" onclick="pickPhoneContactForJob()">📱 Contacts</button>
+        <button type="button" class="btn-customize-mini" onclick="copyJobDetailsToTcService()">📋 Copy to TC Service</button>
       </div>
       <div class="row-split">
         <input type="text" id="jCustName" class="input-ctrl" placeholder="Customer Name *">
@@ -1968,6 +1969,24 @@
           <input type="number" id="orderAdvanceAmt" class="input-ctrl" placeholder="0">
         </div>
       </div>
+      <div class="row-split">
+        <div>
+          <label class="field-lbl">Payment Mode</label>
+          <select id="orderPaymentMode" class="select-ctrl"><option value="CASH">Cash</option><option value="ONLINE">Online</option></select>
+        </div>
+        <div>
+          <label class="field-lbl">Payment Date</label>
+          <input type="date" id="orderPaymentDate" class="input-ctrl">
+        </div>
+      </div>
+      <label class="field-lbl">Order Photo</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" class="btn-customize-mini" onclick="document.getElementById('orderGalleryPhoto').click()">🖼️ Attach Photo from Gallery</button>
+        <button type="button" class="btn-customize-mini" onclick="document.getElementById('orderCameraPhoto').click()">📸 Take Live Photo</button>
+      </div>
+      <input type="file" id="orderGalleryPhoto" accept="image/*" style="display:none" onchange="handleOrderPhotoFile(this)">
+      <input type="file" id="orderCameraPhoto" accept="image/*" capture="environment" style="display:none" onchange="handleOrderPhotoFile(this)">
+      <div id="orderPhotoPreviewWrap" style="display:none;margin-bottom:10px;"><img id="orderPhotoPreview" style="max-width:100%;max-height:150px;border-radius:10px;object-fit:contain"><button type="button" class="btn-customize-mini" onclick="removeOrderPhoto()">Remove Photo</button></div>
       <div>
         <label class="field-lbl">Category</label>
         <select id="orderCat" class="select-ctrl"></select>
@@ -2203,5 +2222,6 @@
   </div>
 </section>
 
+<script src="features-v79.js"></script>
 </body>
 </html>
