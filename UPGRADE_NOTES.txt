@@ -301,3 +301,132 @@ FIX v67 (In-App Google Search Popup & Installed Browsers, Clean CLTR Calculator 
 4. Updated identified user-facing Hinglish messages and UPI spoken payment announcement to English (en-IN).
 5. Existing data keys, Firestore paths, and order Edit-only status workflow are preserved.
 6. See AUDIT_REPORT_v72.md for tests passed, limitations, and required live acceptance checks.
+
+=== v73 SMART BUSINESS FEATURES (features-v73.js) ===
+Files changed: index.html, app.js, sw.js (cache v73), NEW features-v73.js.
+No Firestore rules change. No data migration. New fields live inside existing
+records (jobs, stock, phoneDeals, cash), so the current cloud and Drive sync carries them.
+
+1. Spare Parts (Stock)
+- 📷 Scan Barcode / QR: camera scan (BarcodeDetector) or type/paste the code. Scanning an
+  existing part opens a card with + Stock In, - Stock Out and History. Barcode is saved on
+  Add / Edit Spare and is searchable in the Stock search bar.
+- Compatible Models search was already present and is unchanged.
+- Low-stock alert (per-item minimum) was already present and is used by Smart Reorder.
+- 🔥 Fast-Moving: parts with the most Stock OUT qty in the last 30 days.
+- Supplier fields on each part: Last Supplier and Last Supplier Rate. A rate history is kept
+  so the reorder list shows whether the rate went up or down.
+
+2. Job Sheets
+- Warranty Period (No Warranty / 7 Days / 15 Days / 1 Month / 3 Months) and Expected Delivery
+  date, on the New Job form and the Edit form. Job Sheets only (TC/Service not affected).
+- Warranty starts from the Delivered date when marked delivered, otherwise from Expected
+  Delivery, otherwise from the job date. Card shows Active / Expired badge. Slip PDF prints
+  Expected Delivery and Warranty (valid-till date and status).
+- Quick filters above the list: 🚚 Today's Deliveries and 🔔 Follow-up (Ready-not-delivered,
+  or unpaid for 3+ days). ✅ Delivered button marks the job delivered.
+
+3. Daily Profit Dashboard (top of Cashbook, owner only)
+- Today / This Week (Mon to today) / This Month / Custom range.
+- Repairing income = billed total of repair job sheets in range (advances are inside it,
+  so they are not counted again from Cashbook).
+- Spare parts profit = Stock OUT entries that have a sell price (sell minus cost).
+- Old/New phone profit = SELL minus BUY, matched by IMEI, dated by the SELL date.
+  Unmatched deals are shown and not counted.
+- Shop expenses = Cashbook OUT entries, excluding "Phone ..." entries (already in phone profit).
+- Total Net Profit = Repairing + Spare profit + Phone profit - Expenses.
+
+4. WhatsApp one-click (opens chat with pre-filled message)
+- Job Sheets: 📲 Ready (with balance due) and 💸 Due Reminder (when balance > 0).
+- Khata: 💸 Due Reminder for customers with a pending balance.
+- Orders: 📲 Ready and 💸 Due Reminder.
+- Receipt / Slip: the existing 📲 WhatsApp PDF button is kept.
+
+5. Smart Purchase
+- 🧾 Smart Reorder: low-stock and fast-moving parts. Suggested qty = max(2 x low alert,
+  4 weeks of recent sales) minus current stock. Grouped by last supplier. Editable qty,
+  per-supplier 📲 WhatsApp Order message, and 📄 PDF.
+
+TESTS: tests/test_v73.js (13 Node tests on the real helper code). Live Firebase, camera
+scanner, and phone-browser checks still need to be done on the device.
+
+=== v74 — Report dashboard placement, Stock selection in Cashbook IN, Job Sheets action cleanup ===
+Files: index.html, app.js, styles.css, sw.js (cache v74), features-v73.js (updated), NEW features-v74.js.
+No Firestore rules change. No data migration.
+
+1. Daily Profit Dashboard moved into the Cashbook report modal (#cashbookReportModal), directly
+   below "Select report duration" and above the daily table (#dailyProfitDash). Removed from the
+   Cashbook main page. Opening the report resets to Today; Today / This Week / This Month / Custom
+   tabs work from there.
+
+2. Stock selection in the + IN calculator (#cashCalcModal, owner only):
+   - "📦 + Select Stock" sits beside Attach bills and Camera. Hidden for OUT entries and staff.
+   - Searchable list of items with qty > 0. Per item: Qty (sellQty) and Sell price (unit).
+   - Amount (#calcDisplayAmount) = Σ(qty × price). Item details are appended to the details
+     field (#calcNoteInput).
+   - SAVE validates qty against live stock first. If OK, stock is decremented, a stock OUT history
+     row is logged (with cashId, sell price and profit) and the cash entry stores stockLines.
+     Nothing is written if validation fails.
+   - Edit: the previous sale is reversed, then the new lines are applied.
+   - Delete: stock is restored and the OUT history removed.
+   - Recycle-bin restore: sale is re-applied if stock allows. Otherwise the cash entry is restored
+     without stock and a warning toast lists the items.
+   - Spare parts profit in the dashboard updates from the stock OUT rows.
+
+3. Job Sheets:
+   - Top row is now: + New Job | Pickup | Delivery | Follow-up, one uniform row (4 equal columns).
+     "Today's Deliveries" removed.
+   - Status badges on job/TC cards are display-only (pointer-events disabled, no click handlers).
+     Paid/Unpaid, Pickup/Delivery and Ready/Return badges change only from the Edit modal.
+   - Card action buttons are exactly: Slip, WhatsApp PDF, Edit, Delete.
+   - Edit modal now has: Warranty, Expected Delivery, Delivery status (Not delivered / Delivered),
+     and "Send Ready Message" / "Send Due Reminder" WhatsApp buttons.
+   - The card-level Ready / Due / Delivered buttons from v73 were removed (moved into Edit).
+
+=== v75 — Staff cash save, cost lock, sell-price reset, Stock layout ===
+1. Staff cash save: staff payloads no longer include owner-only audit fields
+   (enteredBy/enteredByEmail/enteredRole/enteredAt). Publish FIRESTORE_RULES_STAFF_CASH.txt
+   in the Firebase Console (cash_entries block only). Toasts now show the Firebase error code.
+2. Cost price: Stock IN/OUT modal unit price is read-only; a Stock IN no longer overwrites the
+   item's cost. Cost is changed only from the Stock edit form.
+3. Sell price: the Select Stock picker never pre-fills a sell price. It starts empty each time.
+4. Stock tab: Scan Barcode | Fast-Moving | Smart Reorder | Categories & Low Alert are one row.
+   Typing in search hides the dashboard, action row and categories, and results appear at the top.
+   Clearing search (X or empty) restores the default view.
+5. Staff permissions: Phone Bill (phones) added to the per-staff module checklist.
+   Note and Finance remain owner-only by design (see the v75 handoff note).
+
+=== v76 — Supplier khata integration, Return, Note SMS slip, Note photos, Note/Finance permissions ===
+Files: index.html, app.js, sw.js (cache v76), NEW features-v76.js. No data migration.
+
+1. Supplier on Service/TC and Order forms: "🏭 Supplier" dropdown (only shows Suppliers from Khata).
+   Selecting a supplier never changes the item price or bill total.
+2. Collect -> Due: when a TC/Service is set to COLLECT, or an order is set to Collect Order /
+   Complete Order, a GOT line (item, problem, date, bill total) is created on that supplier's khata.
+   Changing the bill amount updates the line. Switching back, or deleting the bill, removes it.
+   Lines are marked source=SERVICE_COLLECT with refId = bill id.
+3. Payment -> Paid: manual GAVE (payment) and RETURN entries settle GOT bills oldest first.
+   Each TC/Service card shows "Due to / Partly paid to / Paid to <supplier>" (derived, not stored).
+4. Return: the Khata entry modal now has a Transaction Type row (Gave / Got / Return) for both
+   new and edited entries. Changing an entry to Return adjusts the supplier balance immediately.
+   A collect line the owner changed to Return is never overwritten by later bill edits.
+5. Note section: the order "🧾 Slip" button now opens an SMS to the saved customer number
+   with items, total, advance, due and status. (Browsers can only open the SMS composer; the
+   user taps Send. Silent auto-send is not possible from a web app.)
+6. Note / order edit forms: "Attach Photo from Gallery" and "Take Live Photo (Camera)".
+   Photos are compressed to about 800 px before saving.
+7. Staff permissions: Note and Finance now have per-staff Allow toggles (default Off).
+   Full Access no longer unlocks them automatically. Reports are gated by Cashbook; Settings by Settings.
+
+Server rules still needed (not in the zip): notesData (Note/Finance) must be readable by staff
+who have permission, and parties (Khata) must allow staff writes when they have Khata permission.
+Review these in the Firebase Console before a staff test.
+
+=== v77 — Stock tab: six buttons in one row, search-first layout ===
+- Stock Dashboard | + Add Spare | Scan Barcode | Fast-Moving | Smart Reorder | Categories & Low Alert
+  are one uniform row (equal columns, equal height, no wrapping; 8-9 px labels on phones).
+- Typing in the stock search hides the row, dashboard, categories panel and the active header
+  (existing renderStockCards logic + features-v74 sync). Results start directly under the search box,
+  and the page scrolls to the search box if it had scrolled out of view.
+- Clearing the search (X or deleting the text) restores all controls.
+- Staff Add Spare hiding (stockCreateCard) is kept.

@@ -254,6 +254,10 @@
         <div><label class="field-lbl">📅 Date</label><input type="date" id="jDate" class="input-ctrl"></div>
         <div><label class="field-lbl">🕒 Time</label><input type="time" id="jTime" class="input-ctrl"></div>
       </div>
+      <div class="row-split">
+        <div><label class="field-lbl">🛡️ Warranty Period</label><select id="jWarranty" class="select-ctrl"></select></div>
+        <div><label class="field-lbl">📦 Expected Delivery</label><input type="date" id="jDelivDate" class="input-ctrl"></div>
+      </div>
       <div class="mini-row"><span class="mini-lbl">Payment</span>
         <div class="mini-seg" id="jPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setJobSeg('pay','UNPAID')">Unpaid</button>
@@ -314,6 +318,7 @@
       </div>
       <div class="row-split">
         <input type="number" id="tcCost" class="input-ctrl" placeholder="Total Bill (₹)">
+        <select id="tcSupplier" class="select-ctrl" style="margin-bottom:8px;"></select>
         <input type="number" id="tcAdv" class="input-ctrl" placeholder="Advance Paid (₹)">
       </div>
       <div class="row-split">
@@ -457,18 +462,18 @@
       </div>
     </div>
 
-    <!-- Two independent trigger buttons, placed right above the item list.
-         Each one opens/closes only its own panel (collapsed by default). -->
-    <div class="stk-trigger-row" id="stockTriggerRow">
-      <button type="button" class="stk-section-toggle" aria-expanded="false" onclick="toggleStockSection('stockDashboard', this)">📊 Stock Dashboard <span class="stk-caret">▾</span></button>
-      <!-- Add Spare Part: square button in the middle of the top row (same height as the two toggles) -->
-      <div id="stockCreateCard" class="stk-add-bar">
-        <button type="button" class="stk-add-btn" onclick="openAddStockModal()" title="Add Spare Part / Component">
-          <span class="stk-add-plus">+</span>
-          <span>🔩 Add Spare</span>
-        </button>
+    <div id="stockTopChrome">
+    <!-- ONE uniform row: Dashboard | Add Spare | Scan | Fast-Moving | Smart Reorder | Categories & Low Alert.
+         The row id stockTriggerRow is used by renderStockCards() to hide/restore it during search. -->
+    <div class="stock-action-row stk-trigger-row" id="stockTriggerRow" role="toolbar" aria-label="Stock actions">
+      <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Stock Dashboard" onclick="toggleStockSection('stockDashboard', this)"><span class="stk-row-ico">📊</span><span class="stk-row-txt">Stock Dashboard</span><span class="stk-caret">▾</span></button>
+      <div id="stockCreateCard" class="stk-row-addwrap">
+        <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add Spare</span></button>
       </div>
-      <button type="button" class="stk-section-toggle" aria-expanded="false" onclick="toggleStockSection('stockCatBody', this)">📂 Categories &amp; Low Alert <span class="stk-caret">▾</span></button>
+      <button type="button" class="stk-row-btn" title="Scan Barcode" onclick="openBarcodeScanner('search')"><span class="stk-row-ico">📷</span><span class="stk-row-txt">Scan Barcode</span></button>
+      <button type="button" class="stk-row-btn" title="Fast-Moving Items" onclick="openFastMovingList()"><span class="stk-row-ico">🔥</span><span class="stk-row-txt">Fast-Moving</span></button>
+      <button type="button" class="stk-row-btn" title="Smart Reorder List" onclick="openReorderList()"><span class="stk-row-ico">🧾</span><span class="stk-row-txt">Smart Reorder</span></button>
+      <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Categories &amp; Low Alert" onclick="toggleStockSection('stockCatBody', this)"><span class="stk-row-ico">📂</span><span class="stk-row-txt">Categories &amp; Low Alert</span><span class="stk-caret">▾</span></button>
     </div>
     <div class="stk-dash stk-collapsed" id="stockDashboard"></div>
     <div id="stockCatBody" class="form-card stk-collapsed" style="padding:12px;">
@@ -477,7 +482,7 @@
       </div>
       <div id="stockCategoryNav" class="filter-chips" style="margin-bottom:0; flex-wrap:wrap;"></div>
     </div>
-
+    </div>
     <div id="stockActiveOptionHeader" style="font-size:12px; font-weight:800; color:var(--accent); margin-bottom:8px; padding-left:2px;"></div>
     <div class="items-container" id="stockItemsList"></div>
   </main>
@@ -1161,6 +1166,7 @@
           <input type="file" id="calcBillFile" accept="image/*" onchange="handleCalcBillPhoto(this)" style="display:none;">
         </label>
         <button type="button" class="calc-bill-btn" onclick="openLiveCamera('calc')"><span>📸 Camera</span></button>
+        <button type="button" id="calcSelectStockBtn" class="calc-bill-btn" style="display:none;" onclick="openStockPicker()"><span>📦 + Select Stock</span></button>
       </div>
 
       <div id="calcBillPreviewRow" style="display:none; align-items:center; justify-content:space-between; background:#f1f5f9; padding:6px 10px; border-radius:8px; margin-bottom:10px;">
@@ -1238,6 +1244,7 @@
       </div>
     </div>
 
+    <div id="dailyProfitDash" class="cbr-profit-wrap"></div>
     <div class="cbr-col-head">
       <div>DATE</div>
       <div style="text-align:right;">DAILY BALANCE</div>
@@ -1846,6 +1853,23 @@
         <input type="number" id="sCost" class="input-ctrl" placeholder="Cost Price (₹)">
       </div>
     </div>
+    <div class="row-split">
+      <div>
+        <label class="field-lbl">Barcode / QR (optional)</label>
+        <div style="display:flex; gap:6px;"><input type="text" id="sBarcode" class="input-ctrl" placeholder="Scan or type code"><button type="button" class="btn-customize-mini" onclick="openBarcodeScanner('add')">📷</button></div>
+      </div>
+      <div>
+        <label class="field-lbl">Last Supplier</label>
+        <input type="text" id="sSupplier" class="input-ctrl" placeholder="Supplier name">
+      </div>
+    </div>
+    <div class="row-split">
+      <div>
+        <label class="field-lbl">Last Supplier Rate (₹)</label>
+        <input type="number" id="sSupplierRate" class="input-ctrl" placeholder="Rate per pc">
+      </div>
+      <div></div>
+    </div>
     <label class="file-wrapper">
       <span>📷 Attach Spare Part Photo</span>
       <input type="file" id="sFile" accept="image/*" onchange="handleImageFile(this, 'stock')">
@@ -1950,6 +1974,7 @@
       </div>
 
       <label class="field-lbl">Order Status</label>
+      <select id="orderSupplier" class="select-ctrl" style="margin-bottom:8px;"></select>
       <input type="hidden" id="orderStatusInput" value="Order Book">
       <div id="orderStatusEditOnly" class="order-status-btn-row">
         <button type="button" class="order-status-btn active" data-status="Order Book" onclick="selectOrderStatus('Order Book')">📘 Order Book</button>
@@ -2095,6 +2120,9 @@
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
 <script src="app.js"></script>
+<script src="features-v73.js"></script>
+<script src="features-v74.js"></script>
+<script src="features-v76.js"></script>
 <script>
   // Register the service worker (required for PWA install / PWABuilder packaging)
   if ('serviceWorker' in navigator) {

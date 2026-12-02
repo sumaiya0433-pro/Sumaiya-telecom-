@@ -2844,3 +2844,45 @@ body[data-theme="quantum-matrix"] .cloud-card,body[data-theme="quantum-matrix"] 
 body[data-theme="royal-obsidian-gold"] {--bg-base:#080807;--card-bg:#11110f;--border-line:rgba(214,182,110,.42);--input-bg:#171612;--input-border:rgba(214,182,110,.48);--accent:#dfc17b;--accent-hover:#f1d99b;--text-main:#fffdf6;--text-sub:#d2c7ad;--info:#c6a45c;background-image:radial-gradient(ellipse at 50% -10%,rgba(214,182,110,.13),transparent 48%);}
 body[data-theme="royal-obsidian-gold"] .cloud-card,body[data-theme="royal-obsidian-gold"] .record-card,body[data-theme="royal-obsidian-gold"] .fin-dark-card,body[data-theme="royal-obsidian-gold"] .gdrive-box {background:#11110f;border:1px solid rgba(214,182,110,.48);box-shadow:0 8px 26px rgba(0,0,0,.48),inset 0 1px rgba(255,235,190,.07);}
 @media (prefers-reduced-motion: reduce) {body,body * {transition:none!important;animation:none!important;}}
+
+/* ===== v74: Job action row, display-only job status, Cashbook calc + profit placement ===== */
+/* Job Sheets: + New Job, Pickup, Delivery, Follow-up in one uniform row (no wrapping) */
+#jobActionRow { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+#jobActionRow .sec-act-btn,
+#jobActionRow > .job-cat-bar > .chip-btn { height: 48px; font-size: 11px; white-space: normal; }
+/* Status badges on job/TC cards are display-only: no pointer interaction */
+.record-card .chip-static,
+.job-status-badge { pointer-events: none; cursor: default; user-select: none; -webkit-user-select: none; }
+/* Calculator action row: date + Attach bills + Camera + Select Stock */
+.calc-meta-row { flex-wrap: wrap; }
+.cbr-profit-wrap { margin: 4px 0 12px; }
+#stockPickerModal .modal-box { display: flex; flex-direction: column; }
+
+/* ===== v77: Stock tab — six uniform buttons in ONE row (no wrapping) ===== */
+.stock-action-row.stk-trigger-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  align-items: stretch;
+  margin: 0 0 8px 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.stock-action-row .stk-row-addwrap { min-width: 0; display: flex; }
+.stock-action-row .stk-row-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; min-width: 0; height: 56px; margin: 0; padding: 3px 2px;
+  border-radius: 10px; border: 1px solid var(--border-line, #cbd5e1);
+  background: var(--input-bg, #f8fafc); color: var(--text-main, #0f172a);
+  font-size: 9px; font-weight: 800; line-height: 1.15; text-align: center;
+  white-space: normal; overflow: hidden; box-sizing: border-box; cursor: pointer;
+}
+.stock-action-row .stk-row-ico { font-size: 14px; line-height: 1; }
+.stock-action-row .stk-row-txt { display: block; max-width: 100%; overflow-wrap: anywhere; }
+.stock-action-row .stk-caret { display: none; }
+.stock-action-row .stk-row-add { background: var(--accent, #0d47a1); color: #fff; border-color: transparent; }
+.stock-action-row .stk-section-toggle[aria-expanded="true"] { outline: 2px solid var(--accent, #0d47a1); outline-offset: -2px; }
+@media (max-width: 380px) {
+  .stock-action-row .stk-row-btn { font-size: 8px; height: 52px; padding: 2px 1px; }
+  .stock-action-row .stk-row-ico { font-size: 12px; }
+}

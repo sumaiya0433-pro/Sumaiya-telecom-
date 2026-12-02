@@ -1,0 +1,166 @@
+rules_version = '2';
+
+// =====================================================================
+// SUMAIYA TELECOM — Firestore rules (matches app v77)
+// Paste this WHOLE file into Firebase Console > Firestore > Rules > Publish.
+// Do not paste the explanatory text from other notes; only this code.
+// =====================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------- helpers ----------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Staff link doc id = lowercase staff email (see app: linkSnap .doc(email.toLowerCase()))
+    function staffLinkPath() {
+      return /databases/$(database)/documents/sumaiya_telecom_staff_links/$(request.auth.token.email.lower());
+    }
+
+    // The signed-in user is a staff member linked to this owner shop
+    function isLinkedStaffOf(ownerUid) {
+      return signedIn()
+        && request.auth.token.email != null
+        && exists(staffLinkPath())
+        && get(staffLinkPath()).data.ownerUid == ownerUid;
+    }
+
+    // Linked staff who has a permission key (Full Access counts as all keys)
+    function staffHas(ownerUid, key) {
+      return isLinkedStaffOf(ownerUid)
+        && (
+          get(staffLinkPath()).data.accessMode == 'FULL'
+          || get(staffLinkPath()).data.get('permissions', {}).get(key, false) == true
+        );
+    }
+
+    // Module doc (data/{key}) -> permission key the app checks
+    function modulePerm(key) {
+      return key == 'jobs' ? 'jobs'
+        : key == 'stock' ? 'stock'
+        : key == 'cash' ? 'cash'
+        : key == 'parties' ? 'khata'
+        : key == 'phoneDeals' ? 'tc'
+        : key == 'staff' ? 'staff'
+        : 'none';
+    }
+
+    // Module doc shape the app writes: { items: [...], updatedAt } (+ purgedIds for recycleBin)
+    function validModuleDoc() {
+      return request.resource.data.keys().hasOnly(['items', 'updatedAt', 'purgedIds'])
+        && request.resource.data.items is list;
+    }
+
+    // Staff may write operational modules only (never staff list, recycle bin or settings)
+    function staffCanWriteModule(ownerUid, key) {
+      return key in ['jobs', 'stock', 'cash', 'parties', 'phoneDeals']
+        && staffHas(ownerUid, modulePerm(key))
+        && (
+          staffHas(ownerUid, 'canAdd')
+          || staffHas(ownerUid, 'canEdit')
+          || staffHas(ownerUid, 'canDelete')
+        );
+    }
+
+    // ---------------- shop root + everything under it ----------------
+
+    match /sumaiya_telecom_shops/{ownerUid} {
+
+      // Owner, and staff linked to this shop, can read the shop meta document
+      allow read: if signedIn() && (request.auth.uid == ownerUid || isLinkedStaffOf(ownerUid));
+
+      // Only the owner writes shop meta (theme, auto-attendance, notes, etc.)
+      allow create, update: if signedIn() && request.auth.uid == ownerUid;
+      allow delete: if false;
+
+      // ---- module documents: data/{key} ----
+      match /data/{key} {
+
+        // Staff module list is visible to every linked staff (app: hasPerm('staff') is always true).
+        // Recycle bin is owner-only.
+        allow read: if signedIn() && (
+          request.auth.uid == ownerUid
+          || (key == 'staff' && isLinkedStaffOf(ownerUid))
+          || (key != 'recycleBin' && modulePerm(key) != 'none' && staffHas(ownerUid, modulePerm(key)))
+        );
+
+        allow create, update: if signedIn() && validModuleDoc() && (
+          request.auth.uid == ownerUid
+          || staffCanWriteModule(ownerUid, key)
+        );
+
+        // Staff cannot delete module docs; owner can
+        allow delete: if signedIn() && request.auth.uid == ownerUid;
+      }
+
+      // ---- cashbook entries: cash_entries/{entryId} ----
+      match /cash_entries/{entryId} {
+
+        allow read: if signedIn() && (
+          request.auth.uid == ownerUid
+          || staffHas(ownerUid, 'cash')
+        );
+
+        // Owner writes freely
+        allow create: if signedIn() && request.auth.uid == ownerUid;
+
+        // Staff may only ADD an entry for themselves, with an allow-listed shape
+        allow create: if signedIn()
+          && staffHas(ownerUid, 'cash')
+          && staffHas(ownerUid, 'canAdd')
+          && request.resource.data.keys().hasOnly([
+            'id', 'date', 'time', 'type', 'mode', 'amt', 'desc', 'billPhoto',
+            'ownerUid', 'staffUid', 'staffEmail', 'staffName', 'createdAt'])
+          && request.resource.data.ownerUid == ownerUid
+          && request.resource.data.staffUid == request.auth.uid
+          && request.resource.data.staffEmail == request.auth.token.email.lower()
+          && request.resource.data.type in ['IN', 'OUT']
+          && request.resource.data.amt is number
+          && request.resource.data.amt > 0
+          && request.resource.data.date is string
+          && request.resource.data.staffName is string;
+
+        // Owner edits / deletes. Staff can never edit or delete an existing entry.
+        allow update, delete: if signedIn() && request.auth.uid == ownerUid;
+      }
+    }
+
+    // ---------------- staff links: sumaiya_telecom_staff_links/{staffEmail} ----------------
+
+    match /sumaiya_telecom_staff_links/{staffEmail} {
+
+      // A staff member reads only their own link (used at login); the owner reads links they own
+      allow read: if signedIn() && (
+        (request.auth.token.email != null && staffEmail == request.auth.token.email.lower())
+        || resource.data.ownerUid == request.auth.uid
+      );
+
+      // Owner creates / updates the link for their own shop only, with an allow-listed shape
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.staffEmail == staffEmail
+        && request.resource.data.keys().hasOnly([
+          'staffEmail', 'staffName', 'ownerUid', 'accessMode', 'permissions', 'updatedAt']);
+
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.staffEmail == staffEmail
+        && request.resource.data.keys().hasOnly([
+          'staffEmail', 'staffName', 'ownerUid', 'accessMode', 'permissions', 'updatedAt']);
+
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ---------------- per-user UPI preferences ----------------
+
+    match /sumaiya_telecom_user_upi/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Everything else: denied by default
+  }
+}

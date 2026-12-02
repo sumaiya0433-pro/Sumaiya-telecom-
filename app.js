@@ -231,7 +231,8 @@ function hasPerm(permKey) {
   if (!currentRoleContext.isStaff) return true;
   const p = currentRoleContext.permissions || {};
   if (permKey === 'staff') return true; // attendance remains available to every linked staff account
-  if (permKey === 'note' || permKey === 'finance') return false; // Note + Finance are owner-only (never shown to staff, even Full Access)
+  // Note + Finance: owner decides per staff member (default off). Full Access does NOT unlock them.
+  if (permKey === 'note' || permKey === 'finance') return (currentRoleContext.permissions || {})[permKey] === true;
   if (currentRoleContext.accessMode === 'FULL') return true; // Full Access staff can do everything
   return p[permKey] === true;
 }
@@ -2236,6 +2237,7 @@ function restoreFromRecycleBin(idx) {
     renderStockCards();
   } else if (bin.itemType === 'cash') {
     cashData.unshift(bin.rawItem);
+    calcStockReapplyForRestore(bin.rawItem);
     safeSave('st_cash_ios_v3', cashData);
     renderCashCards();
   } else if (bin.itemType === 'phonedeal') {
@@ -3167,7 +3169,7 @@ function editTcSvcChanged() {
 // =========================================================
 const STAFF_PERM_MODULE_LABELS = {
   jobs: '📋 Job Sheets', tc: '🛠️ Tc / Service', khata: '👥 Khata Ledger', stock: '📦 Stock Inventory',
-  cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin'
+  cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin', phones: '📱 Phone Bill', note: '📝 Note', finance: '💰 Finance'
 };
 function renderStaffPermGrid(current) {
   const grid = document.getElementById('permModulesGrid');
@@ -3356,7 +3358,8 @@ function renderNotePane() {
             📂 ${escapeHtml(o.cat || 'General')} &bull; 📅 ${escapeHtml(o.date || '—')} ${o.time ? '&bull; 🕒 ' + escapeHtml(o.time) : ''}
           </div>
           <div class="btn-bar" style="margin-top:8px;">
-            <button type="button" class="btn-slip" onclick="downloadOrderSlipPdf('${o.id}')">🧾 Slip</button>
+            <button type="button" class="btn-slip" onclick="sendOrderSlipSms('${o.id}')">🧾 Slip (SMS)</button>
+            ${orderWaBtnsHtml(o)}
             <button type="button" class="btn-slip" style="background:#25D366;" onclick="shareOrderSlipPdfWhatsApp('${o.id}')">📲 WhatsApp PDF</button>
             <button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>
             <button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>
@@ -4321,6 +4324,8 @@ function saveCashbookCalcEntry() {
   if (currentRoleContext.isStaff && editRequested) return showToast('Staff cannot edit old entries.');
   const amt = safeEvalArithmetic(calcExpr);
   if (amt <= 0) return showToast('Enter a valid amount!');
+  const stockErr = calcStockPreSave(document.getElementById('cbCalcEditId').value);
+  if (stockErr) return showToast(stockErr);
   const editIdxStr = document.getElementById('cbCalcEditId').value;
   const date = document.getElementById('calcDateInput').value || getTodayString();
   const desc = (document.getElementById('calcNoteInput').value || '').trim();
@@ -4332,7 +4337,7 @@ function saveCashbookCalcEntry() {
     }
     showToast('Cashbook Entry Updated!');
   } else {
-    const newEntry = { ...currentActorStamp(), id: genId('TX'), date, time: getCurrentTime12H(), type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto };
+    const newEntry = { ...(currentRoleContext.isStaff ? {} : currentActorStamp()), id: genId('TX'), date, time: getCurrentTime12H(), type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto };
     if (currentRoleContext.isStaff) {
       if (!hasPerm('cash') || !hasPerm('canAdd')) return showToast('Cashbook add permission denied.');
       newEntry.ownerUid = activeShopOwnerUid;
@@ -4343,13 +4348,14 @@ function saveCashbookCalcEntry() {
       fbDb.collection('sumaiya_telecom_shops').doc(activeShopOwnerUid)
         .collection('cash_entries').doc(newEntry.id).set(cleanForCloud(newEntry))
         .then(() => showToast(`${calcTxType} Entry Saved!`))
-        .catch(err => { console.error(err); showToast('Cash entry save failed. Check Firebase Rules.'); });
+        .catch(err => { console.error('cash_entries write failed', err); showToast('Cash entry save failed (' + ((err && err.code) || 'unknown') + '). Owner: check cash_entries rules.'); });
     } else {
       cashData.unshift(newEntry);
       safeSave('st_cash_ios_v3', cashData);
       showToast(`${calcTxType} Entry Saved!`);
     }
   }
+  calcStockPostSave(editIdxStr, editIdxStr !== '' ? cashData[Number(editIdxStr)] : cashData[0]);
   if (!currentRoleContext.isStaff && editIdxStr !== '') safeSave('st_cash_ios_v3', cashData);
   if (editIdxStr === '' && calcTxType === 'IN' && calcPayMode === 'ONLINE') { try { announcePaymentReceived(amt); } catch (e) {} }
   document.getElementById('cashFilterDate').value = date;
@@ -5397,6 +5403,7 @@ function renderKhataCards() {
           ${party.date ? `<div class="stk-meta">📅 Added: <b>${escapeHtml(party.date)}</b> ${escapeHtml(party.time || '')}</div>` : ''}
           <div class="btn-bar" style="justify-content:flex-end; margin-top:6px;" onclick="event.stopPropagation()">
             <button class="btn-conv" onclick="convertPartyType('${party.id}')" title="${swipeLbl}">⇄</button>
+            ${partyDueBtnHtml(party)}
             <button class="btn-slip" style="background:#128C7E;" onclick="sendPartyPdfToWhatsAppNumber('${party.id}')">📲 Send PDF</button>
             <button class="btn-slip" style="background:#34c759;" onclick="openPartyLedger('${party.id}')">📖 Open Khata</button>
             ${canEdit ? `<button class="btn-edit" onclick="openEditModal('party', ${realIdx})">✏️ Edit</button>` : ''}
@@ -6073,7 +6080,7 @@ function submitLedgerEntry() {
   if (isEditingEntry && activeEditingEntryIndex >= 0) {
     party.entries[activeEditingEntryIndex] = stampEditActor({
       ...party.entries[activeEditingEntryIndex],
-      date, amt,
+      date, amt, type: activeEntryType,
       note: note || defaultNoteFor(activeEntryType),
       photo: pendingLedgerEntryPhoto
     });
@@ -7221,6 +7228,7 @@ function saveNewJobTicket() {
     id: genId('J'), name, phone, model, fault: fault || 'Repair', cost, adv,
     status: 'Pending', date, time,
     pay: jobFormState.pay, svc: jobFormState.svc, lockType, lockValue,
+    ...jobWarrantyFromForm(),
     photo: pendingJobPhoto
   });
   safeSave('st_jobs_ios_v3', jobsData);
@@ -7232,6 +7240,7 @@ function saveNewJobTicket() {
   }
 
   ['jCustName', 'jPhone', 'jModel', 'jFault', 'jCost', 'jAdv', 'jFile', 'jPassword'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  resetJobWarrantyFields();
   document.getElementById('jPreviewImg').style.display = 'none';
   pendingJobPhoto = '';
   clearJobPattern();
@@ -7290,12 +7299,16 @@ function renderJobListInto(boxId, tc) {
     counts[k] = (counts[k] || 0) + 1;
     if (k === activeCat) rows.push({ job, idx });
   });
+  if (!tc && jobQuickFilter !== 'ALL') {
+    rows.length = 0;
+    jobsData.forEach((job, idx) => { if (jobQuickMatch(job, jobQuickFilter)) rows.push({ job, idx }); });
+  }
   rows.sort((a, b) => chronoCompareDesc(a.job, b.job));
 
   if (bar) {
     bar.innerHTML = cats.map(c =>
       `<button type="button" class="chip-btn${c.key === activeCat ? ' active' : ''}" onclick="setJobCatView('${c.key}', ${tc ? 'true' : 'false'})">${c.label} (${counts[c.key] || 0})</button>`
-    ).join('');
+    ).join('') + (tc ? '' : jobQuickChipsHtml());
   }
 
   if (rows.length === 0) {
@@ -7321,6 +7334,7 @@ function renderJobListInto(boxId, tc) {
           ${actorLine(job)}
           <div class="record-secondary">📅 ${escapeHtml(job.date || '—')} ${job.time ? '• 🕒 ' + escapeHtml(job.time) : ''}</div>
           ${lockLine}
+          ${tc ? supplierStatusChipHtml(job) : jobExtraInfoHtml(job)}
           <div class="chip-row">
             <span class="chip chip-static ${paid ? 'paid' : 'unpaid'}">${paid ? '✅ Paid' : '⏳ Unpaid'}</span>
             <span class="chip chip-static">${svcChip}</span>
@@ -7502,7 +7516,7 @@ function saveNewStockItem() {
   const cost = Number(document.getElementById('sCost').value) || 0;
 
   if (!name) return showToast('Enter spare part name!');
-  const newStk = { ...currentActorStamp(), id: genId('STK'), name, compat, cat, qty, lowAlertQty, cost, photo: pendingStockPhoto, addedDate: getTodayString(), addedTime: getCurrentTime12H(), log: [] };
+  const newStk = { ...currentActorStamp(), id: genId('STK'), name, compat, cat, qty, lowAlertQty, cost, photo: pendingStockPhoto, addedDate: getTodayString(), addedTime: getCurrentTime12H(), log: [], ...stockFormExtras() };
   if (qty > 0) stockLogPush(newStk, 'IN', qty, 'New entry', cost, getTodayString());
   stockData.unshift(newStk);
   safeSave('st_stock_ios_v3', stockData);
@@ -7512,6 +7526,7 @@ function saveNewStockItem() {
   document.getElementById('sQty').value = '';
   document.getElementById('sLowAlert').value = '5';
   document.getElementById('sCost').value = '';
+  resetStockFormExtras();
   document.getElementById('sFile').value = '';
   document.getElementById('sPreviewImg').style.display = 'none';
   document.getElementById('sPreviewImg').removeAttribute('src');
@@ -7572,6 +7587,7 @@ function renderStockCards() {
     !query ||
     (item.name || '').toLowerCase().includes(query) ||
     (item.compat || '').toLowerCase().includes(query) ||
+    (item.barcode || '').toLowerCase().includes(query) ||
     (item.cat || '').toLowerCase().includes(query)
   );
   filtered.sort(chronoCompareDesc);
@@ -7596,6 +7612,7 @@ function renderStockCards() {
           <div class="record-primary">${escapeHtml(item.name)}</div>
           <div class="record-secondary">Category: <b>${escapeHtml(item.cat)}</b> | Cost: ₹${escapeHtml(item.cost)} | Alert &le; <b>${threshold} pcs</b></div>
           ${item.compat ? `<div class="badge-compat">Compat: ${escapeHtml(item.compat)}</div>` : ''}
+          ${stockExtraHtml(item)}
           ${actorLine(item)}
           <div class="stk-meta">📥 Entry: <b>${escapeHtml(item.addedDate || '—')}</b> ${item.addedTime ? escapeHtml(item.addedTime) : ''}${(() => { const li = stockLastOf(item, 'IN'), lo = stockLastOf(item, 'OUT'); return (li ? `<br>⬆️ Last IN: <b>${escapeHtml(li.date)}</b> ${escapeHtml(li.time || '')} (+${li.qty})` : '') + (lo ? `<br>⬇️ Last OUT: <b>${escapeHtml(lo.date)}</b> ${escapeHtml(lo.time || '')} (-${lo.qty})` : ''); })()}</div>
           ${isLow ? `<div style="margin-top:5px; font-size:10.5px; font-weight:800; color:#ff6b6b;">⚠️ LOW STOCK: ${escapeHtml(item.qty)} pcs left</div>` : ''}
@@ -7665,6 +7682,7 @@ function openStockTxModal(index, mode) {
   qtyInput.removeAttribute('max');
   if (!isIn) qtyInput.setAttribute('max', String(currentQty));
   priceInput.value = (it.cost !== undefined && it.cost !== null && it.cost !== '') ? it.cost : '';
+  priceInput.readOnly = true; // original cost price is fixed; Sell/Cashbook flows never change it
   if (sellWrap) sellWrap.style.display = isIn ? 'none' : 'block';
   if (sellInput) sellInput.value = '';
   dateInput.value = getTodayString();
@@ -7727,9 +7745,6 @@ function submitStockTxModal(event) {
   let newQty = currentQty;
   if (tx.type === 'IN') {
     newQty = currentQty + qty;
-    if (priceRaw !== '' && !Number.isNaN(price) && price > 0) {
-      item.cost = price;
-    }
   } else {
     if (qty > currentQty) {
       return showToast(`Cannot remove ${qty} pcs. Only ${currentQty} pcs in stock.`);
@@ -7804,6 +7819,7 @@ function openEditModal(type, index) {
         <input type="date" id="ed_jDate" class="input-ctrl" value="${escapeHtml(item.date || getTodayString())}">
         <input type="time" id="ed_jTime" class="input-ctrl" value="${time12To24(item.time || getCurrentTime12H())}">
       </div>
+      ${_tc ? '' : editJobWarrantyRowHtml(item)}
       <div class="row-split">
         <select id="ed_jPay" class="select-ctrl"><option value="UNPAID" ${item.pay !== 'PAID' ? 'selected' : ''}>Unpaid</option><option value="PAID" ${item.pay === 'PAID' ? 'selected' : ''}>Paid</option></select>
         ${_tc
@@ -7867,6 +7883,7 @@ function openEditModal(type, index) {
       <input type="text" id="ed_sCompat" class="input-ctrl" value="${escapeHtml(item.compat||'')}">
       <div class="row-split"><input type="number" id="ed_sQty" class="input-ctrl" value="${escapeHtml(item.qty)}"><input type="number" id="ed_sLowAlert" class="input-ctrl" value="${escapeHtml(alertVal)}"></div>
       <input type="number" id="ed_sCost" class="input-ctrl" value="${escapeHtml(item.cost)}">
+      ${stockEditExtrasHtml(item)}
     `;
   }
   document.getElementById('editModalView').style.display = 'flex';
@@ -7890,6 +7907,7 @@ function submitEditForm() {
     t.time = time24To12(document.getElementById('ed_jTime').value);
     t.pay = document.getElementById('ed_jPay').value;
     t.svc = document.getElementById('ed_jSvc').value;
+    if (document.getElementById('ed_jWarranty')) { applyJobWarrantyFromEdit(t); applyJobDeliveredFromEdit(t); }
     t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
     t.tcOutcome = (document.getElementById('ed_tcOutcome') && document.getElementById('ed_tcOutcome').value) || '';
     const lk = document.getElementById('ed_jLock').value;
@@ -7907,6 +7925,7 @@ function submitEditForm() {
     stampEditActor(t);
     safeSave('st_parties_ios_v3', partiesData); renderKhataCards();
   } else if (activeEditTarget === 'stock') {
+    applyStockEditExtras(stockData[activeEditIndex]);
     const t = stockData[activeEditIndex];
     t.name = document.getElementById('ed_sName').value.trim() || t.name;
     if (document.getElementById('ed_sCat')) t.cat = document.getElementById('ed_sCat').value;
@@ -7975,6 +7994,7 @@ function proceedDeleteRecord() {
         .collection('cash_entries').doc(String(item.id)).delete()
         .catch(err => console.warn('Cash cloud delete failed:', err));
     }
+    if (item) calcStockReverseForEntry(item);
     cashData.splice(pendingDeleteIndex, 1); safeSave('st_cash_ios_v3', cashData); renderCashCards();
   }
 
@@ -8031,6 +8051,7 @@ function buildJobSlipPdf(job) {
     ...(isOrderSlip ? [['Order Status', String(job.orderStatus || 'Order Book')]] : [['Reported Problem', String(job.fault || 'N/A')], ['Service Type', jobSvcLabel(job)]]),
     ['Payment Status', isPaid ? 'PAID' : 'UNPAID']
   ];
+  if (!isOrderSlip && !isTcJob(job)) rows.push(...jobWarrantySlipRows(job));
   if (job.lockType && job.lockType !== 'NONE' && job.lockValue) {
     rows.push([job.lockType === 'PATTERN' ? 'Screen Pattern' : 'Screen Password', String(job.lockValue)]);
   }
