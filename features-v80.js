@@ -1,4 +1,4 @@
-/* SUMAIYA TELECOM v80: TC/Service -> Customer Khata integration */
+/* SUMAIYA TELECOM v80: Tc Service -> Customer Khata integration */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -56,8 +56,8 @@
       id: ledgerId, source: 'TC_SERVICE_COLLECT', sourceServiceId: service.id,
       type: paid ? 'GOT' : 'GAVE', amt: amount,
       date: service.date || getTodayString(), time: service.time || getCurrentTime12H(),
-      mode: normMode(service.paymentMode), note: `TC/Service ${paid ? 'Paid' : 'Due'}: ${service.model || 'Service'}`,
-      desc: `TC/Service ${paid ? 'Paid' : 'Due'} - ${service.model || ''}`,
+      mode: normMode(service.paymentMode), note: `Tc Service ${paid ? 'Paid' : 'Due'}: ${service.model || 'Service'}`,
+      desc: `Tc Service ${paid ? 'Paid' : 'Due'} - ${service.model || ''}`,
       ...((typeof currentActorStamp === 'function') ? currentActorStamp() : {})
     };
     if (old) Object.assign(old, entry);
@@ -87,7 +87,7 @@
       if (created) {
         created.paymentMode = mode;
         (Array.isArray(cashData) ? cashData : []).forEach(x => {
-          if (!beforeCashIds.has(x.id) && String(x.desc || '').startsWith('Advance (Tc/Service):')) x.mode = mode;
+          if (!beforeCashIds.has(x.id) && String(x.desc || '').startsWith('Advance (Tc Service):')) x.mode = mode;
         });
         safeSave('st_cash_ios_v3', cashData);
         safeSave('st_jobs_ios_v3', jobsData);

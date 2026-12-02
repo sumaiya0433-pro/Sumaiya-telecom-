@@ -49,7 +49,7 @@ function applyCalcStockLines() {
 function syncCalcStockButton() {
   const btn = document.getElementById('calcSelectStockBtn');
   if (!btn) return;
-  const allowed = calcTxType === 'IN' && !(currentRoleContext && currentRoleContext.isStaff);
+  const allowed = calcTxType === 'IN' && (!(currentRoleContext && currentRoleContext.isStaff) || (hasPerm('selectStock') && hasPerm('canEdit')));
   btn.style.display = allowed ? '' : 'none';
   btn.querySelector('span').textContent = '📦 + Select Stock' + (calcStockLines.length ? ` (${calcStockLines.length})` : '');
 }
@@ -69,7 +69,7 @@ function ensureStockPickerModal() {
   </div>`);
 }
 function openStockPicker() {
-  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Stock selection is available to the owner only.');
+  if (currentRoleContext && currentRoleContext.isStaff && !(hasPerm('selectStock') && hasPerm('canEdit'))) return showToast('Select Stock needs owner permission (Select Stock + Can Edit).');
   if (calcTxType !== 'IN') return showToast('Stock selection is only for IN entries.');
   ensureStockPickerModal();
   let changed = false;

@@ -2971,3 +2971,68 @@ body[data-theme="royal-obsidian-gold"] .cloud-card,body[data-theme="royal-obsidi
 .audit-empty { font-size:12px; color:#94a3b8; padding:6px 2px; }
 .audit-group { border-left:3px solid #f59e0b; padding-left:8px; margin-bottom:10px; }
 .audit-group-title { font-weight:800; font-size:12px; margin-bottom:4px; }
+
+/* ===== v87.1: compact, wrapping Stock action buttons ===== */
+#paneStock #stockTriggerRow {
+  display: flex !important;
+  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+#paneStock #stockTriggerRow .stk-top-row,
+#paneStock #stockTriggerRow .stk-sub-row {
+  display: flex !important;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+#paneStock #stockTriggerRow .stk-row-btn,
+#paneStock #stockTriggerRow .stk-section-toggle {
+  display: flex !important;
+  flex: 1 1 calc(50% - 6px);
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  min-height: 36px;
+  height: auto;
+  margin: 0;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  border-radius: 10px;
+  box-shadow: none;
+}
+#paneStock #stockTriggerRow .stk-row-primary { min-height: 36px; font-size: 12px; }
+#paneStock #stockTriggerRow .stk-row-small { opacity: .9; }
+#paneStock #stockTriggerRow .stk-row-ico { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+#paneStock #stockTriggerRow .stk-row-txt {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#paneStock #stockTriggerRow .stk-caret { display: none; }
+#paneStock #stockTriggerRow #stockCreateCard { display: flex; flex: 1 1 calc(50% - 6px); min-width: 0; width: auto; }
+#paneStock #stockTriggerRow #stockCreateCard .stk-row-add { width: 100%; min-height: 36px; height: auto; }
+
+/* ===== v87 ===== */
+.ed-field { display:block; margin-bottom:6px; min-width:0; }
+.ed-lbl { display:block; font-size:11px; font-weight:700; color:var(--text-sub, #64748b); margin:0 0 3px 2px; }
+.staff-logout-btn { display:flex; align-items:center; justify-content:center; gap:6px; margin:6px auto 4px; height:36px; padding:0 16px; border-radius:999px; border:1px solid rgba(255,59,48,.5); background:rgba(255,59,48,.12); color:#ff3b30; font-weight:800; font-size:12px; cursor:pointer; }

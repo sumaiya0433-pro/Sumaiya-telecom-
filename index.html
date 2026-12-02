@@ -225,6 +225,7 @@
     </div>
   </section>
 
+  <button type="button" id="staffLogoutBtn" class="staff-logout-btn" style="display:none;" onclick="logoutUser()">🚪 Logout</button>
   <nav class="tab-bar" id="mainNavTabBar"></nav>
 
   <!-- TAB 1: REPAIR JOB SHEETS -->
@@ -237,7 +238,7 @@
     <div class="form-card svc-compact" id="jobFormBody" style="display:none; margin-top:10px;">
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
         <button type="button" class="btn-customize-mini" onclick="pickPhoneContactForJob()">📱 Contacts</button>
-        <button type="button" class="btn-customize-mini" onclick="copyJobDetailsToTcService()">📋 Copy to TC Service</button>
+        <button type="button" class="btn-customize-mini" onclick="copyJobDetailsToTcService()">📋 Copy to Tc Service</button>
       </div>
       <div class="row-split">
         <input type="text" id="jCustName" class="input-ctrl" placeholder="Customer Name *">
@@ -313,7 +314,7 @@
   <!-- TAB: TC / SERVICE (job sheet jaisa; technician name + submit/collect) -->
   <main id="paneTc" style="display: none;">
     <div class="sec-action-row" id="tcActionRow">
-      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">🛠️ + New TC/Service</button>
+      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">🛠️ + New Tc Service</button>
       <div class="filter-chips job-cat-bar" id="tcCatBar"></div>
     </div>
     <div id="tcCreateCard">
@@ -371,7 +372,7 @@
         <img id="tcPreviewImg" class="thumb-preview" alt="Preview">
       </label>
       <button type="button" class="cam-btn" onclick="openLiveCamera('tc')">📸 Take Live Photo (Camera)</button>
-      <button class="btn-main-action" onclick="saveNewTcTicket()">+ Save Tc/Service Sheet</button>
+      <button class="btn-main-action" onclick="saveNewTcTicket()">+ Save Tc Service Sheet</button>
     </div>
     </div>
     <div class="items-container" id="tcTicketsList"></div>
@@ -479,16 +480,16 @@
          The row id stockTriggerRow is used by renderStockCards() to hide/restore it during search. -->
     <div class="stock-action-row stk-trigger-row" id="stockTriggerRow" role="toolbar" aria-label="Stock actions">
       <div class="stk-top-row">
-        <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Stock Dashboard" onclick="toggleStockSection('stockDashboard', this)"><span class="stk-row-ico">📊</span><span class="stk-row-txt">Stock Dashboard</span><span class="stk-caret">▾</span></button>
-        <button type="button" class="stk-row-btn stk-row-primary" title="Smart Reorder List" onclick="openReorderList()"><span class="stk-row-ico">🧾</span><span class="stk-row-txt">Smart Reorder</span></button>
+        <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Stock Dashboard" onclick="toggleStockSection('stockDashboard', this)"><span class="stk-row-ico">📊</span><span class="stk-row-txt">Stock</span><span class="stk-caret">▾</span></button>
+        <button type="button" class="stk-row-btn stk-row-primary" title="Smart Reorder List" onclick="openReorderList()"><span class="stk-row-ico">🧾</span><span class="stk-row-txt">Smart Note</span></button>
       </div>
       <div class="stk-sub-row">
         <div id="stockCreateCard" class="stk-row-addwrap">
-          <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add Spare</span></button>
+          <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add</span></button>
         </div>
-        <button type="button" class="stk-row-btn" title="Fast-Moving Items" onclick="openFastMovingList()"><span class="stk-row-ico">🔥</span><span class="stk-row-txt">Fast-Moving</span></button>
+        <button type="button" class="stk-row-btn" title="Fast-Moving Items" onclick="openFastMovingList()"><span class="stk-row-ico">🔥</span><span class="stk-row-txt">Fast</span></button>
         <button type="button" class="stk-row-btn stk-row-small" title="Scan Barcode" onclick="openBarcodeScanner('search')"><span class="stk-row-ico">📷</span><span class="stk-row-txt">Scan</span></button>
-        <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Categories &amp; Low Alert" onclick="toggleStockSection('stockCatBody', this)"><span class="stk-row-ico">📂</span><span class="stk-row-txt">Categories &amp; Low Alert</span><span class="stk-caret">▾</span></button>
+        <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Categories &amp; Low Alert" onclick="toggleStockSection('stockCatBody', this)"><span class="stk-row-ico">📂</span><span class="stk-row-txt">Alerts</span><span class="stk-caret">▾</span></button>
       </div>
     </div>
     <div class="stk-dash stk-collapsed" id="stockDashboard"></div>
@@ -520,7 +521,7 @@
       <div class="note-gloss-bar">
         <button type="button" class="note-gloss-btn active" id="btnOrderTabCat" onclick="toggleNoteCatDrawer()">📂 Category</button>
         <button type="button" class="note-gloss-btn primary" id="btnAddOrder" onclick="openNoteForm(null)">➕ Add Order</button>
-        <button type="button" class="note-gloss-btn" id="btnAddOrderCat" onclick="openOrderCategoryAdder()">🗂️ + Category</button>
+        <button type="button" class="note-gloss-btn" id="btnAddOrderCat" onclick="toggleOrderCategoryAdder()" aria-expanded="false" aria-controls="orderCatDrawer">🗂️ + Category</button>
       </div>
       <div id="orderCatDrawer" class="note-cat-drawer" style="display:none;">
         <div id="orderCatBar" class="filter-chips" style="margin-bottom:8px; flex-wrap:wrap;"></div>

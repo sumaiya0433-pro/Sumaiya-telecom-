@@ -94,7 +94,7 @@ let activeEditingEntryIndex = -1;
 
 const DEFAULT_NAV_OPTIONS = [
   { id: 'jobs', label: '🔧 Service', visible: true },
-  { id: 'tc', label: '🛠️ Tc/Service', visible: true },
+  { id: 'tc', label: '🛠️ Tc Service', visible: true },
   { id: 'khata', label: '👥 Khata', visible: true },
   { id: 'phones', label: '📱 Phone Bill', visible: true },
   { id: 'staff', label: '🧑‍💼 Staff', visible: true },
@@ -600,6 +600,9 @@ function loadCustomOptionsPreferences() {
 function renderMainNavBar() {
   const navBar = document.getElementById('mainNavTabBar');
   if (!navBar) return;
+  // v87: staff with the Logout permission get a visible Logout button even without Settings access
+  const lb = document.getElementById('staffLogoutBtn');
+  if (lb) lb.style.display = (currentRoleContext && currentRoleContext.isStaff && hasPerm('logout')) ? 'flex' : 'none';
 
   const permittedTabs = navOptionsConfig.filter(opt => opt.visible !== false && hasPerm(opt.id));
   const listToRender = permittedTabs.length > 0 ? permittedTabs : navOptionsConfig.filter(opt => hasPerm(opt.id));
@@ -1398,7 +1401,7 @@ const SHOP_MODULES = [
   { key: 'stock',      field: 'stock',      perm: 'stock' },
   { key: 'cash',       field: 'cash',       perm: 'cash' },
   { key: 'parties',    field: 'parties',    perm: 'khata' },
-  { key: 'phoneDeals', field: 'phoneDeals', perm: 'tc' },   // UI checkbox 'Tc / Service' is saved as 'tc'
+  { key: 'phoneDeals', field: 'phoneDeals', perm: 'tc' },   // UI checkbox 'Tc Service' is saved as 'tc'
   { key: 'orders',     field: 'orders',     perm: 'orders' },
   { key: 'staff',      field: 'staff',      perm: 'staff' },
   { key: 'recycleBin', field: 'recycleBin', perm: null }   // owner only
@@ -3259,7 +3262,7 @@ function editTcSvcChanged() {
 // STAFF PERMISSION FORM: modules come from the Owner's enabled menu (dynamic)
 // =========================================================
 const STAFF_PERM_MODULE_LABELS = {
-  jobs: '📋 Service', tc: '🛠️ Tc / Service', khata: '👥 Khata Ledger', stock: '📦 Stock Inventory',
+  jobs: '📋 Service', tc: '🛠️ Tc Service', khata: '👥 Khata Ledger', stock: '📦 Stock Inventory',
   cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin', phones: '📱 Phone Bill', orders: '📦 Order'
 };
 function renderStaffPermGrid(current) {
@@ -3271,6 +3274,10 @@ function renderStaffPermGrid(current) {
   grid.innerHTML = shown.length
     ? shown.map(o => `<label class="perm-chk-item"><input type="checkbox" id="perm_${o.id}" ${cur[o.id] ? 'checked' : ''}> ${STAFF_PERM_MODULE_LABELS[o.id]}</label>`).join('')
     : `<div style="font-size:11px; color:#ff9f0a;">The owner has not enabled any modules yet.</div>`;
+  // v87: extra staff permissions (saved through the same grid reader)
+  const extraPerms = [['selectStock', '📦 Select Stock in Cashbook (also needs Can Edit)'], ['logout', '🚪 Logout on their phone']];
+  grid.insertAdjacentHTML('beforeend', extraPerms.map(([k, l]) =>
+    `<label class="perm-chk-item"><input type="checkbox" id="perm_${k}" ${cur[k] ? 'checked' : ''}> ${l}</label>`).join(''));
 }
 // Reads the form. Modules that are hidden from the menu keep their saved value (so re-enabling restores them).
 function readStaffPermGrid(base) {
@@ -3294,6 +3301,7 @@ function readStaffPermGrid(base) {
 let notesData = { categories: ['General'], notes: [], orders: [], finance: [], investments: [], expenses: [] };
 let notesActiveCat = 'ALL';
 let noteSubTab = 'NOTES'; // 'NOTES' | 'ORDERS'
+let orderCategoryMenuOpen = false; // explicit state for the Order Category drawer
 let financeSubTab = 'LOANS'; // 'LOANS' | 'INVESTMENTS' | 'EXPENSES'
 let activeNoteId = null;
 let activeFinanceId = null;
@@ -3342,9 +3350,16 @@ function saveNotesData() { safeSave('st_notes_v1', notesData); }
 function finMoney(v) { return (Number(v) || 0).toLocaleString('en-IN'); }
 
 function toggleNoteCatDrawer() {
-  const el = document.getElementById(noteSubTab === 'ORDERS' ? 'orderCatDrawer' : 'noteCatDrawer');
-  if (!el || noteSubTab !== 'ORDERS') return;
-  el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+  if (noteSubTab !== 'ORDERS') return;
+  const el = document.getElementById('orderCatDrawer');
+  if (!el) return;
+  orderCategoryMenuOpen = !orderCategoryMenuOpen;
+  el.style.display = orderCategoryMenuOpen ? 'block' : 'none';
+  const btn = document.getElementById('btnOrderTabCat');
+  const expanded = orderCategoryMenuOpen ? 'true' : 'false';
+  if (btn) btn.setAttribute('aria-expanded', expanded);
+  const addBtn = document.getElementById('btnAddOrderCat');
+  if (addBtn) addBtn.setAttribute('aria-expanded', expanded);
 }
 
 function switchNoteSubTab(sub) {
@@ -3490,6 +3505,79 @@ function toggleStaffAutoAtt() {
   showToast(st.autoAtt ? `🤖 Auto Attendance ON for ${st.name}` : `Auto Attendance OFF for ${st.name}`);
 }
 
+// ---- v87: delivery cashbook settlement, Tc copy with reference tag, labelled edit fields ----
+const EDIT_FIELD_LABELS = {
+  ed_jName: 'Customer Name', ed_jPhone: 'Mobile Number', ed_jModel: 'Device Model', ed_jFault: 'Fault Description',
+  ed_jCost: 'Total Bill (₹)', ed_jAdv: 'Advance Paid (₹)', ed_jDate: 'Date', ed_jTime: 'Time',
+  ed_jPay: 'Payment Status', ed_jMode: 'Payment Mode', ed_jSvc: 'Service Type', ed_jStatus: 'Service Status',
+  ed_jSupplier: 'Supplier', ed_jSuppAmt: 'Supplier Charge (₹)', ed_jLock: 'Lock Type', ed_jPass: 'Password / PIN',
+  ed_jWarranty: 'Warranty Period', ed_jDelivDate: 'Delivery Date', ed_jDelivered: 'Delivered'
+};
+function addEditFieldLabels(box, isTc) {
+  if (!box) return;
+  box.querySelectorAll('input[id^="ed_"], select[id^="ed_"], textarea[id^="ed_"]').forEach(el => {
+    if (el.type === 'hidden' || el.type === 'file' || el.type === 'button') return;
+    if (el.closest('.ed-field')) return;
+    if (el.parentElement && el.parentElement.querySelector(':scope > label')) return; // already labelled
+    const text = (el.id === 'ed_jName' && isTc) ? 'Technician Name' : (EDIT_FIELD_LABELS[el.id] || el.getAttribute('placeholder') || el.id.replace(/^ed_/, ''));
+    const wrap = document.createElement('div');
+    wrap.className = 'ed-field';
+    if (el.style.display === 'none') wrap.style.display = 'none';
+    const lbl = document.createElement('span');
+    lbl.className = 'ed-lbl';
+    lbl.textContent = text;
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(lbl);
+    wrap.appendChild(el);
+  });
+}
+// Delivery settles the job: the balance (cost minus advance already in Cashbook) is booked under the
+// chosen payment mode and the job is no longer due. Re-saving updates the same entry, never duplicates it.
+function settleDeliveryCashForJob(t) {
+  if (!t || t.svc !== 'DELIVERY' || isTcJob(t)) return;
+  t.pay = 'PAID';
+  const balance = Math.max(0, (Number(t.cost) || 0) - (Number(t.adv) || 0));
+  if (balance <= 0) return;
+  const mode = t.payMode === 'UPI' ? 'ONLINE' : 'CASH';
+  const existing = t.deliveryCashId ? cashData.find(x => x && x.id === t.deliveryCashId) : null;
+  if (existing) {
+    existing.amt = balance;
+    existing.mode = mode;
+  } else {
+    const entry = { ...currentActorStamp(), id: genId('TX'), date: getTodayString(), time: getCurrentTime12H(), type: 'IN', mode, amt: balance, desc: `Balance on delivery: ${t.model || ''} (${t.name || ''})` };
+    cashData.unshift(entry);
+    t.deliveryCashId = entry.id;
+  }
+  safeSave('st_cash_ios_v3', cashData);
+}
+// Copies the service details into a new Tc Service "Submit" record. The original stays, tagged with the reference.
+function copyServiceToTcSubmit(index) {
+  if (!hasPerm('canAdd')) return showToast('Your account cannot add Tc Service records.');
+  const src = jobsData[index];
+  if (!src || isTcJob(src)) return;
+  if (src.tcRefId && jobsData.some(j => j && j.id === src.tcRefId)) return showToast('Already copied to Tc Service (see the reference tag).');
+  const newId = genId('TC');
+  const copy = {
+    ...currentActorStamp(), id: newId, kind: 'TC', name: src.name || '', phone: src.phone || '', model: src.model || '',
+    fault: src.fault || 'Service', cost: Number(src.cost) || 0, adv: Number(src.adv) || 0,
+    date: getTodayString(), time: getCurrentTime12H(), svc: 'SUBMIT', pay: src.pay || 'UNPAID', payMode: src.payMode || '',
+    serviceStatus: 'TC_SERVICE', lockType: src.lockType || 'NONE', lockValue: src.lockValue || '', copiedFromId: src.id
+  };
+  jobsData.unshift(copy);
+  src.tcRefId = newId;
+  stampEditActor(src);
+  safeSave('st_jobs_ios_v3', jobsData);
+  renderJobCards();
+  closeEditModal();
+  showToast('✅ Copied to Tc Service (Submit). Original kept with a reference tag.');
+}
+function refTagChipHtml(job) {
+  if (!job) return '';
+  if (job.tcRefId) return `<span class="chip chip-static status-tc">🔗 Copied to Tc Service</span>`;
+  if (job.copiedFromId) return `<span class="chip chip-static status-tc">🔗 From Service record</span>`;
+  return '';
+}
+
 // ---- v83: Notes priority, copy helpers, Order category shortcut, Job repair status ----
 const NOTE_PRIORITY_META = {
   HIGH: { cls: 'high', label: '🔴 High' },
@@ -3521,13 +3609,29 @@ function copyNoteText(id) {
   const n = notesData.notes.find(x => x.id === id);
   if (n) copyPlainText(n.details || n.title || '', 'Note copied');
 }
-function openOrderCategoryAdder() {
+function toggleOrderCategoryAdder() {
   if (currentRoleContext && currentRoleContext.isStaff) return showToast('Only the owner can manage Order categories.');
   const drawer = document.getElementById('orderCatDrawer');
-  if (drawer) drawer.style.display = 'block';
-  const inp = document.getElementById('noteNewCatInput');
-  if (inp) inp.focus();
+  if (!drawer) return;
+
+  // Keep the +Category button as a true toggle: closed by default,
+  // first click opens the category pills + new-category input, next click closes it.
+  orderCategoryMenuOpen = !orderCategoryMenuOpen;
+  drawer.style.display = orderCategoryMenuOpen ? 'block' : 'none';
+  const expanded = orderCategoryMenuOpen ? 'true' : 'false';
+  ['btnOrderTabCat', 'btnAddOrderCat'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) btn.setAttribute('aria-expanded', expanded);
+  });
+
+  if (orderCategoryMenuOpen) {
+    const inp = document.getElementById('noteNewCatInput');
+    if (inp) inp.focus();
+  }
 }
+
+// Backward-compatible alias for any older UI call sites.
+function openOrderCategoryAdder() { toggleOrderCategoryAdder(); }
 function repairStatusChipHtml(job) {
   const k = normalizeServiceStatus(job);
   if (!k) return '';
@@ -4936,7 +5040,7 @@ function formatStaffPermissionSummary(st) {
   const p = st.permissions || {};
   const allowed = [];
   if (p.jobs) allowed.push('Job Sheets');
-  if (p.tc) allowed.push('Tc/Service');
+  if (p.tc) allowed.push('Tc Service');
   if (p.khata) allowed.push('Khata');
   if (p.stock) allowed.push('Stock');
   if (p.cash) allowed.push('Cashbook');
@@ -5910,7 +6014,7 @@ function runQuickSearch() {
     });
   }
 
-  // 3. Repair Job Sheets & TC / Service Sheets
+  // 3. Repair Job Sheets & Tc Service Sheets
   jobsData.forEach((j, idx) => {
     const tc = isTcJob(j);
     if (tc && !hasPerm('tc')) return;
@@ -7567,7 +7671,7 @@ function renderJobCards() {
   renderJobListInto('tcTicketsList', true);
 }
 
-// Category state: Job Sheets -> Pickup / Delivery, TC/Service -> Submit / Collect
+// Category state: Job Sheets -> Pickup / Delivery, Tc Service -> Submit / Collect
 let jobCatView = 'PICKUP';
 let tcCatView = 'SUBMIT';
 
@@ -7616,7 +7720,7 @@ function renderJobListInto(boxId, tc) {
 
   if (rows.length === 0) {
     const catLabel = cats.find(c => c.key === activeCat).label.replace(/^\S+\s/, '');
-    box.innerHTML = `<div style="color:var(--text-sub); text-align:center; padding:16px;">${tc ? 'No ' + catLabel + ' Tc/Service sheets found.' : 'No ' + catLabel + ' job sheets found.'}</div>`;
+    box.innerHTML = `<div style="color:var(--text-sub); text-align:center; padding:16px;">${tc ? 'No ' + catLabel + ' Tc Service sheets found.' : 'No ' + catLabel + ' job sheets found.'}</div>`;
     return;
   }
   box.innerHTML = rows.map(({ job, idx }) => {
@@ -7643,6 +7747,7 @@ function renderJobListInto(boxId, tc) {
             <span class="chip chip-static">${svcChip}</span>
             ${outcomeChipHtml(job, tc)}
             ${tc ? '' : repairStatusChipHtml(job)}
+            ${refTagChipHtml(job)}
             <span class="chip-hint">✏️ Change status from Edit</span>
           </div>
           <div class="btn-bar">
@@ -7671,7 +7776,7 @@ function toggleTcForm(forceOpen) {
   if (!body) return;
   const open = (typeof forceOpen === 'boolean') ? forceOpen : (body.style.display === 'none');
   body.style.display = open ? 'block' : 'none';
-  if (btn) btn.innerText = open ? '✕ Close Form' : '🛠️ + New TC/Service';
+  if (btn) btn.innerText = open ? '✕ Close Form' : '🛠️ + New Tc Service';
   if (open) {
     const d = document.getElementById('tcDate'), t = document.getElementById('tcTime');
     if (d) d.value = getTodayString();
@@ -7733,7 +7838,7 @@ function saveNewTcTicket() {
   safeSave('st_jobs_ios_v3', jobsData);
 
   if (adv > 0) {
-    cashData.unshift({ ...currentActorStamp(), id: genId('TX'), date, time, type: "IN", mode: "CASH", amt: adv, desc: `Advance (Tc/Service): ${model} (${name})` });
+    cashData.unshift({ ...currentActorStamp(), id: genId('TX'), date, time, type: "IN", mode: "CASH", amt: adv, desc: `Advance (Tc Service): ${model} (${name})` });
     safeSave('st_cash_ios_v3', cashData);
     renderCashCards();
   }
@@ -7748,7 +7853,7 @@ function saveNewTcTicket() {
   toggleTcForm(false);
   renderJobCards();
   refreshDashboard();
-  showToast('Tc/Service Job Saved!');
+  showToast('Tc Service Job Saved!');
 }
 
 // ---- stock in/out history (date + time + unit price + sell price + profit + notes) ----
@@ -8102,6 +8207,8 @@ function editLockChanged() {
   const v = document.getElementById('ed_jLock').value;
   document.getElementById('ed_jPatWrap').style.display = (v === 'PATTERN') ? 'block' : 'none';
   document.getElementById('ed_jPass').style.display = (v === 'PASSWORD') ? 'block' : 'none';
+  const pw = document.getElementById('ed_jPass').closest('.ed-field'); // v87: keep the label with its field
+  if (pw) pw.style.display = (v === 'PASSWORD') ? 'block' : 'none';
 }
 
 let pendingEditJobPhoto = null; // null = unchanged, '' = removed, string = new photo
@@ -8111,7 +8218,7 @@ function openEditModal(type, index) {
   activeEditId = ((recordsForType(type)[index]) || {}).id || null;
   const box = document.getElementById('editFieldsBox'), title = document.getElementById('editModalTitle');
   if (type === 'job') {
-    const item = jobsData[index]; const _tc = isTcJob(item); title.innerText = _tc ? `Edit Tc/Service` : `Edit Job`;
+    const item = jobsData[index]; const _tc = isTcJob(item); title.innerText = _tc ? `Edit Tc Service` : `Edit Job`;
     const lt = item.lockType || 'NONE';
     box.innerHTML = `
       <input type="text" id="ed_jName" class="input-ctrl" placeholder="${_tc ? 'Technician Name' : 'Customer Name'}" value="${escapeHtml(item.name)}">
@@ -8125,7 +8232,7 @@ function openEditModal(type, index) {
       </div>
       ${_tc ? '' : editJobWarrantyRowHtml(item)}
       <div class="row-split">
-        <select id="ed_jPay" class="select-ctrl"><option value="UNPAID" ${item.pay !== 'PAID' ? 'selected' : ''}>Unpaid</option><option value="PAID" ${item.pay === 'PAID' ? 'selected' : ''}>Paid</option></select>
+        <select id="ed_jPay" class="select-ctrl"><option value="" disabled ${item.pay ? '' : 'selected'}>Select status</option><option value="UNPAID" ${item.pay === 'UNPAID' ? 'selected' : ''}>Unpaid (Due)</option><option value="PAID" ${item.pay === 'PAID' ? 'selected' : ''}>Paid</option></select>
         ${_tc
           ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
           : `<select id="ed_jSvc" class="select-ctrl" onchange="editSvcChanged()"><option value="PICKUP" ${item.svc !== 'DELIVERY' ? 'selected' : ''}>Pickup</option><option value="DELIVERY" ${item.svc === 'DELIVERY' ? 'selected' : ''}>Delivery</option></select>`}
@@ -8134,27 +8241,21 @@ function openEditModal(type, index) {
         <label class="field-lbl" style="margin-bottom:0;">🔖 Service Status *</label>
         <select id="ed_jStatus" class="select-ctrl" style="margin-bottom:0;">${serviceStatusOptionsHtml(normalizeServiceStatus(item))}</select>
       </div>
+      <div class="svc-status-row" style="margin:6px 0;">
+        <label class="field-lbl" style="margin-bottom:0;">💳 Payment Mode *</label>
+        <select id="ed_jMode" class="select-ctrl" style="margin-bottom:0;"><option value="" disabled ${item.payMode ? '' : 'selected'}>Select mode</option><option value="CASH" ${item.payMode === 'CASH' ? 'selected' : ''}>💵 Cash</option><option value="UPI" ${item.payMode === 'UPI' ? 'selected' : ''}>📱 Online / UPI</option></select>
+      </div>
+      ${_tc ? '' : `<button type="button" class="btn-customize-mini" style="margin:6px 0;" onclick="copyServiceToTcSubmit(${index})">📋 Copy to Tc Service (Submit)</button>`}
       ${currentRoleContext && currentRoleContext.isStaff ? '' : `<div class="row-split">
         <div><label class="field-lbl">🏭 Supplier (optional)</label>
           <select id="ed_jSupplier" class="select-ctrl">${supplierOptionsHtml(item.supplierId)}</select></div>
         <div><label class="field-lbl">Supplier charge ₹ (blank = bill total)</label>
           <input type="number" id="ed_jSuppAmt" class="input-ctrl" value="${escapeHtml(item.supplierAmt || '')}" placeholder="${escapeHtml(item.cost || 0)}"></div>
       </div>`}
-      <div id="ed_tcOutcomeWrap" style="display:block; margin:6px 0;">
-        <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">🛠️ Repairing Status</div>
-        <div class="job-outcome-seg" id="ed_tcOutcomeSeg">
-          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_CANCEL' ? ' active' : ''}" data-v="REPAIR_CANCEL" onclick="setEditTcOutcome('REPAIR_CANCEL')">🚫 Repairing Cancel</button>
-          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_SUCCESS' ? ' active' : ''}" data-v="REPAIR_SUCCESS" onclick="setEditTcOutcome('REPAIR_SUCCESS')">✅ Repairing Successful</button>
-          <button type="button" class="job-outcome-btn mini${item.tcOutcome === 'REPAIR_FAILED' ? ' active' : ''}" data-v="REPAIR_FAILED" onclick="setEditTcOutcome('REPAIR_FAILED')">❌ Repairing Failed</button>
-        </div>
-        <input type="hidden" id="ed_tcOutcome" value="${escapeHtml(item.tcOutcome || '')}">
-      </div>
       <div id="ed_jOutcomeWrap" style="display:${(!_tc && item.svc !== 'DELIVERY') ? 'block' : 'none'}; margin:6px 0;">
         <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">📦 Pickup Outcome</div>
         <div class="job-outcome-seg" id="ed_jOutcomeSeg">
           <button type="button" class="job-outcome-btn${item.outcome === 'READY' ? ' active' : ''}" data-v="READY" onclick="setEditJobOutcome('READY')">✅ Ready</button>
-          <button type="button" class="job-outcome-btn${item.outcome === 'RETURN' ? ' active' : ''}" data-v="RETURN" onclick="setEditJobOutcome('RETURN')">↩️ Return</button>
-          <button type="button" class="job-outcome-btn${item.outcome === 'NO_SOLUTION' ? ' active' : ''}" data-v="NO_SOLUTION" onclick="setEditJobOutcome('NO_SOLUTION')">⛔ No Solution</button>
         </div>
         <input type="hidden" id="ed_jOutcome" value="${escapeHtml(item.outcome || '')}">
       </div>
@@ -8169,7 +8270,7 @@ function openEditModal(type, index) {
       </div>
       <input type="text" id="ed_jPass" class="input-ctrl" style="display:${lt === 'PASSWORD' ? 'block' : 'none'};" placeholder="Phone Password / PIN" value="${lt === 'PASSWORD' ? escapeHtml(item.lockValue || '') : ''}">
       <div style="background:var(--input-bg); border:1px dashed var(--border-line); border-radius:10px; padding:10px; margin-top:6px;">
-        <div style="font-size:12px; font-weight:800; color:var(--accent); margin-bottom:6px;">📷 ${_tc ? 'TC / Service' : 'Device'} Photo</div>
+        <div style="font-size:12px; font-weight:800; color:var(--accent); margin-bottom:6px;">📷 ${_tc ? 'Tc Service' : 'Device'} Photo</div>
         <img id="ed_jPhotoPreview" alt="" src="${item.photo ? escapeHtml(safePhotoSrc(item.photo)) : ''}" style="display:${item.photo ? 'block' : 'none'}; max-width:100%; max-height:160px; border-radius:10px; margin-bottom:8px;">
         <input type="file" accept="image/*" onchange="handleImageFile(this, 'editJob')">
         <button type="button" class="cam-btn" style="margin-top:8px;" onclick="openLiveCamera('editJob')">📸 Take Live Photo (Camera)</button>
@@ -8177,6 +8278,7 @@ function openEditModal(type, index) {
       </div>
     `;
     pendingEditJobPhoto = null;
+    addEditFieldLabels(box, _tc);
     window._edPattern = (lt === 'PATTERN') ? (item.lockValue || '') : '';
     editPadCtl = buildPatternPad(document.getElementById('ed_jPatPad'), window._edPattern, function(seq) {
       window._edPattern = seq;
@@ -8212,6 +8314,9 @@ function submitEditForm() {
   if (activeEditTarget === 'job') {
     const stSel = document.getElementById('ed_jStatus');
     if (stSel && !stSel.value) return showToast('Service status select karna zaroori hai.');
+    const paySel = document.getElementById('ed_jPay'), modeSel0 = document.getElementById('ed_jMode');
+    if (paySel && !paySel.value) return showToast('Payment status select karein (Paid / Unpaid).');
+    if (modeSel0 && !modeSel0.value) return showToast('Payment mode select karein (Cash / Online / UPI).');
     const t = jobsData[activeEditIndex];
     t.name = document.getElementById('ed_jName').value.trim() || t.name;
     t.phone = document.getElementById('ed_jPhone').value.trim();
@@ -8225,7 +8330,7 @@ function submitEditForm() {
     t.svc = document.getElementById('ed_jSvc').value;
     if (document.getElementById('ed_jWarranty')) { applyJobWarrantyFromEdit(t); applyJobDeliveredFromEdit(t); }
     t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
-    t.tcOutcome = (document.getElementById('ed_tcOutcome') && document.getElementById('ed_tcOutcome').value) || '';
+    // v87: Repairing status is no longer edited here; the stored value is left untouched.
     const lk = document.getElementById('ed_jLock').value;
     const lv = (lk === 'PATTERN') ? (window._edPattern || '') : (lk === 'PASSWORD' ? document.getElementById('ed_jPass').value.trim() : '');
     t.lockType = lv ? lk : 'NONE'; t.lockValue = lv;
@@ -8237,6 +8342,8 @@ function submitEditForm() {
       const aEl = document.getElementById('ed_jSuppAmt');
       t.supplierAmt = (aEl && aEl.value !== '') ? Math.max(0, Number(aEl.value) || 0) : 0;
     }
+    if (modeSel0) t.payMode = modeSel0.value;
+    if (!isTcJob(t)) settleDeliveryCashForJob(t); // Delivery: balance goes to Cashbook, nothing left due
     syncServiceSupplierLedger(t); // credit / re-credit / roll back supplier ledger to match this record
     stampEditActor(t);
     safeSave('st_jobs_ios_v3', jobsData); renderJobCards();
@@ -8292,7 +8399,7 @@ function proceedDeleteRecord() {
   }
   if (pendingDeleteType === 'job') {
     const item = jobsData[pendingDeleteIndex];
-    if (item) moveItemToRecycleBin(isTcJob(item) ? 'Tc/Service Sheet' : 'Job Sheet', 'job', `${item.name} (${item.model})`, `Fault: ${item.fault} | Total: ₹${escapeHtml(item.cost)}`, item);
+    if (item) moveItemToRecycleBin(isTcJob(item) ? 'Tc Service Sheet' : 'Job Sheet', 'job', `${item.name} (${item.model})`, `Fault: ${item.fault} | Total: ₹${escapeHtml(item.cost)}`, item);
     if (item) syncServiceSupplierLedger({ id: item.id, pay: 'UNPAID' }); // rollback supplier ledger credit
     jobsData.splice(pendingDeleteIndex, 1); safeSave('st_jobs_ios_v3', jobsData); renderJobCards();
   } else if (pendingDeleteType === 'party') {
@@ -8442,7 +8549,7 @@ function buildJobSlipPdf(job) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(...SUB);
-        doc.text(isTcJob(job) ? 'Attached TC / Service Photo' : 'Attached Device Photo', ML + 46, y + 8);
+        doc.text(isTcJob(job) ? 'Attached Tc Service Photo' : 'Attached Device Photo', ML + 46, y + 8);
         doc.text('Verified at counter check-in.', ML + 46, y + 13);
         y += 38;
       } else {
@@ -8485,7 +8592,7 @@ function buildJobSlipPdf(job) {
 
   const safeCust = (job.name || 'Customer').replace(/[^a-zA-Z0-9_-]/g, '_');
   const safeTok = (job.id || 'Slip').replace(/[^a-zA-Z0-9_-]/g, '_');
-  return { doc, fileName: `SumaiyaTelecom_${isOrderSlip ? 'OrderSlip' : (isTcJob(job) ? 'TcServiceSlip' : 'JobSlip')}_${safeCust}_${safeTok}.pdf` };
+  return { doc, fileName: `SumaiyaTelecom_${isOrderSlip ? 'OrderSlip' : (isTcJob(job) ? 'Tc_Service_Slip' : 'JobSlip')}_${safeCust}_${safeTok}.pdf` };
 }
 
 function downloadJobSlipPdf(index) {
@@ -8776,7 +8883,7 @@ const CAM_HANDLERS = {
 const CAM_TITLES = {
   job: '📸 Damage / Phone Photo',
   editJob: '📸 Repair Photo (Edit)',
-  tc: '📸 Tc/Service Phone Photo',
+  tc: '📸 Tc Service Phone Photo',
   stock: '📸 Spare Part Photo',
   phonedeal: '📸 Phone / ID / Bill Photo',
   ledger: '📸 Bill / Receipt Photo',

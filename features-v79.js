@@ -189,5 +189,5 @@ window.copyJobDetailsToTcService = function () {
   }
   const tc=document.getElementById('tcFormBody');
   if(tc) tc.scrollIntoView({behavior:'smooth',block:'start'});
-  if(typeof showToast==='function') showToast('Job Sheet details copied to TC / Service. Review and save.');
+  if(typeof showToast==='function') showToast('Job Sheet details copied to Tc Service. Review and save.');
 };
