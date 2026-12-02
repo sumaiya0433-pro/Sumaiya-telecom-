@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // =====================================================================
-// SUMAIYA TELECOM — Firestore rules (matches app v77)
+// SUMAIYA TELECOM — Firestore rules (v82: dedicated Orders module + staff permissions)
 // Paste this WHOLE file into Firebase Console > Firestore > Rules > Publish.
 // Do not paste the explanatory text from other notes; only this code.
 // =====================================================================
@@ -44,6 +44,7 @@ service cloud.firestore {
         : key == 'cash' ? 'cash'
         : key == 'parties' ? 'khata'
         : key == 'phoneDeals' ? 'tc'
+        : key == 'orders' ? 'orders'
         : key == 'staff' ? 'staff'
         : 'none';
     }
@@ -54,9 +55,9 @@ service cloud.firestore {
         && request.resource.data.items is list;
     }
 
-    // Staff may write operational modules only (never staff list, recycle bin or settings)
+    // Staff may write permitted operational modules, including the dedicated Orders module (never staff list, recycle bin or settings)
     function staffCanWriteModule(ownerUid, key) {
-      return key in ['jobs', 'stock', 'cash', 'parties', 'phoneDeals']
+      return key in ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'orders']
         && staffHas(ownerUid, modulePerm(key))
         && (
           staffHas(ownerUid, 'canAdd')

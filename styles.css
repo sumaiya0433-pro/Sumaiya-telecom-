@@ -2880,9 +2880,20 @@ body[data-theme="royal-obsidian-gold"] .cloud-card,body[data-theme="royal-obsidi
 .stock-action-row .stk-row-ico { font-size: 14px; line-height: 1; }
 .stock-action-row .stk-row-txt { display: block; max-width: 100%; overflow-wrap: anywhere; }
 .stock-action-row .stk-caret { display: none; }
-.stock-action-row .stk-row-add { background: var(--accent, #0d47a1); color: #fff; border-color: transparent; }
+.stock-action-row .stk-row-add { background: transparent !important; color: var(--text-main, #0f172a) !important; border: 1px solid var(--border-line, #cbd5e1) !important; }
 .stock-action-row .stk-section-toggle[aria-expanded="true"] { outline: 2px solid var(--accent, #0d47a1); outline-offset: -2px; }
 @media (max-width: 380px) {
   .stock-action-row .stk-row-btn { font-size: 8px; height: 52px; padding: 2px 1px; }
   .stock-action-row .stk-row-ico { font-size: 12px; }
 }
+
+/* v79: keep Add Spare visually identical to neighboring Stock action buttons */
+#stockTriggerRow #stockCreateCard { min-width:0; width:100%; }
+#stockTriggerRow #stockCreateCard .stk-row-add { width:100%; height:100%; min-height:42px; border-radius:inherit; font:inherit; box-shadow:none; }
+#stockTriggerRow .stk-row-btn { box-sizing:border-box; }
+
+
+/* v82: Order photo preview on the outer card, matching Job Sheet thumbnails. */
+.order-card-photo-wrap { margin-top:8px; display:flex; justify-content:flex-start; }
+.order-card-photo { width:76px; height:76px; object-fit:cover; border-radius:10px; border:1px solid var(--border-line); cursor:pointer; background:var(--input-bg); }
+.order-card-photo:active { transform:scale(.98); }

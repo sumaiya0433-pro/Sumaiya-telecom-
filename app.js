@@ -100,6 +100,7 @@ const DEFAULT_NAV_OPTIONS = [
   { id: 'staff', label: '🧑‍💼 Staff', visible: true },
   { id: 'stock', label: 'Stock', visible: true },
   { id: 'note', label: '📝 Note', visible: true },
+  { id: 'orders', label: '📦 Order', visible: true },
   { id: 'finance', label: '💰 Finance', visible: true },
   { id: 'cash', label: '🧾 Cashbook', visible: true },
   { id: 'settings', label: '⚙️ Settings', visible: true }
@@ -231,8 +232,9 @@ function hasPerm(permKey) {
   if (!currentRoleContext.isStaff) return true;
   const p = currentRoleContext.permissions || {};
   if (permKey === 'staff') return true; // attendance remains available to every linked staff account
-  // Note + Finance: owner decides per staff member (default off). Full Access does NOT unlock them.
-  if (permKey === 'note' || permKey === 'finance') return (currentRoleContext.permissions || {})[permKey] === true;
+  // Notes and Finance remain owner-only. Orders has its own explicit staff permission.
+  if (permKey === 'note' || permKey === 'finance') return false;
+  if (permKey === 'orders') return p.orders === true || currentRoleContext.accessMode === 'FULL';
   if (currentRoleContext.accessMode === 'FULL') return true; // Full Access staff can do everything
   return p[permKey] === true;
 }
@@ -602,7 +604,7 @@ function renderMainNavBar() {
 
   if (listToRender.length === 0) {
     navBar.innerHTML = `<div style="padding:8px; font-size:12px; color:#ff6b6b; font-weight:700;">No modules allowed for your account. Contact Owner.</div>`;
-    ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'finance', 'cash', 'settings'].forEach(t => {
+    ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'settings'].forEach(t => {
       const p = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
       if (p) p.style.display = 'none';
     });
@@ -1100,11 +1102,12 @@ function applyAllLoadedStateToUI() {
   renderStaffList();
   renderStockCards();
   renderCashCards();
+  if (hasPerm('orders')) { noteSubTab = 'ORDERS'; renderNotePane(); }
   renderRecycleBinList();
   refreshDashboard();
 }
 
-const SNAPSHOT_ARRAY_KEYS = ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'staff', 'recycleBin'];
+const SNAPSHOT_ARRAY_KEYS = ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'orders', 'staff', 'recycleBin'];
 
 function validateSnapshot(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return 'The backup file format is invalid.';
@@ -1234,7 +1237,7 @@ function buildMergedSnapshot(d) {
   const bucket = () => ({ added: 0, updated: 0, kept: 0, skipped: 0 });
   const B = {};
   const m = {};
-  const labels = { jobs: 'Job Sheets', stock: 'Stock', cash: 'Cashbook', parties: 'Khata Parties', phoneDeals: 'Phone Bills', staff: 'Staff', recycleBin: 'Recycle Bin' };
+  const labels = { jobs: 'Job Sheets', stock: 'Stock', cash: 'Cashbook', parties: 'Khata Parties', phoneDeals: 'Phone Bills', orders: 'Orders', staff: 'Staff', recycleBin: 'Recycle Bin' };
   Object.keys(labels).forEach(k => { B[k] = bucket(); });
   B.parties.entries = bucket();
 
@@ -1243,6 +1246,7 @@ function buildMergedSnapshot(d) {
   if (Array.isArray(d.cash)) m.cash = mergeById(cashData, d.cash, deleted, B.cash);
   if (Array.isArray(d.parties)) m.parties = mergeParties(partiesData, d.parties, deleted, B.parties);
   if (Array.isArray(d.phoneDeals)) m.phoneDeals = mergeById(phoneDealsData, d.phoneDeals, deleted, B.phoneDeals);
+  if (Array.isArray(d.orders)) m.orders = mergeById(notesData.orders, d.orders, deleted, B.orders);
   if (Array.isArray(d.staff)) m.staff = mergeById(staffData, d.staff, deleted, B.staff);
   if (Array.isArray(d.recycleBin)) m.recycleBin = mergeById(recycleBinData, d.recycleBin, null, B.recycleBin);
 
@@ -1306,6 +1310,7 @@ function _applyCloudSnapshotInner(d) {
   if (Array.isArray(d.cash)) { cashData = d.cash; localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); }
   if (Array.isArray(d.parties)) { partiesData = d.parties; localStorage.setItem(userKey('st_parties_ios_v3'), JSON.stringify(partiesData)); }
   if (Array.isArray(d.phoneDeals)) { phoneDealsData = d.phoneDeals; localStorage.setItem(userKey('st_phonedeals_v1'), JSON.stringify(phoneDealsData)); }
+  if (Array.isArray(d.orders)) { notesData.orders = d.orders.filter(o => o && o.id); localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData)); }
   if (Array.isArray(d.staff)) {
     staffData = d.staff;
     localStorage.setItem(userKey('st_staff_ios_v3'), JSON.stringify(staffData));
@@ -1352,11 +1357,20 @@ function _applyCloudSnapshotInner(d) {
     localStorage.setItem(getStockCatsKey(), JSON.stringify(stockCategoriesConfig));
     renderStockCategoryUI();
   }
-  if (!currentRoleContext.isStaff && d.notesData && typeof d.notesData === 'object' && !syncLocalDirty) {
-    notesData = normalizeNotesData(d.notesData);
-    localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
-    if (activeTabId === 'note') renderNotePane();
-    if (activeTabId === 'finance') renderFinancePane();
+  if (d.notesData && typeof d.notesData === 'object' && !syncLocalDirty) {
+    if (!currentRoleContext.isStaff) {
+      const moduleOrders = Array.isArray(d.orders) ? d.orders.filter(o => o && o.id) : null;
+      notesData = normalizeNotesData(d.notesData);
+      if (moduleOrders) notesData.orders = moduleOrders;
+      localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
+      if (activeTabId === 'note') renderNotePane();
+      if (activeTabId === 'finance') renderFinancePane();
+    } else if (hasPerm('orders') && Array.isArray(d.notesData.categories)) {
+      notesData.categories = [...new Set(d.notesData.categories.map(c => String(c || '').trim()).filter(Boolean))];
+      if (!notesData.categories.length) notesData.categories = ['General'];
+      localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
+      if (activeTabId === 'orders') renderNotePane();
+    }
   }
   if (typeof d.shopTheme === 'string' && THEME_IDS.includes(d.shopTheme)) {
     shopTheme = d.shopTheme;
@@ -1383,12 +1397,13 @@ const SHOP_MODULES = [
   { key: 'cash',       field: 'cash',       perm: 'cash' },
   { key: 'parties',    field: 'parties',    perm: 'khata' },
   { key: 'phoneDeals', field: 'phoneDeals', perm: 'tc' },   // UI checkbox 'Tc / Service' is saved as 'tc'
+  { key: 'orders',     field: 'orders',     perm: 'orders' },
   { key: 'staff',      field: 'staff',      perm: 'staff' },
   { key: 'recycleBin', field: 'recycleBin', perm: null }   // owner only
 ];
 const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig', 'upiPrefs', 'upiQrBg', 'upiQrBgAt', 'notesData'];
 const OWNER_META_FIELDS = ['shopTheme', 'autoAttendance'];
-const SHOP_LEGACY_FIELDS = SHOP_MODULES.map(m => m.field);
+const SHOP_LEGACY_FIELDS = SHOP_MODULES.filter(m => m.field !== 'orders').map(m => m.field);
 
 function moduleLocalItems(field) {
   switch (field) {
@@ -1397,6 +1412,7 @@ function moduleLocalItems(field) {
     case 'cash': return cashData;
     case 'parties': return partiesData;
     case 'phoneDeals': return phoneDealsData;
+    case 'orders': return Array.isArray(notesData.orders) ? notesData.orders : [];
     case 'staff': return staffData;
     case 'recycleBin': return recycleBinData;
     default: return [];
@@ -1672,6 +1688,8 @@ async function runCloudSync(force) {
             const snap = await tx.get(dataRef);
             let cloud = (snap.exists && Array.isArray((snap.data() || {}).items)) ? snap.data().items : null;
             if (cloud === null && isOwner && Array.isArray(metaCloud[mod.field])) cloud = metaCloud[mod.field]; // old single-document data
+            const legacyOrders = (mod.field === 'orders' && metaCloud.notesData && Array.isArray(metaCloud.notesData.orders)) ? metaCloud.notesData.orders : null;
+            if (cloud === null && legacyOrders) cloud = legacyOrders; // v81 legacy orders migration
             if (mod.field === 'recycleBin' && Array.isArray(cloud)) cloud = normalizeBinIds(cloud.map(x => (x && typeof x === 'object') ? { ...x } : x));
             // Permanently deleted Recycle Bin items: drop them from cloud AND stale local copies, so they never come back
             let purgeIds = [];
@@ -1687,6 +1705,12 @@ async function runCloudSync(force) {
             }
             let m;
             if (cloud === null) m = local.slice();                    // first save of this module
+            else if (mod.field === 'orders' && !base && legacyOrders) {
+              // One-time v81 -> v82 migration: union by ID, local version wins for matching IDs; do not lose offline owner edits.
+              const orderMap = new Map(cloud.filter(validRec).map(x => [String(x.id), x]));
+              local.filter(validRec).forEach(x => orderMap.set(String(x.id), x));
+              m = Array.from(orderMap.values());
+            }
             else if (!base) m = mergeRecords(mod.field, {}, local, cloud, me); // first sync on this device: union (local-only records ko kho nahi dete)
             else if (mod.field !== 'recycleBin' && local.length === 0 && cloud.length >= 3 && Object.keys(base).length >= 3) {
               // Local list achanak khali + cloud me data: storage corrupt/clear hua ho sakta hai. Cloud se delete mat karo, cloud se wapas lo.
@@ -1778,13 +1802,16 @@ async function runCloudSync(force) {
 
     // Meta (clock, menu, stock categories): local wins when edited on this device, else take cloud's
     // Owner-only meta (theme, auto attendance): sirf owner likhta hai, staff hamesha cloud ki value leta hai
-    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, notesData, ...buildUpiSharedForCloud() };
+    // Orders now sync in their own data/orders module. Keep legacy root notesData.orders only as a one-time migration source; never duplicate photos/order payloads in the root metadata document.
+    const notesMetaForCloud = { ...notesData, orders: [] };
+    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, notesData: notesMetaForCloud, ...buildUpiSharedForCloud() };
     const canWriteMeta = isOwner || (!!(currentRoleContext.permissions && currentRoleContext.permissions.settings) && !!(currentRoleContext.permissions && currentRoleContext.permissions.canEdit));
     const ownerMeta = {};
     if (isOwner && shopTheme && (shopThemeDirty || metaCloud.shopTheme === undefined)) ownerMeta.shopTheme = shopTheme;
     if (isOwner && (autoAttDirty || (metaCloud.autoAttendance === undefined && autoAttendanceOn))) ownerMeta.autoAttendance = !!autoAttendanceOn;
     const metaPatch = {};
-    if (wasDirty && isOwner) {
+    const needsOrdersMetaCleanup = !!(isOwner && metaCloud.notesData && Array.isArray(metaCloud.notesData.orders) && metaCloud.notesData.orders.length && Array.isArray(merged.orders));
+    if ((wasDirty || needsOrdersMetaCleanup) && isOwner) {
       try {
         const meta = { updatedAt: now, ...cleanForCloud(metaLocal), ...ownerMeta };
         if (isOwner) { meta.ownerEmail = currentUser.email; meta.ownerName = currentUser.name; }
@@ -2487,6 +2514,7 @@ function buildFullDataSnapshot() {
     cash: cashData,
     parties: partiesData,
     phoneDeals: phoneDealsData,
+    orders: notesData.orders,
     staff: staffData,
     recycleBin: recycleBinData,
     clockPrefs,
@@ -3049,7 +3077,7 @@ function switchTab(tab, fromSystem) {
   if (!fromSystem) _userNavigated = true;
   const _prevTab = activeTabId;
   activeTabId = tab;
-  const tabs = ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'finance', 'cash', 'settings'];
+  const tabs = ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'settings'];
   tabs.forEach(t => {
     const pane = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
     const btn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1) + 'Btn');
@@ -3061,7 +3089,8 @@ function switchTab(tab, fromSystem) {
   if (tab === 'tc') renderJobCards();
   if (tab === 'staff') renderStaffList();
   if (tab === 'stock') { renderStockCategoryUI(); renderStockCards(); }
-  if (tab === 'note') renderNotePane();
+  if (tab === 'note') { noteSubTab = 'NOTES'; renderNotePane(); }
+  if (tab === 'orders') { noteSubTab = 'ORDERS'; renderNotePane(); }
   if (tab === 'finance') renderFinancePane();
   if (tab === 'cash') renderCashCards();
   if (tab === 'settings') { renderRecycleBinList(); try { syncSettingsTopCard(); } catch (e) {} }
@@ -3169,7 +3198,7 @@ function editTcSvcChanged() {
 // =========================================================
 const STAFF_PERM_MODULE_LABELS = {
   jobs: '📋 Job Sheets', tc: '🛠️ Tc / Service', khata: '👥 Khata Ledger', stock: '📦 Stock Inventory',
-  cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin', phones: '📱 Phone Bill', note: '📝 Note', finance: '💰 Finance'
+  cash: '💰 Cashbook', staff: '🧑‍💼 Staff View', settings: '⚙️ Settings / Bin', phones: '📱 Phone Bill', orders: '📦 Order'
 };
 function renderStaffPermGrid(current) {
   const grid = document.getElementById('permModulesGrid');
@@ -3195,9 +3224,9 @@ function readStaffPermGrid(base) {
 }
 
 // =========================================================
-// NOTE & ORDERS SECTION (owner only) + FINANCE MANAGEMENT (LOANS, INVESTMENTS & EXPENSES)
-// Local key st_notes_v1 -> { categories, notes, orders, finance, investments, expenses }
-// Cloud: shop root meta field 'notesData' (owner writes; staff never sees these tabs)
+// NOTES + SEPARATE ORDERS SECTION + FINANCE MANAGEMENT (LOANS, INVESTMENTS & EXPENSES)
+// Backward-compatible local key st_notes_v1 -> { categories, notes, orders, finance, investments, expenses }.
+// v82: Orders sync through data/orders; notes/categories/finance metadata remains owner-managed.
 // =========================================================
 let notesData = { categories: ['General'], notes: [], orders: [], finance: [], investments: [], expenses: [] };
 let notesActiveCat = 'ALL';
@@ -3206,6 +3235,7 @@ let financeSubTab = 'LOANS'; // 'LOANS' | 'INVESTMENTS' | 'EXPENSES'
 let activeNoteId = null;
 let activeFinanceId = null;
 let activeInvestmentId = null;
+let pendingOrderPhoto = null; // null = unchanged for edit, '' = removed, data URL = new image
 
 function normalizeNotesData(x) {
   const src = (x && typeof x === 'object') ? x : {};
@@ -3249,24 +3279,14 @@ function saveNotesData() { safeSave('st_notes_v1', notesData); }
 function finMoney(v) { return (Number(v) || 0).toLocaleString('en-IN'); }
 
 function toggleNoteCatDrawer() {
-  const el = document.getElementById('noteCatDrawer');
-  if (!el) return;
+  const el = document.getElementById(noteSubTab === 'ORDERS' ? 'orderCatDrawer' : 'noteCatDrawer');
+  if (!el || noteSubTab !== 'ORDERS') return;
   el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
 }
 
 function switchNoteSubTab(sub) {
-  noteSubTab = (sub === 'ORDERS') ? 'ORDERS' : 'NOTES';
-  const bN = document.getElementById('subTabNotesBtn');
-  const bO = document.getElementById('subTabOrdersBtn');
-  const addBtn = document.getElementById('btnNoteTabAdd');
-  const catBtn = document.getElementById('btnNoteTabCat');
-  const catDrawer = document.getElementById('noteCatDrawer');
-  if (bN) bN.classList.toggle('active', noteSubTab === 'NOTES');
-  if (bO) bO.classList.toggle('active', noteSubTab === 'ORDERS');
-  if (addBtn) addBtn.innerText = noteSubTab === 'ORDERS' ? '➕ Add Order' : '➕ Add Note';
-  if (catBtn) catBtn.style.display = noteSubTab === 'ORDERS' ? '' : 'none';
-  if (catDrawer && noteSubTab === 'NOTES') catDrawer.style.display = 'none';
-  renderNotePane();
+  // Backward-compatible bridge for old bookmarks/buttons; the UI now uses two top-level modules.
+  return switchTab(sub === 'ORDERS' ? 'orders' : 'note');
 }
 
 function pickPhoneContactForOrder() {
@@ -3291,22 +3311,26 @@ function getOrderStatusBadgeStyle(status) {
 }
 
 function renderNotePane() {
-  const catBar = document.getElementById('noteCatBar');
-  const list = document.getElementById('noteList');
-  if (!catBar || !list) return;
+  const isOrders = (noteSubTab === 'ORDERS');
+  const catBar = document.getElementById(isOrders ? 'orderCatBar' : 'noteCatBar');
+  const list = document.getElementById(isOrders ? 'orderList' : 'noteList');
+  if (!list || (isOrders && !catBar)) return;
 
   const nCnt = document.getElementById('noteTabCount');
   const oCnt = document.getElementById('orderTabCount');
   if (nCnt) nCnt.innerText = String(notesData.notes.length);
   if (oCnt) oCnt.innerText = String(notesData.orders.length);
 
-  const isOrders = (noteSubTab === 'ORDERS');
   const sourceArr = isOrders ? notesData.orders : notesData.notes;
   const cats = notesData.categories;
   if (notesActiveCat !== 'ALL' && !cats.includes(notesActiveCat)) notesActiveCat = 'ALL';
 
-  const catBtn = document.getElementById('btnNoteTabCat');
+  const catBtn = document.getElementById('btnOrderTabCat');
   if (catBtn) catBtn.style.display = isOrders ? '' : 'none';
+  const addOrderBtn = document.getElementById('btnAddOrder');
+  if (addOrderBtn) addOrderBtn.style.display = (isOrders && hasPerm('canAdd')) ? '' : 'none';
+  const catManageRow = document.getElementById('orderCategoryManageRow');
+  if (catManageRow) catManageRow.style.display = (isOrders && !currentRoleContext.isStaff) ? 'flex' : 'none';
 
   if (isOrders) {
     catBar.innerHTML = `<button type="button" class="chip-btn${notesActiveCat === 'ALL' ? ' active' : ''}" onclick="selectNoteCat('ALL')">All (${sourceArr.length})</button>` +
@@ -3314,7 +3338,7 @@ function renderNotePane() {
         const cnt = sourceArr.filter(n => n.cat === c).length;
         return `<button type="button" class="chip-btn${notesActiveCat === c ? ' active' : ''}" data-cat="${escapeHtml(c)}" onclick="selectNoteCat(this.dataset.cat)">${escapeHtml(c)} (${cnt})</button>`;
       }).join('');
-  } else {
+  } else if (catBar) {
     catBar.innerHTML = '';
   }
 
@@ -3357,12 +3381,13 @@ function renderNotePane() {
             ${(hasTot && dueVal > 0) ? '⚠️ Due: <b style="color:#f87171;">₹' + escapeHtml(finMoney(dueVal)) + '</b> &bull; ' : ''}
             📂 ${escapeHtml(o.cat || 'General')} &bull; 📅 ${escapeHtml(o.date || '—')} ${o.time ? '&bull; 🕒 ' + escapeHtml(o.time) : ''}
           </div>
+          ${o.photo ? `<div class="order-card-photo-wrap"><img class="order-card-photo" src="${escapeHtml(safePhotoSrc(o.photo))}" data-src="${escapeHtml(safePhotoSrc(o.photo))}" data-title="${escapeHtml(custName + ' - Order')}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Order attachment"></div>` : ''}
           <div class="btn-bar" style="margin-top:8px;">
             <button type="button" class="btn-slip" onclick="sendOrderSlipSms('${o.id}')">🧾 Slip (SMS)</button>
             ${orderWaBtnsHtml(o)}
             <button type="button" class="btn-slip" style="background:#25D366;" onclick="shareOrderSlipPdfWhatsApp('${o.id}')">📲 WhatsApp PDF</button>
-            <button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>
-            <button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>
+            ${hasPerm('canEdit') ? `<button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>` : ''}
+            ${hasPerm('canDelete') ? `<button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>` : ''}
           </div>
         </div>`;
     }).join('');
@@ -3391,6 +3416,31 @@ function renderNotePane() {
   }).join('');
 }
 
+
+// Order photo attachment: compress before storing so cards and cloud sync remain lightweight.
+async function handleOrderPhotoFile(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  if (!/^image\//i.test(file.type || '')) { showToast('Please select an image file.'); input.value = ''; return; }
+  try {
+    const raw = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
+    const img = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = raw; });
+    const scale = Math.min(1, 1100 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    pendingOrderPhoto = canvas.toDataURL('image/jpeg', 0.76);
+    const preview = document.getElementById('orderPhotoPreview'); const wrap = document.getElementById('orderPhotoPreviewWrap');
+    if (preview) preview.src = pendingOrderPhoto; if (wrap) wrap.style.display = 'block';
+    showToast('Order photo attached.');
+  } catch (err) { console.error('Order photo error', err); showToast('Could not load this photo. Please try another image.'); }
+}
+function removeOrderPhoto() {
+  pendingOrderPhoto = '';
+  const preview = document.getElementById('orderPhotoPreview'); const wrap = document.getElementById('orderPhotoPreviewWrap');
+  if (preview) preview.removeAttribute('src'); if (wrap) wrap.style.display = 'none';
+  const gallery = document.getElementById('orderGalleryPhoto'); if (gallery) gallery.value = '';
+  const camera = document.getElementById('orderCameraPhoto'); if (camera) camera.value = '';
+}
 
 // Order receipt uses the exact same A5 PDF layout and shop branding as Job Sheets.
 function orderAsSlipJob(order) {
@@ -3426,6 +3476,7 @@ async function shareOrderSlipPdfWhatsApp(orderId) {
 function selectNoteCat(cat) { notesActiveCat = cat; renderNotePane(); }
 
 function addNoteCategory() {
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Only the owner can manage Order categories.');
   const inp = document.getElementById('noteNewCatInput');
   const name = ((inp && inp.value) || '').trim();
   if (!name) return showToast('Enter a category name.');
@@ -3439,6 +3490,7 @@ function addNoteCategory() {
 }
 
 function deleteActiveNoteCategory() {
+  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Only the owner can manage Order categories.');
   if (notesActiveCat === 'ALL') return showToast('Select a category first.');
   const usedNotes = notesData.notes.filter(n => n.cat === notesActiveCat).length;
   const usedOrders = notesData.orders.filter(n => n.cat === notesActiveCat).length;
@@ -3453,8 +3505,12 @@ function deleteActiveNoteCategory() {
 }
 
 function openNoteForm(id) {
-  if (currentRoleContext && currentRoleContext.isStaff) return showToast('Read-only access.');
   const isOrder = (noteSubTab === 'ORDERS');
+  if (isOrder) {
+    if (!hasPerm('orders')) return showToast('Order access is not enabled for your account.');
+    if (id && !hasPerm('canEdit')) return showToast('Owner has not enabled Edit permission.');
+    if (!id && !hasPerm('canAdd')) return showToast('Owner has not enabled Add permission.');
+  } else if (currentRoleContext && currentRoleContext.isStaff) return showToast('Notes are available to the owner only.');
   const arr = isOrder ? notesData.orders : notesData.notes;
   const n = id ? arr.find(x => x.id === id) : null;
   activeNoteId = n ? n.id : null;
@@ -3470,6 +3526,14 @@ function openNoteForm(id) {
   const defaultCat = n ? n.cat : ((notesActiveCat !== 'ALL' && cats.includes(notesActiveCat)) ? notesActiveCat : cats[0]);
 
   if (isOrder) {
+    pendingOrderPhoto = null;
+    const photoWrap = document.getElementById('orderPhotoPreviewWrap');
+    const photoImg = document.getElementById('orderPhotoPreview');
+    const savedPhoto = n && n.photo ? safePhotoSrc(n.photo) : '';
+    if (photoImg) photoImg.src = savedPhoto;
+    if (photoWrap) photoWrap.style.display = savedPhoto ? 'block' : 'none';
+    const gallery = document.getElementById('orderGalleryPhoto'); if (gallery) gallery.value = '';
+    const camera = document.getElementById('orderCameraPhoto'); if (camera) camera.value = '';
     const oSel = document.getElementById('orderCat');
     if (oSel) {
       oSel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
@@ -3502,6 +3566,8 @@ function closeNoteForm() {
 }
 function saveNoteForm() {
   if (noteSubTab === 'ORDERS') {
+    if (!hasPerm('orders')) return showToast('Order access is not enabled.');
+    if (activeNoteId ? !hasPerm('canEdit') : !hasPerm('canAdd')) return showToast('Your account does not have permission for this action.');
     const custName = document.getElementById('orderCustName').value.trim();
     const custPhone = document.getElementById('orderCustPhone').value.trim();
     const items = document.getElementById('orderItems').value.trim();
@@ -3522,7 +3588,8 @@ function saveNoteForm() {
       totalAmount: totalRaw === '' ? '' : Math.max(0, Number(totalRaw) || 0),
       advanceAmount: advRaw === '' ? '' : Math.max(0, Number(advRaw) || 0),
       status,
-      cat
+      cat,
+      ...(pendingOrderPhoto !== null ? { photo: pendingOrderPhoto || '' } : {})
     };
 
     if (activeNoteId) {
@@ -3568,6 +3635,8 @@ function saveNoteForm() {
   renderNotePane();
 }
 function deleteNoteItem(id) {
+  const isOrderAction = noteSubTab === 'ORDERS';
+  if (isOrderAction ? (!hasPerm('orders') || !hasPerm('canDelete')) : (currentRoleContext && currentRoleContext.isStaff)) return showToast('Your account does not have Delete permission.');
   const arr = (noteSubTab === 'ORDERS') ? notesData.orders : notesData.notes;
   const n = arr.find(x => x.id === id);
   if (!n) return;

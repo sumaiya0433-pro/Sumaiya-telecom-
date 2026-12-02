@@ -488,30 +488,32 @@
     <div class="items-container" id="stockItemsList"></div>
   </main>
 
-  <!-- TAB: NOTES & ORDERS (owner only) -->
+  <!-- TAB: NOTES (notes only; order data remains stored separately in notesData.orders) -->
   <main id="paneNote" style="display: none;">
     <div class="note-compact-shell">
+      <div class="note-gloss-bar" style="justify-content:flex-end;">
+        <button type="button" class="note-gloss-btn primary" onclick="openNoteForm(null)">➕ Add Note</button>
+      </div>
+      <div class="items-container" id="noteList" style="margin-top:8px;"></div>
+    </div>
+  </main>
+
+  <!-- TAB: ORDERS (categories and Add Order live only here) -->
+  <main id="paneOrders" style="display: none;">
+    <div class="note-compact-shell">
       <div class="note-gloss-bar">
-        <button type="button" class="note-gloss-btn active" id="btnNoteTabCat" onclick="toggleNoteCatDrawer()">📂 Category</button>
-        <button type="button" class="note-gloss-btn primary" id="btnNoteTabAdd" onclick="openNoteForm(null)">➕ Add Note</button>
-        <button type="button" class="note-gloss-btn" id="btnNoteTabOrders" onclick="switchNoteSubTab('ORDERS')">📦 Orders</button>
+        <button type="button" class="note-gloss-btn active" id="btnOrderTabCat" onclick="toggleNoteCatDrawer()">📂 Category</button>
+        <button type="button" class="note-gloss-btn primary" id="btnAddOrder" onclick="openNoteForm(null)">➕ Add Order</button>
       </div>
-
-      <div class="note-subtab-strip">
-        <button type="button" class="note-subtab active" id="subTabNotesBtn" onclick="switchNoteSubTab('NOTES')">📝 Notes (<span id="noteTabCount">0</span>)</button>
-        <button type="button" class="note-subtab" id="subTabOrdersBtn" onclick="switchNoteSubTab('ORDERS')">📦 Orders (<span id="orderTabCount">0</span>)</button>
-      </div>
-
-      <div id="noteCatDrawer" class="note-cat-drawer" style="display:none;">
-        <div id="noteCatBar" class="filter-chips" style="margin-bottom:8px; flex-wrap:wrap;"></div>
-        <div style="display:flex; gap:6px; align-items:center;">
+      <div id="orderCatDrawer" class="note-cat-drawer" style="display:none;">
+        <div id="orderCatBar" class="filter-chips" style="margin-bottom:8px; flex-wrap:wrap;"></div>
+        <div id="orderCategoryManageRow" style="display:flex; gap:6px; align-items:center;">
           <input type="text" id="noteNewCatInput" class="input-ctrl" style="margin-bottom:0; padding:6px 10px; font-size:12px;" placeholder="New category name" onkeydown="if(event.key==='Enter') addNoteCategory()">
           <button type="button" class="note-gloss-btn primary" onclick="addNoteCategory()">➕ Add</button>
           <button type="button" class="note-gloss-btn danger" onclick="deleteActiveNoteCategory()">🗑️</button>
         </div>
       </div>
-
-      <div class="items-container" id="noteList" style="margin-top:8px;"></div>
+      <div class="items-container" id="orderList" style="margin-top:8px;"></div>
     </div>
   </main>
 
@@ -1986,7 +1988,7 @@
       </div>
       <input type="file" id="orderGalleryPhoto" accept="image/*" style="display:none" onchange="handleOrderPhotoFile(this)">
       <input type="file" id="orderCameraPhoto" accept="image/*" capture="environment" style="display:none" onchange="handleOrderPhotoFile(this)">
-      <div id="orderPhotoPreviewWrap" style="display:none;margin-bottom:10px;"><img id="orderPhotoPreview" style="max-width:100%;max-height:150px;border-radius:10px;object-fit:contain"><button type="button" class="btn-customize-mini" onclick="removeOrderPhoto()">Remove Photo</button></div>
+      <div id="orderPhotoPreviewWrap" style="display:none;margin-bottom:10px;"><img id="orderPhotoPreview" alt="Order photo preview" style="max-width:100%;max-height:150px;border-radius:10px;object-fit:contain"><button type="button" class="btn-customize-mini" onclick="removeOrderPhoto()">Remove Photo</button></div>
       <div>
         <label class="field-lbl">Category</label>
         <select id="orderCat" class="select-ctrl"></select>
@@ -2223,5 +2225,6 @@
 </section>
 
 <script src="features-v79.js"></script>
+  <script src="features-v80.js"></script>
 </body>
 </html>

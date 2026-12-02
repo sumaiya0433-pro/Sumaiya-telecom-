@@ -1,7 +1,7 @@
 {
   "name": "Sumaiya Telecom",
   "short_name": "Sumaiya",
-  "description": "Sumaiya Telecom shop management: jobs, Khata, stock, staff and cashbook.",
+  "description": "Sumaiya Telecom shop management: jobs, orders, Khata, stock, staff and cashbook.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

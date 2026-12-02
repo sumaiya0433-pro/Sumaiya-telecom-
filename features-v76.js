@@ -273,6 +273,8 @@ function ensureNoteFormPhotoRow() {
   });
   wrap('saveNoteForm', orig => function () {
     const isOrder = noteSubTab === 'ORDERS';
+    if (isOrder && (!hasPerm('orders') || (activeNoteId ? !hasPerm('canEdit') : !hasPerm('canAdd')))) return;
+    if (!isOrder && currentRoleContext && currentRoleContext.isStaff) return;
     const arr = isOrder ? notesData.orders : notesData.notes;
     const editingId = activeNoteId;
     const beforeIds = new Set(arr.map(x => x.id));

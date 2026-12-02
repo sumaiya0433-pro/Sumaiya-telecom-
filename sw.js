@@ -1,6 +1,6 @@
 /* Sumaiya Telecom PWA service worker — offline app shell + safe static asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v77-shell';
+const CACHE_VERSION = 'sumaiya-telecom-v82-shell';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,8 @@ const APP_SHELL = [
   './features-v73.js',
   './features-v74.js',
   './features-v76.js',
+  './features-v79.js',
+  './features-v80.js',
   './styles.css',
   './manifest.json',
   './icons/icon-192x192.png',
@@ -34,7 +36,7 @@ const STATIC_CDN_HOSTS = new Set([
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_VERSION);
-    await cache.addAll(APP_SHELL);
+    await Promise.all(APP_SHELL.map(url => fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(url); return cache.put(url, r); })));
     // Best-effort CDN pre-cache: failures must not prevent the app shell from installing.
     await Promise.allSettled(CDN_PRECACHE.map(async url => {
       const controller = new AbortController();
@@ -90,7 +92,12 @@ self.addEventListener('fetch', event => {
       event.respondWith(networkFirst(request, './index.html'));
       return;
     }
-    if (/\.(?:js|css|json|png|svg|woff2?)$/i.test(url.pathname)) {
+    // App code and styles: network-first so every phone gets the latest deploy (cache only when offline)
+    if (/\.(?:js|css)$/i.test(url.pathname)) {
+      event.respondWith(networkFirst(request));
+      return;
+    }
+    if (/\.(?:json|png|svg|woff2?)$/i.test(url.pathname)) {
       event.respondWith(cacheFirst(request));
       return;
     }

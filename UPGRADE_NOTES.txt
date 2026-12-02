@@ -430,3 +430,61 @@ Review these in the Firebase Console before a staff test.
   and the page scrolls to the search box if it had scrolled out of view.
 - Clearing the search (X or deleting the text) restores all controls.
 - Staff Add Spare hiding (stockCreateCard) is kept.
+
+=== v78 — Staff devices get the latest app ===
+- Service worker: app code (.js/.css) is now network-first, so each online load fetches the newest deploy.
+  Previously cache-first meant staff phones kept running old app.js (old staff cash payload was rejected by the new rules).
+- Install step fetches the shell with no-cache. Cache version bumped to v78 and old caches are removed on activate.
+- Staff, one time: fully close the app/browser tab and reopen it online (or Settings > Site settings > Clear data for the app URL).
+
+
+=== v79 — Order payments/photos, staff Logout permission and workflow helpers ===
+Files: index.html, app.js, styles.css, features-v79.js, sw.js. No Firestore Rules migration.
+
+1. Staff permissions: added a per-staff Logout toggle. Staff logout is blocked when the owner
+   has disabled that permission; the owner can change it from Staff Management.
+2. Edit Order: added Cash / Online payment mode and payment date.
+   - New/increased advance amount creates a dated Cashbook IN transaction with the selected mode.
+   - Complete Order records the outstanding amount (total minus recorded advance) once.
+   - Generated entries have stable order-based IDs to avoid duplicate creation on repeated saves.
+3. Edit Order: attach from Gallery or capture with the camera; images are resized to max 800px
+   and JPEG-compressed before saving to the order record. Existing photo can be previewed/removed.
+4. Stock Add Spare uses the same action-row button sizing and visual treatment as adjacent controls.
+5. Supplier Khata PDF: RETURN transactions are clearly labelled in amber as "RETURN" in the
+   transaction detail row. Existing RETURN ledger balance logic remains unchanged.
+6. Job Sheets: "Copy to TC Service" copies customer, phone, model, fault, total, advance, date
+   and time into the TC/Service form; review and save the copied form.
+7. TC/Service Collect -> Supplier Khata GOT integration was already present in v76 and is retained:
+   collect creates/updates the linked supplier due; GAVE/RETURN entries settle it automatically.
+
+Deployment:
+- Upload all files from this ZIP together (including features-v79.js).
+- Publish the updated service worker with the app. Reload each device online once.
+- Verify order advance/completion entries and ensure each order payment appears only once.
+- Verify Logout toggle with a restricted staff login.
+
+============================================================
+VERSION 81 — SEPARATE NOTE AND ORDER MODULES
+============================================================
+- Removed the Orders switch/button and Category control from the Note screen. Note now displays only Notes and Add Note.
+- Added a dedicated top-level Order navigation module containing Category management and Add Order.
+- Existing notesData.categories and notesData.orders arrays remain in the same local st_notes_v1 and cloud notesData record. No destructive migration, record recreation, ID change, or financial-entry rewrite is performed.
+- Existing Order form, photos, supplier association, order Cashbook integration, payment-mode handling, and idempotency markers remain in their existing feature modules.
+- Added orders to the default navigation configuration. Existing saved menu configurations are backward-compatibly extended by insertMissingNavDefaults.
+- Updated PWA cache version to v81 and included the existing v80 feature script in the offline app shell.
+- Static regression tests: test_v79.js and test_v81.js.
+
+
+=== SUMAIYA TELECOM v82 UPDATE ===
+1. Order cards now show an attached photo thumbnail on the outer card; tapping it opens the existing full-screen photo viewer.
+2. Order edit/add form gallery and camera inputs are wired, with image resizing/compression before local save and cloud sync. Existing order photos remain untouched unless explicitly replaced or removed.
+3. Orders now use the dedicated Firestore module data/orders with staff permission key `orders`. Existing orders in legacy root notesData.orders are automatically imported by the owner on first cloud sync; order IDs and existing financial fields are preserved. The root notesData metadata no longer duplicates order photo payloads.
+4. Staff Order access follows the explicit Order module permission and canAdd/canEdit/canDelete flags. Staff can read and work on Orders when granted; Notes and Finance remain owner-only. Order categories remain owner-managed; staff can filter/use existing categories. For staff order payments to be posted to Cashbook, also grant Cashbook + Add permission; staff entries are appended to cash_entries and cannot edit/delete old entries.
+5. Stock > Add Spare button is now transparent with matching border/text styling, no solid fill.
+
+DEPLOYMENT v82:
+- Upload all files from the ZIP together.
+- Publish the included firestore.rules so the new `orders` data module can be read/written by staff with the `orders` permission and an enabled CRUD permission.
+- Sign in once as Owner while online and wait for Cloud Synced to migrate existing orders from the old notesData field into data/orders.
+- Then enable Order + required Add/Edit/Delete permissions for each staff member and test using a staff login.
+- Keep a backup before deployment; no old orders are intentionally deleted.

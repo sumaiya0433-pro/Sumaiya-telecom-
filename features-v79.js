@@ -58,8 +58,9 @@
   };
 
   const originalSaveNoteForm = window.saveNoteForm;
-  window.saveNoteForm = function () {
+  window.saveNoteForm = async function () {
     if (typeof noteSubTab !== 'undefined' && noteSubTab === 'ORDERS') {
+      if (typeof hasPerm === 'function' && (!hasPerm('orders') || (activeNoteId ? !hasPerm('canEdit') : !hasPerm('canAdd')))) return;
       const wasEditing = !!activeNoteId;
       const orderId = activeNoteId;
       const oldOrder = wasEditing ? notesData.orders.find(x => x.id === orderId) : null;
@@ -76,14 +77,13 @@
       const adv = Math.max(0, Number(saved.advanceAmount) || 0);
       const delta = Math.max(0, adv - oldLogged);
       if (delta > 0) {
-        addOrderCashEntry(saved, delta, paymentMode, paymentDate, 'Advance');
-        saved.advanceCashLogged = oldLogged + delta;
+        const logged = await addOrderCashEntry(saved, delta, paymentMode, paymentDate, 'Advance');
+        if (logged) saved.advanceCashLogged = oldLogged + delta;
       }
       if (saved.status === 'Complete Order' && !saved.completionCashLogged) {
         const due = Math.max(0, (Number(saved.totalAmount) || 0) - adv);
-        if (due > 0) addOrderCashEntry(saved, due, paymentMode, paymentDate, 'Order completion');
-        saved.completionCashLogged = true;
-        saved.completionCashAmount = due;
+        const logged = due > 0 ? await addOrderCashEntry(saved, due, paymentMode, paymentDate, 'Order completion') : true;
+        if (logged) { saved.completionCashLogged = true; saved.completionCashAmount = due; }
       }
       if (typeof saveNotesData === 'function') saveNotesData();
       if (typeof pushShopDataToFirebaseCloud === 'function') pushShopDataToFirebaseCloud();
@@ -93,10 +93,12 @@
     return originalSaveNoteForm();
   };
 
-  function addOrderCashEntry(order, amount, mode, date, label) {
-    if (!Array.isArray(cashData) || amount <= 0) return;
+  async function addOrderCashEntry(order, amount, mode, date, label) {
+    if (amount <= 0) return true;
     const id = `ORD_${order.id}_${label === 'Advance' ? 'ADV' : 'DONE'}`;
-    if (cashData.some(x => x.id === id)) return;
+    const isStaff = !!(currentRoleContext && currentRoleContext.isStaff);
+    if (!Array.isArray(cashData)) cashData = [];
+    if (cashData.some(x => x && x.id === id)) return true;
     const entry = {
       id, date, time: getCurrentTime12H(), type: 'IN',
       mode: mode === 'ONLINE' ? 'ONLINE' : 'CASH',
@@ -104,13 +106,41 @@
       desc: `Order ${label}: ${order.custName || ''} • ${order.items || ''}`,
       source: 'ORDER_PAYMENT', orderId: order.id
     };
-    if (typeof currentActorStamp === 'function' && !(currentRoleContext && currentRoleContext.isStaff)) {
-      Object.assign(entry, currentActorStamp());
+    if (isStaff) {
+      // Staff order payments must use the append-only cash_entries collection; never try to rewrite the owner cash list.
+      if (typeof hasPerm !== 'function' || !hasPerm('cash') || !hasPerm('canAdd')) {
+        if (typeof showToast === 'function') showToast('Order saved, but Cashbook entry needs Cashbook + Add permission for this staff account.');
+        return false;
+      }
+      if (typeof fbDb === 'undefined' || !fbDb || !activeShopOwnerUid || !currentUser) {
+        if (typeof showToast === 'function') showToast('Order saved locally; Cashbook sync is not connected.');
+        return false;
+      }
+      entry.ownerUid = activeShopOwnerUid;
+      entry.staffUid = currentUser.uid;
+      entry.staffEmail = (currentUser.email || '').toLowerCase();
+      entry.staffName = (currentRoleContext.staffName || currentUser.name || 'Staff');
+      entry.createdAt = new Date().toISOString();
+      try {
+        const ref = fbDb.collection('sumaiya_telecom_shops').doc(activeShopOwnerUid).collection('cash_entries').doc(id);
+        await fbDb.runTransaction(async tx => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) tx.set(ref, cleanForCloud(entry));
+        });
+        if (typeof showToast === 'function') showToast(`${label} added to Cashbook (${entry.mode}).`);
+        return true;
+      } catch (err) {
+        console.error('Order Cashbook entry failed:', err);
+        if (typeof showToast === 'function') showToast('Order saved, but Cashbook entry failed (' + ((err && err.code) || 'unknown') + '). Check Cashbook permission / Firestore Rules.');
+        return false;
+      }
     }
+    if (typeof currentActorStamp === 'function') Object.assign(entry, currentActorStamp());
     cashData.unshift(entry);
     safeSave('st_cash_ios_v3', cashData);
     if (typeof renderCashCards === 'function') renderCashCards();
     if (typeof refreshDashboard === 'function') refreshDashboard();
+    return true;
   }
 
   // The owner controls whether the Logout action is enabled for each staff account.
