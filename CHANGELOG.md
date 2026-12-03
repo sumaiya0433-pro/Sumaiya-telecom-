@@ -1,3 +1,6 @@
+## v99 (2026-12-04)
+- **Script Filename Fix (`index.html`):** Fixed the `<script src="features-v96.js">` tag in `index.html` (which had been accidentally renamed to `features-v98.js`), restoring the `🤖 AI Assistant` floating button, Settings ON/OFF toggle switch, and `🤖 Open AI Assistant Now` button.
+
 ## v98 (2026-12-04)
 - **AI Assistant Button Visibility Fix:** Fixed floating `🤖 AI Assistant` button visibility check using `#mainAppShell` login state detection so toggling ON/OFF in **Settings → 6. Customize** immediately shows or hides the button, and added a direct **`🤖 Open AI Assistant Now`** button inside Settings.
 
