@@ -179,6 +179,7 @@
         </svg><span>CLTR</span></button>
       <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 <span class="hb-long">Quick Search</span><span class="hb-short">Search</span></button>
     </div>
+  <div id="headerClock" class="hdr-clock hc-pill" style="display:none;"></div>
   </header>
 
   <div id="quickSearchPanel" class="qs-panel" style="display:none;">
@@ -263,7 +264,22 @@
       <div class="mini-row"><span class="mini-lbl">Payment</span>
         <div class="mini-seg" id="jPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setJobSeg('pay','UNPAID')">Unpaid</button>
-          <button type="button" class="mini-btn" data-v="PAID" onclick="setJobSeg('pay','PAID')">Paid</button>
+          <button type="button" class="mini-btn" data-v="ADVANCE" onclick="setJobSeg('pay','ADVANCE')">💰 Advance Paid</button>
+          <button type="button" class="mini-btn" data-v="PAID" onclick="setJobSeg('pay','PAID')">✅ Full Paid</button>
+        </div>
+      </div>
+      <div id="jPayBlock">
+        <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">💳 Payment Mode *</label><select id="jMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('jMode','jSplitWrap','jAdv')"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
+        <div id="jSplitWrap" class="row-split" style="display:none;">
+          <div><label class="field-lbl">💵 Cash Amount (₹)</label><input type="number" id="jCashAmt" class="input-ctrl" oninput="syncSplitAdv('jAdv','jSplitWrap')"></div>
+          <div><label class="field-lbl">📱 Online / UPI Amount (₹)</label><input type="number" id="jOnlAmt" class="input-ctrl" oninput="syncSplitAdv('jAdv','jSplitWrap')"></div>
+        </div>
+        <div id="jBalWrap" style="display:none;">
+          <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Full Paid)</label><select id="jBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('jBMode','jBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
+          <div id="jBSplitWrap" class="row-split" style="display:none;">
+            <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="jBCash" class="input-ctrl"></div>
+            <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="jBOnl" class="input-ctrl"></div>
+          </div>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Service</span>
@@ -297,6 +313,7 @@
           <option value="FAILED">Failed</option>
         </select>
       </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0;"><input type="checkbox" id="jDelAdv" checked style="width:auto;margin:0;"> 🗑️ Job delete par advance entry bhi Cashbook se hataye</label>
       <label class="field-lbl">📝 Notes</label>
       <textarea id="jNote" class="input-ctrl" rows="3" placeholder="Extra details (optional)" style="resize:vertical;"></textarea>
       <label class="file-wrapper">
@@ -339,6 +356,8 @@
         <div><label class="field-lbl">📅 Date</label><input type="date" id="tcDate" class="input-ctrl"></div>
         <div><label class="field-lbl">🕒 Time</label><input type="time" id="tcTime" class="input-ctrl"></div>
       </div>
+      <label class="field-lbl">📝 Notes</label>
+      <textarea id="tcNote" class="input-ctrl" rows="2" placeholder="Note (optional)" style="resize:vertical;"></textarea>
       <div class="mini-row"><span class="mini-lbl">Payment</span>
         <div class="mini-seg" id="tcPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setTcSeg('pay','UNPAID')">Unpaid</button>
@@ -349,6 +368,13 @@
         <div class="mini-seg" id="tcSvcSeg">
           <button type="button" class="mini-btn active" data-v="SUBMIT" onclick="setTcSeg('svc','SUBMIT')">📤 Submit</button>
           <button type="button" class="mini-btn" data-v="COLLECT" onclick="setTcSeg('svc','COLLECT')">📥 Collect</button>
+        </div>
+      </div>
+      <div id="tcBalWrap" style="display:none;">
+        <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Full Paid)</label><select id="tcBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('tcBMode','tcBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
+        <div id="tcBSplitWrap" class="row-split" style="display:none;">
+          <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="tcBCash" class="input-ctrl"></div>
+          <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="tcBOnl" class="input-ctrl"></div>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Lock</span>
@@ -890,6 +916,23 @@
   </main>
 
   <!-- TAB 6: SETTINGS (1. BACKUP, 2. GOOGLE DRIVE AUTO-SYNC, 3. RECYCLE BIN) -->
+  <main id="paneActivity" style="display:none;">
+    <div class="act-wrap">
+      <div class="act-top">
+        <div class="act-live-head"><span class="act-live-dot"></span>Live Staff Activities <span id="actConn" class="act-conn">Connecting…</span></div>
+        <label class="act-sound"><input type="checkbox" id="actSoundToggle" onchange="setActivitySound(this.checked)"> 🔔 Delete sound alert</label>
+      </div>
+      <div class="act-sum" id="actSummary"></div>
+      <div class="act-filters">
+        <select id="actFStaff" onchange="renderActivityBoard()"><option value="ALL">All Staffs</option></select>
+        <select id="actFModule" onchange="renderActivityBoard()"><option value="ALL">All Modules</option><option>Cashbook</option><option>Stock</option><option>Khata</option><option>Order</option><option>Service</option><option>TC Service</option></select>
+        <select id="actFAction" onchange="renderActivityBoard()"><option value="ALL">All Actions</option><option value="ADD">Add</option><option value="EDIT">Edit</option><option value="DELETE">Delete</option></select>
+        <select id="actFDate" onchange="renderActivityBoard()"><option value="TODAY">Today</option><option value="YESTERDAY">Yesterday</option><option value="CUSTOM">Custom Date</option><option value="ALL">All dates</option></select>
+        <input type="date" id="actFCustom" style="display:none;" onchange="renderActivityBoard()">
+      </div>
+      <div id="actBoard" class="act-board"></div>
+    </div>
+  </main>
   <main id="paneSettings" style="display: none;">
     <!-- v56: compact quick settings (Clock / UPI buttons + Hide Clock) -->
     <div class="cloud-card settings-quick-card" style="margin-bottom:10px; padding:12px;">
@@ -1357,6 +1400,24 @@
 
     <div class="row-split">
       <div>
+        <label class="field-lbl">🕒 Header Clock Style</label>
+        <select id="clkOptHeaderStyle" class="select-ctrl">
+          <option value="pill">Pill (accent border)</option>
+          <option value="led">LED Digital Glow</option>
+          <option value="stack">Stacked (big time + date)</option>
+          <option value="minimal">Minimal Text</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-lbl">Show Header Clock</label>
+        <select id="clkOptHeaderVisible" class="select-ctrl">
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+    </div>
+    <div class="row-split">
+      <div>
         <label class="field-lbl">🌡️ Temperature & Weather</label>
         <select id="clkOptWeatherMode" class="select-ctrl">
           <option value="auto">Live Weather + Random Animation</option>
@@ -1524,6 +1585,7 @@
       <div class="perm-box-grid">
         <label class="perm-chk-item"><input type="checkbox" id="perm_canAdd"> ➕ Can Add Entries</label>
         <label class="perm-chk-item"><input type="checkbox" id="perm_canEdit"> ✏️ Can Edit Entries</label>
+        <label class="perm-chk-item"><input type="checkbox" id="perm_canPayAdv"> 💳 Advance, Split &amp; Adjustable Payments</label>
       </div>
     </div>
 
@@ -2249,5 +2311,6 @@
 
 <script src="features-v79.js"></script>
   <script src="features-v80.js"></script>
+  <script src="features-v91.js"></script>
 </body>
 </html>

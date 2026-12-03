@@ -1,5 +1,38 @@
 # Sumaiya Telecom — Changelog
 
+## v91 — Live Staff Activities (owner) + header clock styles
+- **Live Staff Activities tab (owner only):** Staff cannot see it. It listens to the activity log in real time (no refresh). Every Add, Edit and Delete in Cashbook, Stock, Khata, Order, Service and TC Service is logged with the staff name, role, module, and changes (old → new).
+- **Summary bar:** Today's Actions, Add, Edit and Delete counts.
+- **Filters:** All Staffs, All Modules, All Actions, and Date (Today, Yesterday, Custom Date, All dates).
+- **Timeline cards:** Green "+ Added", blue "⚡ Edited", red "🗑️ DELETED". Edits show Old → New values. A red LIVE dot marks actions from the last 5 minutes. Time shows like "09:46 PM (Just now)".
+- **Deletion alert:** Red glowing border, ⚠️ on the timeline, "CRITICAL ACTION ALERT" and the deleted item's details. Optional delete sound (🔔 toggle, off by default).
+- **Security rules:** `activity_logs` is append-only. Owner and linked staff can add. Only the owner can read. No one can edit or delete a log.
+- **Header digital clock:** Shown in the app header. Owner chooses Pill, LED Glow, Stacked or Minimal style, and can hide it, in Clock Customize. Uses the same accent colour and 12/24-hour and seconds settings.
+- Service worker cache bumped to `v91`.
+
+## v90 — Delete toggle for advance entry
+- **Supplier advance (Tc Service):** Recorded only in the supplier's account. Never in the Cashbook. (Unchanged from v89, re-verified.)
+- **Delete clears Cashbook entries:** Deleting a Service or Tc job removes its balance entry from the Cashbook. The advance entry is removed too by default.
+- **New toggle "Job delete par advance entry bhi Cashbook se hataye":** Shown in the Service Add form and the Service Edit form (Service jobs only). It is ON by default. Turn it OFF to keep the advance entry in the Cashbook when that job is deleted. Restoring the job from the Recycle Bin updates the same entry, so nothing is duplicated. Jobs saved before v90 default to ON.
+- Service worker cache bumped to `v90`.
+
+## v89 — Tc customer balance to Cashbook, supplier-only payments, delete clears Cashbook
+- **Tc Service customer balance:** When a Tc job is collected and marked Full Paid, the customer's balance (total minus advance) is recorded in the Cashbook on the Collection Date, under the chosen Balance Mode (Cash, Online / UPI, or Cash + Online). Tc Submit and Collect forms have the Balance Mode field.
+- **Supplier payments stay in the supplier account:** Tc advance paid to a supplier is recorded only in that supplier's Khata. Supplier balance entries are no longer created in the Cashbook or from Tc Full Payment.
+- **Delete removes Cashbook entries:** Deleting a Service or Tc job removes its advance and balance entries from the Cashbook. Restoring the job from the Recycle Bin re-creates them. There is no separate option; removal is automatic.
+- Service worker cache bumped to `v89`.
+
+## v88 — Payment status, Cash + Online split, Tc supplier khata
+- **Service payment status:** Unpaid, Advance Paid and Full Paid (add and edit forms).
+- **Advance to Cashbook:** Saving an Advance Paid job records only the advance, under the chosen mode, on the job date. Editing updates that same entry.
+- **Cash + Online split:** Payment Mode now has Cash, Online / UPI and Cash + Online. Cash + Online shows two amount fields; the advance is their sum. The Cashbook keeps one entry with both amounts, and the Cash in Hand and UPI totals include each part.
+- **Full Paid balance:** Marking a job Full Paid records only the remaining balance (total minus advance) with its own Balance Mode. On a Delivery job it is dated on the Delivery Date. The advance is never added again.
+- **Edit Job:** Supplier and Supplier Charge fields removed. Only "Copy to Tc Service (Submit)" stays.
+- **Staff permission:** New "Advance, Split & Adjustable Payments" checkbox. Without it, staff cannot record advances or split payments.
+- **Tc Service:** New Note field. Supplier is required when an advance is entered. Tc advance and Full Payment go only to the selected supplier's khata, never the Cashbook. Full Payment is dated on the Collection Date.
+- **Tc Service no longer syncs to the customer khata** (the v80 Tc Collect behaviour is turned off).
+- Service worker cache bumped to `v88`.
+
 ## v87 — Stock layout, Service edit, staff permissions
 - **Staff Select Stock:** New "📦 Select Stock in Cashbook" permission. Staff can use the stock picker only when this is on and Can Edit is also on (stock quantities are changed).
 - **Staff Logout:** New "🚪 Logout" permission. Staff with it see a Logout button on their screen, even without Settings access.

@@ -8,6 +8,7 @@
     return `<label class="field-lbl">Payment Mode</label><select id="${id}" class="select-ctrl"><option value="CASH" ${normMode(value) === 'CASH' ? 'selected' : ''}>Cash</option><option value="ONLINE" ${normMode(value) === 'ONLINE' ? 'selected' : ''}>Online</option></select>`;
   }
   function ensureCreateModeField() {
+    return; // v88: Tc advance goes to the supplier khata; no Cashbook mode field
     const adv = $('tcAdv');
     if (!adv || $('tcPaymentMode')) return;
     const row = adv.closest('.row-split');
@@ -18,6 +19,7 @@
     row.insertAdjacentElement('afterend', wrap);
   }
   function syncTcKhata(service) {
+    return {ok:true, disabled:true}; // v88: Tc Service settles with the SUPPLIER khata (app.js), never the customer khata
     if (!service || !service.id) return {ok:false, reason:'missing-service'};
     const phone = cleanPhone(service.phone);
     if (phone.length !== 10) {
@@ -108,7 +110,7 @@
             typeof jobsData !== 'undefined' && jobsData[activeEditIndex] && isTcJob(jobsData[activeEditIndex])) {
           const item = jobsData[activeEditIndex];
           const svc = $('ed_jSvc');
-          if (svc && !$('ed_tcPaymentMode')) {
+          if (false && svc && !$('ed_tcPaymentMode')) { // v88: no Cashbook mode for Tc Service
             const row = svc.closest('.row-split') || svc.parentElement;
             const wrap = document.createElement('div');
             wrap.style.cssText = 'margin:6px 0;';

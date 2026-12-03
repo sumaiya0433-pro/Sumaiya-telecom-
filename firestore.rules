@@ -108,6 +108,26 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == ownerUid;
       }
 
+      // ---- live staff activity log: activity_logs/{logId} (APPEND-ONLY) ----
+      // Owner and linked staff may CREATE a log line stamped with the server time.
+      // Only the owner may READ. Nobody can update or delete a log line.
+      match /activity_logs/{logId} {
+
+        allow read: if signedIn() && request.auth.uid == ownerUid;
+
+        allow create: if signedIn()
+          && (request.auth.uid == ownerUid || isLinkedStaffOf(ownerUid))
+          && request.resource.data.ownerUid == ownerUid
+          && request.resource.data.ts == request.time
+          && request.resource.data.keys().hasOnly(['ownerUid', 'ts', 'tsClient', 'actorName', 'actorEmail',
+            'actorRole', 'action', 'module', 'title', 'detail', 'changes'])
+          && request.resource.data.action in ['ADD', 'EDIT', 'DELETE']
+          && request.resource.data.actorRole in ['OWNER', 'STAFF']
+          && request.resource.data.changes is list;
+
+        allow update, delete: if false;
+      }
+
       // ---- cashbook entries: cash_entries/{entryId} ----
       match /cash_entries/{entryId} {
 
