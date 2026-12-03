@@ -1,3 +1,12 @@
+## v104 (2026-12-04)
+- **Service Sheet (+ Add Service) Top Compact Date/Time & Live Remaining Due (`index.html`, `app.js`, `styles.css`):**
+  - Moved the Date (`📅`) and Time (`🕒`) inputs to a compact top bar at the very top of the `+ Add Service` form.
+  - Added a live **Remaining Due** bar with a **`💰 Collect Due (₹...)`** button right beneath Total Bill & Advance Paid.
+- **2-Stage Service Payment Collection (`Cash` / `Online` / `Cash + Online`) & Auto Cashbook Sync (`index.html`, `app.js`):**
+  - Advance payment (e.g. `₹100`) logs into Cashbook with its original date/time, while tapping **`💰 Collect Due (₹900)`** on any Pickup/Delivery card opens the **Collect Remaining Due** modal to receive the remaining `₹900` via **Cash**, **Online / UPI**, or **Cash + Online (2-type split)** at the new exact date/time as a separate Cashbook entry.
+  - Deleting any Pickup/Delivery service record automatically removes its linked Cashbook entries cleanly for both Owner and Staff.
+- **6 New Unique Themes (`index.html`, `app.js`, `styles.css`):** Added **AMOLED Stealth**, **Titanium Frost**, **Crimson Carbon**, **Solar Flare**, **Sakura Velvet**, and **Arctic Mint** in **Settings → 5. Theme**.
+
 ## v103 (2026-12-04)
 - **Hierarchical Inner-Option First Slide Navigation (`app.js`):** Swiping left/right now cycles smoothly through all inner options of the current section first (`Job Sheets`: Pickup → Delivery; `Tc Service`: Submit → Collect; `Khata`: Customer → Supplier; `Stock`: Categories → Low Alert; `Finance`: Loans → Investments → Expenses; `Settings`: Backup → Drive → Recycle → Display → Theme → Customize), and automatically transitions to the next/previous main section only after the inner options finish.
 - **OnePlus 15 / 120Hz Fluid UI & Gesture Performance (`app.js`, `styles.css`, `index.html`):** Added `requestAnimationFrame`-throttled `translate3d` GPU drag, `viewport-fit=cover` safe-area padding, `overscroll-behavior-x: none`, and smooth spring transitions on both inner option lists and main section panes.

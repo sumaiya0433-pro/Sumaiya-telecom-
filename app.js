@@ -2933,7 +2933,7 @@ function bootStore() {
 }
 
 // Owner ka theme cloud (shop meta) mein save hota hai; staff ka UI usi theme ko follow karta hai.
-const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple', 'cyberpunk-neon', 'holographic-glass', 'quantum-matrix', 'royal-obsidian-gold'];
+const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple', 'cyberpunk-neon', 'holographic-glass', 'quantum-matrix', 'royal-obsidian-gold', 'amoled-stealth', 'titanium-frost', 'crimson-carbon', 'solar-flare', 'sakura-velvet', 'arctic-mint'];
 let shopTheme = '';            // owner ka chuna hua theme (cloud wala)
 let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
 
@@ -2950,7 +2950,7 @@ function setTheme(theme, opts) {
   try { localStorage.setItem('st_theme_ios_v3', theme); } catch(e) {}
   document.querySelectorAll('#themeGrid .theme-card').forEach(c => c.classList.toggle('active', c.getAttribute('data-theme-id') === theme));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'paper' ? '#f4ecd8' : (theme === 'light' ? '#f3f5f8' : '#000000'));
+  if (meta) meta.setAttribute('content', theme === 'paper' ? '#f4ecd8' : (theme === 'light' ? '#f3f5f8' : (theme === 'arctic-mint' ? '#ecfdf5' : '#000000')));
   if (opts.boot && !currentRoleContext.isStaff && !shopTheme) shopTheme = theme;
   if (userClick) {
     shopTheme = theme; shopThemeDirty = true;
@@ -3734,14 +3734,15 @@ function settleJobBalanceCash(job) {
   if (tcSupplierOnly || tcNotDue || job.pay !== 'PAID' || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
-  const date = delivDate || (existing ? existing.date : '') || getTodayString();
-  const desc = `${isTcJob(job) ? 'Tc balance' : 'Balance' + (job.svc === 'DELIVERY' ? ' on delivery' : '')}: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
+  const date = chronoDateKey(job.balDate) || delivDate || (existing ? existing.date : '') || getTodayString();
+  const payTime = (job.balTime && String(job.balTime).trim()) ? String(job.balTime).trim() : ((existing && existing.time) || getCurrentTime12H());
+  const desc = `${isTcJob(job) ? 'Tc balance' : 'Remaining Due' + (job.svc === 'DELIVERY' ? ' (Delivery)' : '')}: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   if (existing) {
-    setCashEntryFields(existing, { ...f, type: 'IN', date, desc, linkedJobId: job.id });
+    setCashEntryFields(existing, { ...f, type: 'IN', date, time: payTime, desc, linkedJobId: job.id });
     Object.assign(existing, currentActorStamp());
     syncCashEntryToCloud(existing, false);
   } else {
-    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date, time: getCurrentTime12H(), type: 'IN', desc, ...f };
+    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date, time: payTime, type: 'IN', desc, ...f };
     cashData.unshift(entry);
     job.deliveryCashId = entry.id;
     syncCashEntryToCloud(entry, false);
@@ -8215,6 +8216,157 @@ function jobSvcLabel(job) {
   return job.svc === 'DELIVERY' ? 'Delivery' : 'Pickup';
 }
 
+
+function recalcJobAddDue(fromAdvInput) {
+  const cost = Math.max(0, Number((document.getElementById('jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  const dueValEl = document.getElementById('jAddDueVal');
+  const collectBtn = document.getElementById('jAddCollectDueBtn');
+  const collectAmtEl = document.getElementById('jAddCollectDueAmt');
+
+  if (dueValEl) {
+    dueValEl.innerText = '₹' + due.toLocaleString('en-IN');
+    dueValEl.style.color = due > 0 ? '#f87171' : '#4ade80';
+  }
+  if (collectBtn && collectAmtEl) {
+    if (cost > 0 && due > 0) {
+      collectAmtEl.innerText = '₹' + due.toLocaleString('en-IN');
+      collectBtn.style.display = 'inline-flex';
+    } else {
+      collectBtn.style.display = 'none';
+    }
+  }
+  if (fromAdvInput && adv > 0 && cost > adv && jobFormState.pay === 'UNPAID') {
+    setJobSeg('pay', 'ADVANCE');
+  }
+}
+
+function activateJobAddDueCollect() {
+  const cost = Math.max(0, Number((document.getElementById('jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  if (due <= 0) return;
+  setJobSeg('pay', 'PAID');
+  const bMode = document.getElementById('jBMode');
+  if (bMode && bMode.value === 'SPLIT') {
+    const bc = document.getElementById('jBCash');
+    if (bc && !bc.value) bc.value = due;
+  }
+  const balWrap = document.getElementById('jBalWrap');
+  if (balWrap) {
+    balWrap.style.display = 'block';
+    balWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  showToast(`Remaining ₹${due} ke liye Payment Mode select karein.`);
+}
+
+function openJobDueCollectModal(idx) {
+  const job = jobsData[idx];
+  if (!job || isTcJob(job)) return;
+  if (!hasPerm('canEdit') && !hasPerm('canAdd')) return showToast('Permission denied.');
+  const due = jobDue(job);
+  if (due <= 0) return showToast('Is service par koi due amount baaki nahi hai.');
+
+  document.getElementById('jdcJobId').value = job.id;
+  document.getElementById('jdcDate').value = getTodayString();
+  document.getElementById('jdcTime').value = time12To24(getCurrentTime12H());
+  document.getElementById('jdcMode').value = 'CASH';
+  document.getElementById('jdcCashAmt').value = due;
+  document.getElementById('jdcOnlAmt').value = 0;
+  document.getElementById('jdcMoveDelivery').checked = true;
+  toggleJdcSplitUi();
+
+  const advInfo = Number(job.adv) > 0
+    ? `₹${Number(job.adv).toLocaleString('en-IN')} (${escapeHtml(job.date || '—')}${job.time ? ' ' + escapeHtml(job.time) : ''})`
+    : '₹0';
+  document.getElementById('jdcSummaryCard').innerHTML = `
+    <div><b>👤 ${escapeHtml(job.name)}</b> &bull; <span style="color:var(--accent);">${escapeHtml(job.model)}</span></div>
+    <div style="color:var(--text-sub); margin-top:2px;">Total Bill: <b>₹${Number(job.cost).toLocaleString('en-IN')}</b> &bull; Advance: <b style="color:#4ade80;">${advInfo}</b></div>
+    <div style="margin-top:4px; font-size:13px;">Remaining Due to Collect: <b style="color:#fbbf24;">₹${due.toLocaleString('en-IN')}</b></div>
+  `;
+  document.getElementById('jobDueCollectModal').style.display = 'flex';
+}
+
+function closeJobDueCollectModal() {
+  const m = document.getElementById('jobDueCollectModal');
+  if (m) m.style.display = 'none';
+}
+
+function toggleJdcSplitUi() {
+  const mode = (document.getElementById('jdcMode') || {}).value || 'CASH';
+  const wrap = document.getElementById('jdcSplitWrap');
+  if (wrap) wrap.style.display = (mode === 'SPLIT') ? 'flex' : 'none';
+}
+
+function syncJdcSplit(changed) {
+  const jobId = (document.getElementById('jdcJobId') || {}).value || '';
+  const job = jobsData.find(j => j && j.id === jobId);
+  if (!job) return;
+  const due = jobDue(job);
+  const cEl = document.getElementById('jdcCashAmt');
+  const oEl = document.getElementById('jdcOnlAmt');
+  if (!cEl || !oEl) return;
+  if (changed === 'cash') {
+    const c = Math.min(due, Math.max(0, Number(cEl.value) || 0));
+    oEl.value = Math.max(0, due - c);
+  } else {
+    const o = Math.min(due, Math.max(0, Number(oEl.value) || 0));
+    cEl.value = Math.max(0, due - o);
+  }
+}
+
+function submitJobDueCollection() {
+  const jobId = (document.getElementById('jdcJobId') || {}).value || '';
+  const job = jobsData.find(j => j && j.id === jobId);
+  if (!job) return closeJobDueCollectModal();
+  const due = jobDue(job);
+  if (due <= 0) return closeJobDueCollectModal();
+
+  const payDate = (document.getElementById('jdcDate') || {}).value || getTodayString();
+  const payTime = time24To12((document.getElementById('jdcTime') || {}).value) || getCurrentTime12H();
+  const mode = svcPayModeNorm((document.getElementById('jdcMode') || {}).value || 'CASH');
+  let balCash = 0, balOnline = 0;
+
+  if (mode === 'SPLIT') {
+    balCash = Math.max(0, Number((document.getElementById('jdcCashAmt') || {}).value) || 0);
+    balOnline = Math.max(0, Number((document.getElementById('jdcOnlAmt') || {}).value) || 0);
+    if ((balCash + balOnline) !== due) {
+      return showToast(`Cash + Online (₹${balCash + balOnline}) ka total Remaining Due (₹${due}) ke barabar hona chahiye.`);
+    }
+  }
+
+  job.pay = 'PAID';
+  job.balMode = mode;
+  job.balCash = mode === 'SPLIT' ? balCash : 0;
+  job.balOnline = mode === 'SPLIT' ? balOnline : 0;
+  job.balDate = payDate;
+  job.balTime = payTime;
+
+  if ((document.getElementById('jdcMoveDelivery') || {}).checked) {
+    job.svc = 'DELIVERY';
+    job.serviceStatus = 'COMPLETE';
+    job.delivered = true;
+    job.deliveredDate = payDate;
+    job.deliveryDate = payDate;
+  }
+
+  recordJobAdvanceCash(job);
+  settleJobBalanceCash(job);
+  if (typeof stampEditActor === 'function') stampEditActor(job);
+  job.updatedAt = new Date().toISOString();
+
+  safeSave('st_jobs_ios_v3', jobsData);
+  safeSave('st_cash_ios_v3', cashData);
+  if (typeof pushShopDataToFirebaseCloud === 'function') pushShopDataToFirebaseCloud();
+
+  closeJobDueCollectModal();
+  renderJobCards();
+  renderCashCards();
+  refreshDashboard();
+  showToast(`✅ Remaining ₹${due} Cashbook mein save ho gaya!`);
+}
+
 function saveNewJobTicket() {
   if (!hasPerm('canAdd')) return showToast('Permission denied.');
   const name = document.getElementById('jCustName').value.trim();
@@ -8261,6 +8413,7 @@ function saveNewJobTicket() {
   renderCashCards();
 
   ['jCustName', 'jPhone', 'jModel', 'jFault', 'jCost', 'jAdv', 'jFile', 'jPassword', 'jNote', 'jCashAmt', 'jOnlAmt', 'jBCash', 'jBOnl'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  recalcJobAddDue();
   const jSt = document.getElementById('jStatus'); if (jSt) jSt.value = '';
   resetJobWarrantyFields();
   document.getElementById('jPreviewImg').style.display = 'none';
@@ -8374,6 +8527,7 @@ function renderJobListInto(boxId, tc) {
           <div class="btn-bar">
             <button class="btn-slip" onclick="openSlipModal(${idx})">🧾 Slip</button>
             <button class="btn-slip" style="background:#25D366;" onclick="shareJobSlipPdfWhatsApp(${idx})">📲 WhatsApp PDF</button>
+            ${(!tc && due > 0 && !paid && (canEdit || hasPerm('canAdd'))) ? `<button class="btn-slip" style="background:#10b981; color:#fff;" onclick="openJobDueCollectModal(${idx})">💰 Collect Due (₹${due})</button>` : ''}
             ${canEdit ? `<button class="btn-edit" onclick="openEditModal('job', ${idx})">✏️ Edit</button>` : ''}
             ${canDelete ? `<button class="btn-del" onclick="askDelete('job', ${idx})">🗑️</button>` : ''}
           </div>
