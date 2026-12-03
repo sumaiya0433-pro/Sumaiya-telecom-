@@ -1,3 +1,6 @@
+## v98 (2026-12-04)
+- **AI Assistant Button Visibility Fix:** Fixed floating `🤖 AI Assistant` button visibility check using `#mainAppShell` login state detection so toggling ON/OFF in **Settings → 6. Customize** immediately shows or hides the button, and added a direct **`🤖 Open AI Assistant Now`** button inside Settings.
+
 ## v97 (2026-12-04)
 - **AI Assistant ON/OFF Toggle Switch:** Added `🤖 AI Management Assistant (Floating Button)` toggle switch inside **Settings → 6. Customize** plus a quick `🔕 Off` button in the AI Assistant header so you can show or hide the floating AI button anytime with 1 tap.
 

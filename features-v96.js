@@ -23,6 +23,7 @@
   window.setAiCopilotEnabled = function (enabled) {
     const on = !!enabled;
     try { localStorage.setItem(AI_ENABLED_STORAGE, on ? '1' : '0'); } catch (e) {}
+    ensureAiUi();
     syncAiFabVisibility();
     if (!on) closeAiCopilotModal();
     if (typeof showToast === 'function') {
@@ -46,7 +47,21 @@
   });
 
   function isOwnerUser() {
-    return !(typeof currentRoleContext !== 'undefined' && currentRoleContext && currentRoleContext.isStaff);
+    try {
+      if (typeof currentRoleContext !== 'undefined' && currentRoleContext && currentRoleContext.isStaff) return false;
+      const badge = document.getElementById('activeRoleBadge');
+      if (badge && /STAFF/i.test(badge.innerText || '')) return false;
+    } catch (e) {}
+    return true;
+  }
+
+  function isAppLoggedIn() {
+    try {
+      if (typeof currentUser !== 'undefined' && currentUser) return true;
+      const shell = document.getElementById('mainAppShell');
+      if (shell && shell.style.display !== 'none' && getComputedStyle(shell).display !== 'none') return true;
+    } catch (e) {}
+    return false;
   }
 
   function esc(s) {
@@ -170,7 +185,7 @@
     if (box) box.style.display = owner ? '' : 'none';
     if (chk && chk.checked !== enabled) chk.checked = enabled;
     if (!fab) return;
-    const loggedIn = typeof currentUser !== 'undefined' && !!currentUser;
+    const loggedIn = isAppLoggedIn();
     fab.style.display = (loggedIn && owner && enabled) ? 'inline-flex' : 'none';
   }
 
