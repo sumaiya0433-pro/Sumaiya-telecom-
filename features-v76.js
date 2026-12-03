@@ -33,7 +33,7 @@ function fillSupplierSelect(id, selectedId) {
 function isBilledRecord(rec, kind) {
   if (!rec) return false;
   if (kind === 'ORDER') return BILLED_ORDER_STATUSES.includes(rec.status);
-  return rec.svc === 'COLLECT';
+  return true; // v92: a Tc bill is owed to the supplier as soon as it is saved (You Got)
 }
 function billedAmount(rec, kind) {
   return Number(kind === 'ORDER' ? rec.totalAmount : rec.cost) || 0;

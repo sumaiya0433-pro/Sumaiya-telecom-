@@ -1,6 +1,6 @@
 /* Sumaiya Telecom PWA service worker — offline app shell + safe static asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v91-shell';
+const CACHE_VERSION = 'sumaiya-telecom-v92-shell';
 const APP_SHELL = [
   './',
   './index.html',

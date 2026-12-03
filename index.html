@@ -179,8 +179,7 @@
         </svg><span>CLTR</span></button>
       <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 <span class="hb-long">Quick Search</span><span class="hb-short">Search</span></button>
     </div>
-  <div id="headerClock" class="hdr-clock hc-pill" style="display:none;"></div>
-  </header>
+    </header>
 
   <div id="quickSearchPanel" class="qs-panel" style="display:none;">
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
@@ -264,8 +263,8 @@
       <div class="mini-row"><span class="mini-lbl">Payment</span>
         <div class="mini-seg" id="jPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setJobSeg('pay','UNPAID')">Unpaid</button>
-          <button type="button" class="mini-btn" data-v="ADVANCE" onclick="setJobSeg('pay','ADVANCE')">💰 Advance Paid</button>
-          <button type="button" class="mini-btn" data-v="PAID" onclick="setJobSeg('pay','PAID')">✅ Full Paid</button>
+          <button type="button" class="mini-btn" data-v="ADVANCE" onclick="setJobSeg('pay','ADVANCE')">Advance Paid</button>
+          <button type="button" class="mini-btn" data-v="PAID" onclick="setJobSeg('pay','PAID')">Paid</button>
         </div>
       </div>
       <div id="jPayBlock">
@@ -275,7 +274,7 @@
           <div><label class="field-lbl">📱 Online / UPI Amount (₹)</label><input type="number" id="jOnlAmt" class="input-ctrl" oninput="syncSplitAdv('jAdv','jSplitWrap')"></div>
         </div>
         <div id="jBalWrap" style="display:none;">
-          <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Full Paid)</label><select id="jBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('jBMode','jBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
+          <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Paid)</label><select id="jBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('jBMode','jBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
           <div id="jBSplitWrap" class="row-split" style="display:none;">
             <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="jBCash" class="input-ctrl"></div>
             <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="jBOnl" class="input-ctrl"></div>
@@ -331,7 +330,7 @@
   <!-- TAB: TC / SERVICE (job sheet jaisa; technician name + submit/collect) -->
   <main id="paneTc" style="display: none;">
     <div class="sec-action-row" id="tcActionRow">
-      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">🛠️ + New Tc Service</button>
+      <button type="button" class="btn-new-job sec-act-btn" id="btnNewTcToggle" onclick="toggleTcForm()">Add Submit</button>
       <div class="filter-chips job-cat-bar" id="tcCatBar"></div>
     </div>
     <div id="tcCreateCard">
@@ -362,6 +361,7 @@
         <div class="mini-seg" id="tcPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setTcSeg('pay','UNPAID')">Unpaid</button>
           <button type="button" class="mini-btn" data-v="PAID" onclick="setTcSeg('pay','PAID')">Paid</button>
+          <button type="button" class="mini-btn" data-v="ADVANCE" onclick="setTcSeg('pay','ADVANCE')">Advance Paid</button>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Service</span>
@@ -371,7 +371,7 @@
         </div>
       </div>
       <div id="tcBalWrap" style="display:none;">
-        <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Full Paid)</label><select id="tcBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('tcBMode','tcBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
+        <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Paid)</label><select id="tcBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('tcBMode','tcBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
         <div id="tcBSplitWrap" class="row-split" style="display:none;">
           <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="tcBCash" class="input-ctrl"></div>
           <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="tcBOnl" class="input-ctrl"></div>
@@ -1398,24 +1398,6 @@
       </button>
     </div>
 
-    <div class="row-split">
-      <div>
-        <label class="field-lbl">🕒 Header Clock Style</label>
-        <select id="clkOptHeaderStyle" class="select-ctrl">
-          <option value="pill">Pill (accent border)</option>
-          <option value="led">LED Digital Glow</option>
-          <option value="stack">Stacked (big time + date)</option>
-          <option value="minimal">Minimal Text</option>
-        </select>
-      </div>
-      <div>
-        <label class="field-lbl">Show Header Clock</label>
-        <select id="clkOptHeaderVisible" class="select-ctrl">
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
-        </select>
-      </div>
-    </div>
     <div class="row-split">
       <div>
         <label class="field-lbl">🌡️ Temperature & Weather</label>

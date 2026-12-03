@@ -461,7 +461,6 @@ function updateLiveClockTick() {
     const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     dateEl.innerText = `${days[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')} ${months[now.getMonth()]} ${now.getFullYear()}`;
   }
-  try { updateHeaderClock(now); } catch (e) {} // v91 header clock
   updateAnalogHands(now);
 }
 
@@ -504,7 +503,6 @@ function openClockCustomizeModal() {
   document.getElementById('clkOptFormat').value = clockPrefs.format || '12';
   document.getElementById('clkOptSeconds').value = clockPrefs.seconds || 'yes';
   document.getElementById('clkOptVisible').value = clockPrefs.visible || 'yes';
-  { const hs = document.getElementById('clkOptHeaderStyle'); if (hs) hs.value = clockPrefs.headerStyle || 'pill'; const hv = document.getElementById('clkOptHeaderVisible'); if (hv) hv.value = clockPrefs.headerVisible || 'yes'; }
 
   const dimVal = Number(clockPrefs.bgDim ?? 38);
   document.getElementById('clkOptDim').value = dimVal;
@@ -542,9 +540,7 @@ function saveClockPreferences() {
     bgImage: pendingClockBgTemp,
     bgDim: Number(document.getElementById('clkOptDim').value) || 0,
     bgZoom: Number(document.getElementById('clkOptBgZoom').value) || 100,
-    bgPosY: Number(document.getElementById('clkOptBgPosY').value) ?? 50,
-    headerStyle: (document.getElementById('clkOptHeaderStyle') || { value: 'pill' }).value,
-    headerVisible: (document.getElementById('clkOptHeaderVisible') || { value: 'yes' }).value
+    bgPosY: Number(document.getElementById('clkOptBgPosY').value) ?? 50
   };
   localStorage.setItem(ST_CLOCK_PREF_KEY, JSON.stringify(clockPrefs));
   pushShopDataToFirebaseCloud();
@@ -3543,7 +3539,7 @@ function addEditFieldLabels(box, isTc) {
 }
 // ---- v88: Service payment model (Unpaid / Advance Paid / Full Paid), Cash + Online split, Tc supplier khata ----
 // Service job fields:
-//   pay      UNPAID | ADVANCE (Advance Paid) | PAID (Full Paid)
+//   pay      UNPAID | ADVANCE (Advance Paid) | PAID (Paid)
 //   payMode  CASH | UPI | SPLIT : how the ADVANCE was received (payCash / payOnline when SPLIT)
 //   balMode  CASH | UPI | SPLIT : how the BALANCE was received on Full Paid (balCash / balOnline when SPLIT)
 // Cashbook: one entry for the advance (advCashId) and one for the balance (deliveryCashId). Both are updated in
@@ -3603,6 +3599,7 @@ function recordJobAdvanceCash(job) {
   const existing = job.advCashId ? cashData.find(x => x && x.id === job.advCashId) : null;
   if (existing) {
     setCashEntryFields(existing, { ...f, type: 'IN', date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), desc });
+    Object.assign(existing, currentActorStamp()); // staff who recorded it
   } else {
     const entry = { ...currentActorStamp(), id: genId('TX'), date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), type: 'IN', desc, ...f };
     cashData.unshift(entry);
@@ -3621,6 +3618,7 @@ function settleJobBalanceCash(job) {
   const desc = `${isTcJob(job) ? 'Tc balance' : 'Balance' + (job.svc === 'DELIVERY' ? ' on delivery' : '')}: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   if (existing) {
     setCashEntryFields(existing, { ...f, type: 'IN', date, desc });
+    Object.assign(existing, currentActorStamp()); // staff who marked delivery / paid
   } else {
     const entry = { ...currentActorStamp(), id: genId('TX'), date, time: getCurrentTime12H(), type: 'IN', desc, ...f };
     cashData.unshift(entry);
@@ -3635,15 +3633,20 @@ function unlinkJobCashEntries(job) {
   if (job.removeAdvOnDelete !== false) { removeCashEntry(job.advCashId); job.advCashId = ''; }
   safeSave('st_cash_ios_v3', cashData);
 }
-// Tc Service -> Supplier khata. Only the advance paid to the supplier is a GAVE entry here. The customer's balance goes to the Cashbook.
-// on the selected supplier only. refId ends in #ADV / #BAL so the Tc bill entry (features-v76, GOT) is never touched.
+// Tc Service -> Supplier khata, by payment status:
+//   GOT  (You Got)  : the Tc bill, written by features-v76 on save and edit (refId = job.id).
+//   GAVE (You Give) : the advance paid to the supplier, whenever an advance is recorded (refId = job.id + '#ADV').
+//   GAVE (You Give) : the rest of the bill paid to the supplier when status is Paid (refId = job.id + '#PAY').
+// Return is not produced by these statuses; it is recorded by hand in the supplier khata.
+// The customer's balance never comes here; it goes to the Cashbook (settleJobBalanceCash).
 function syncTcSupplierPayments(job) {
   if (!Array.isArray(partiesData) || !job || !job.id) return false;
+  const refs = [job.id + '#ADV', job.id + '#PAY', job.id + '#BAL']; // '#BAL' = older builds, cleaned up here
   let changed = false;
   partiesData.forEach(p => {
     if (!p || !Array.isArray(p.entries)) return;
     const before = p.entries.length;
-    p.entries = p.entries.filter(e => !(e && (e.refId === job.id + '#ADV' || e.refId === job.id + '#BAL')));
+    p.entries = p.entries.filter(e => !(e && refs.includes(e.refId)));
     if (p.entries.length !== before) changed = true;
   });
   const sup = job.supplierId ? partiesData.find(p => p && p.id === job.supplierId && p.type === 'SUPPLIER') : null;
@@ -3652,10 +3655,16 @@ function syncTcSupplierPayments(job) {
     const total = Math.max(0, Number(job.cost) || 0);
     const adv = Math.min(total, Math.max(0, Number(job.adv) || 0));
     const label = `${job.model || 'Tc Service'} (${job.name || ''})`;
+    const today = getTodayString();
     if (adv > 0) {
       sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#ADV', source: 'TC_ADVANCE',
-        date: chronoDateKey(job.date) || getTodayString(), time: job.time || getCurrentTime12H(),
+        date: chronoDateKey(job.date) || today, time: job.time || getCurrentTime12H(),
         type: 'GAVE', amt: adv, note: `Tc advance: ${label}` });
+    }
+    if (job.pay === 'PAID' && total - adv > 0) {
+      sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#PAY', source: 'TC_PAYMENT',
+        date: chronoDateKey(job.collectDate) || chronoDateKey(job.date) || today, time: getCurrentTime12H(),
+        type: 'GAVE', amt: total - adv, note: `Tc payment: ${label}` });
     }
     changed = true;
   }
@@ -3673,8 +3682,7 @@ function payModeSelectHtml(id, sel, onchange) {
 }
 function jobPayOptsHtml(item, tc) {
   const cur = svcPayNorm(item.pay);
-  const opts = tc ? [['UNPAID', 'Unpaid (Due)'], ['PAID', 'Full Paid']]
-                  : [['UNPAID', 'Unpaid (Due)'], ['ADVANCE', 'Advance Paid'], ['PAID', 'Full Paid']];
+  const opts = [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
   return `<select id="ed_jPay" class="select-ctrl" onchange="editPayChanged()">` +
     opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
 }
@@ -3688,7 +3696,7 @@ function jobPayFieldsEditHtml(item) {
         <div><label class="field-lbl">📱 Online / UPI Amount (₹)</label><input type="number" id="ed_jOnlAmt" class="input-ctrl" value="${escapeHtml(item.payOnline ?? '')}" oninput="syncSplitAdv('ed_jAdv','ed_jSplitWrap')"></div>
       </div>
       <div id="ed_jBalWrap" style="display:${svcPayNorm(item.pay) === 'PAID' ? 'block' : 'none'};">
-        <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Full Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
+        <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
         <div id="ed_bSplitWrap" class="row-split" style="display:${bMode === 'SPLIT' ? 'flex' : 'none'};">
           <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" value="${escapeHtml(item.balCash ?? '')}"></div>
           <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="ed_bOnl" class="input-ctrl" value="${escapeHtml(item.balOnline ?? '')}"></div>
@@ -3698,7 +3706,7 @@ function jobPayFieldsEditHtml(item) {
 function jobTcBalanceEditHtml(item) {
   const bMode = svcPayModeNorm(item.balMode);
   return `<div id="ed_jBalWrap" style="display:${svcPayNorm(item.pay) === 'PAID' ? 'block' : 'none'};">
-    <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Full Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
+    <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
     <div id="ed_bSplitWrap" class="row-split" style="display:${bMode === 'SPLIT' ? 'flex' : 'none'};">
       <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" value="${escapeHtml(item.balCash ?? '')}"></div>
       <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="ed_bOnl" class="input-ctrl" value="${escapeHtml(item.balOnline ?? '')}"></div>
@@ -6082,8 +6090,9 @@ async function shareGeneratedPdfDirectly(built, opts) {
   const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
   const targetLabel = opts.recipientName ? `"${opts.recipientName}"` : 'target chat';
 
-  // Primary flow: Native share sheet with ONLY the original .pdf File attached (no plain-text body replacement)
-  if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+  // v92: with a saved number we open that chat directly (no contact picker). The share sheet is used only when no number is known.
+  const waNum = normalizeWaNumber(opts.phone || '');
+  if (!waNum && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
     try {
       showToast(`Choose WhatsApp, then send the original PDF to ${targetLabel}.`);
       await navigator.share({
@@ -6098,7 +6107,7 @@ async function shareGeneratedPdfDirectly(built, opts) {
 
   // Fallback (Desktop / browsers without file-share support): Download original PDF & open WhatsApp chat directly
   built.doc.save(fileName);
-  const wa = normalizeWaNumber(opts.phone || '');
+  const wa = waNum;
   if (wa) {
     showToast(`Original PDF downloaded. WhatsApp is opening — attach "${fileName}" using 📎.`);
     setTimeout(() => { window.open(`https://wa.me/${wa}`, '_blank'); }, 550);
@@ -7978,7 +7987,7 @@ function toggleTcForm(forceOpen) {
   if (!body) return;
   const open = (typeof forceOpen === 'boolean') ? forceOpen : (body.style.display === 'none');
   body.style.display = open ? 'block' : 'none';
-  if (btn) btn.innerText = open ? '✕ Close Form' : '🛠️ + New Tc Service';
+  if (btn) btn.innerText = open ? '✕ Close Form' : 'Add Submit';
   if (open) {
     const d = document.getElementById('tcDate'), t = document.getElementById('tcTime');
     if (d) d.value = getTodayString();
@@ -8031,6 +8040,8 @@ function saveNewTcTicket() {
   if (adv > cost) return showToast('Advance bill total se zyada nahi ho sakta.');
   if (adv > 0 && !hasPerm('canPayAdv')) return showToast('Advance ke liye Owner se permission lein.');
   if (adv > 0 && !supplierId) return showToast('Advance ke liye supplier select karein (Tc advance supplier Khata mein jayega).');
+  if (adv > 0 && tcFormState.pay !== 'ADVANCE') return showToast("Advance amount ke liye 'Advance Paid' select karein.");
+  if (tcFormState.pay === 'ADVANCE' && adv <= 0) return showToast('Advance Paid ke liye advance amount daalein.');
   const tcBm = readPayFields({ mode: 'tcNoMode', bMode: 'tcBMode', bCash: 'tcBCash', bOnl: 'tcBOnl' });
   const tcBalAmt = Math.max(0, cost - adv);
   const tcPaid = tcFormState.pay === 'PAID';
@@ -8046,7 +8057,7 @@ function saveNewTcTicket() {
     ...currentActorStamp(),
     id: genId('TC'), kind: 'TC', name, phone, model, fault: fault || 'Service', cost, adv,
     status: 'Pending', date, time,
-    pay: tcFormState.pay === 'PAID' ? 'PAID' : 'UNPAID', svc: tcFormState.svc, lockType, lockValue,
+    pay: svcPayNorm(tcFormState.pay), svc: tcFormState.svc, lockType, lockValue,
     note, supplierId: sup ? sup.id : '', supplierName: sup ? (sup.name || 'Supplier') : '',
     photo: pendingTcPhoto,
     balMode: tcBm.balMode, balCash: tcBm.balCash, balOnline: tcBm.balOnline,
@@ -8534,12 +8545,14 @@ function submitEditForm() {
     const costNew = Math.max(0, Number(document.getElementById('ed_jCost').value) || 0);
     let advNew = Math.max(0, Number(document.getElementById('ed_jAdv').value) || 0);
     if (!tc && pm.payMode === 'SPLIT') advNew = pm.payCash + pm.payOnline;
-    const payNew = tc ? (paySel && paySel.value === 'PAID' ? 'PAID' : 'UNPAID') : svcPayNorm(paySel ? paySel.value : t.pay);
+    const payNew = svcPayNorm(paySel ? paySel.value : t.pay);
     const supSel = document.getElementById('ed_jSupplier');
     const supIdNew = supSel ? (supSel.value || '') : (t.supplierId || '');
     const advChanged = advNew !== (Number(t.adv) || 0);
     if (tc) {
       if (advNew > costNew) return showToast('Advance bill total se zyada nahi ho sakta.');
+      if (advNew > 0 && payNew !== 'ADVANCE') return showToast("Advance amount ke liye 'Advance Paid' select karein.");
+      if (payNew === 'ADVANCE' && advNew <= 0) return showToast('Advance Paid ke liye advance amount daalein.');
       if (advNew > 0 && !supIdNew) return showToast('Tc advance ke liye supplier select karein.');
       const tcBal = Math.max(0, costNew - advNew);
       if (payNew === 'PAID' && tcBal > 0 && pm.balMode === 'SPLIT' && (pm.balCash + pm.balOnline) !== tcBal) return showToast(`Balance ke Cash + Online ka total ₹${tcBal} hona chahiye.`);

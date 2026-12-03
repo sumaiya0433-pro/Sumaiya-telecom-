@@ -1,5 +1,15 @@
 # Sumaiya Telecom — Changelog
 
+## v92 — Tc/Service entry changes, WhatsApp direct chat, clock removed
+- **Tc/Service:** "+ New Tc Service" button renamed to "Add Submit".
+- **Payment status:** Only three buttons on the entry forms (Service and Tc/Service): Unpaid, Paid, Advance Paid. "Full Paid" is now "Paid".
+- **Supplier khata (Tc/Service):** Saving or editing a Tc entry with a supplier records the bill as You Got. Advance Paid records the advance as You Give. Paid records the rest of the bill as You Give. Return is recorded by hand in the supplier khata. The customer's balance still goes to the Cashbook.
+- **Cashbook staff:** Each Cashbook entry for a job carries the name of the staff member who last recorded the advance or the delivery balance.
+- **WhatsApp:** PDF sharing opens the saved customer or supplier number directly, without the contact picker. Reorder messages to a supplier open that supplier's number. The PDF still needs to be attached with 📎 in WhatsApp; browsers cannot attach files automatically.
+- **Follow-up** button removed from the Service section.
+- **Header clock** removed from the top navigation bar (the main-page clock is unchanged).
+- Service worker cache bumped to `v92`.
+
 ## v91 — Live Staff Activities (owner) + header clock styles
 - **Live Staff Activities tab (owner only):** Staff cannot see it. It listens to the activity log in real time (no refresh). Every Add, Edit and Delete in Cashbook, Stock, Khata, Order, Service and TC Service is logged with the staff name, role, module, and changes (old → new).
 - **Summary bar:** Today's Actions, Add, Edit and Delete counts.

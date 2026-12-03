@@ -306,29 +306,6 @@ function renderActivityBoard() {
     : `<div class="act-empty">No activity for these filters yet. New Add, Edit and Delete actions appear here live.</div>`;
 }
 
-/* ---------- 3. Header digital clock (4 styles, set in Clock Customize) ---------- */
-
-const HDR_CLOCK_STYLES = ['pill', 'led', 'stack', 'minimal'];
-function updateHeaderClock(now) {
-  const el = document.getElementById('headerClock');
-  if (!el) return;
-  const p = (typeof clockPrefs === 'object' && clockPrefs) ? clockPrefs : {};
-  if (p.headerVisible === 'no') { el.style.display = 'none'; return; }
-  el.style.display = 'flex';
-  const style = HDR_CLOCK_STYLES.includes(p.headerStyle) ? p.headerStyle : 'pill';
-  let h = now.getHours(), ap = '';
-  if (p.format === '12') { ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; }
-  const hh = String(h).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0'), ss = String(now.getSeconds()).padStart(2, '0');
-  const time = p.seconds === 'yes' ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const date = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`;
-  const accent = p.color || '#f59e0b';
-  el.className = 'hdr-clock hc-' + style;
-  el.style.setProperty('--hc-accent', accent);
-  el.innerHTML = `<span class="hc-dot"></span><span class="hc-time">${time}</span>${ap ? `<span class="hc-ap">${ap}</span>` : ''}<span class="hc-date">${date}</span>`;
-}
-
 /* ---------- 4. Timers ---------- */
 // Refresh relative times ("Just now" -> "3 min ago") and the LIVE badge every 30 seconds
 setInterval(() => {

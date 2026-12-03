@@ -155,9 +155,7 @@ function jobQuickMatch(job, f) {
   return true;
 }
 function jobQuickChipsHtml() {
-  let fu = 0;
-  jobsData.forEach(j => { if (jobQuickMatch(j, 'FOLLOWUP')) fu++; });
-  return `<button type="button" class="chip-btn${jobQuickFilter === 'FOLLOWUP' ? ' active' : ''}" onclick="setJobQuickFilter('FOLLOWUP')">🔔 Follow-up (${fu})</button>`;
+  return ''; // v92: Follow-up button removed from the Service section
 }
 function setJobQuickFilter(key) {
   jobQuickFilter = (jobQuickFilter === key) ? 'ALL' : key;
@@ -538,7 +536,11 @@ function sendReorderToSupplier(gi) {
   const items = collectReorderRows(gi);
   if (!items.length) return showToast('Select at least one item with a quantity.');
   const supplier = group.length ? group[0].supplier : 'Supplier';
-  window.open(`https://wa.me/?text=${encodeURIComponent(buildReorderMessage(supplier, items))}`, '_blank');
+  const sp = (partiesData || []).find(p => p && p.type === 'SUPPLIER' && p.name === supplier);
+  const num = sp ? normalizeWaNumber(sp.phone) : '';
+  if (!num) { showToast('Supplier mobile number save nahi hai. Khata mein number add karein.'); return; }
+  // v92: opens the supplier's own WhatsApp chat (no contact search)
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReorderMessage(supplier, items))}`, '_blank');
 }
 function downloadReorderPdf() {
   const items = collectAllReorderRows();
