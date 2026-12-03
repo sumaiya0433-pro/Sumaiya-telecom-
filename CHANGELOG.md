@@ -1,3 +1,24 @@
+## v103 (2026-12-04)
+- **Hierarchical Inner-Option First Slide Navigation (`app.js`):** Swiping left/right now cycles smoothly through all inner options of the current section first (`Job Sheets`: Pickup → Delivery; `Tc Service`: Submit → Collect; `Khata`: Customer → Supplier; `Stock`: Categories → Low Alert; `Finance`: Loans → Investments → Expenses; `Settings`: Backup → Drive → Recycle → Display → Theme → Customize), and automatically transitions to the next/previous main section only after the inner options finish.
+- **OnePlus 15 / 120Hz Fluid UI & Gesture Performance (`app.js`, `styles.css`, `index.html`):** Added `requestAnimationFrame`-throttled `translate3d` GPU drag, `viewport-fit=cover` safe-area padding, `overscroll-behavior-x: none`, and smooth spring transitions on both inner option lists and main section panes.
+
+## v102 (2026-12-04)
+- **Tc / Service Supplier Khata 3-Button & Payment Sync (`app.js`, `features-v76.js`):**
+  - Linked the 3 Ledger buttons (**`📥 You Got (Credit)`**, **`📤 You Give (Debit)`**, **`↩️ Return`**) with the **`Unpaid` / `Paid`** Payment buttons in both Add Tc Service and Edit Tc Service forms so selecting `Unpaid` / `Paid` or any of the 3 Ledger buttons automatically updates the Supplier's Khata (`GOT` / `GAVE` / `RETURN`) accurately.
+  - Prevented Supplier Tc Service entries from ever being added to the Cashbook (entries register exclusively in the selected Supplier's Khata and sync immediately for both Owner and Staff).
+
+## v101 (2026-12-04)
+- **Compact Single-Row Stock Action Bar:** Removed the `📷 Scan` and `🔥 Fast` buttons and resized all remaining Stock buttons (`📊 Stock`, `🧾 Smart Note`, `＋ Add`, `📂 Alerts`) into one sleek, compact horizontal row.
+- **Smart Reorder & Category Filter Upgrade (`features-v73.js`):**
+  - Displays all stock items grouped by **Category** with instant category filter pills (`All`, `Display Combo`, `Battery`, `Charger & Cable`, etc.) and live search.
+  - Calculates exact deficit quantity based on each item's configured `lowAlertQty` (for example, if `lowAlertQty` is `10` and current stock is `3`, it suggests buying/adding `+7 pcs`), plus custom `< N pcs` and `0 Stock` filters.
+  - Shows a clean small subtitle under every model title displaying current stock `qty`, `lowAlertQty`, and exact `+N pcs buy/add` needed.
+
+## v100 (2026-12-04)
+- **Fixed Double Cashbook Entry on Orders (Owner & Staff):** Removed the duplicate `saveNoteForm` wrapper in `features-v79.js` that was logging both `Order (Order Book)` and `Order Advance` simultaneously, and added automatic cleanup for any previously duplicated `ORD_<id>_ADV` / `ORD_<id>_DONE` entries.
+- **Cash + Online Split Payment on New & Edit Orders:** Enabled **Cash + Online** split payment option directly when creating a new Order as well as when editing.
+- **Remaining Due Collection on Order Completion:** Added a dedicated **Remaining Due Payment Collection** section (`Cash`, `Online`, or `Cash + Online`) when marking an order **Complete Order**, plus a quick **`💰 Collect Due`** button directly on Order cards.
+
 ## v99 (2026-12-04)
 - **Script Filename Fix (`index.html`):** Fixed the `<script src="features-v96.js">` tag in `index.html` (which had been accidentally renamed to `features-v98.js`), restoring the `🤖 AI Assistant` floating button, Settings ON/OFF toggle switch, and `🤖 Open AI Assistant Now` button.
 

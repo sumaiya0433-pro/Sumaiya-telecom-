@@ -403,34 +403,70 @@ function computeFastMoving(stock, days, today) {
     return { item, idx, outQty, perWeek: Math.round((outQty / span) * 7 * 10) / 10 };
   }).filter(r => r.outQty > 0).sort((a, b) => b.outQty - a.outQty);
 }
-function buildReorderList(stock, fast) {
-  const fastMap = new Map((fast || []).map(r => [r.idx, r]));
+function getItemLowThreshold(item) {
+  return (item && item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '')
+    ? Math.max(0, Number(item.lowAlertQty) || 0)
+    : 5;
+}
+
+function buildReorderList(stock, opts) {
+  opts = opts || {};
+  const mode = opts.mode || 'LOW_ALERT'; // 'LOW_ALERT' | 'ZERO_ONLY' | 'CUSTOM_UNDER' | 'ALL_STOCK'
+  const customUnder = Math.max(1, Number(opts.customUnder) || 10);
   const rows = [];
+
   (stock || []).forEach((item, idx) => {
-    const low = isStockItemLow(item);
-    const f = fastMap.get(idx);
-    if (!low && !f) return;
-    const alert = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '') ? Number(item.lowAlertQty) : 5;
-    const weekly = f ? f.perWeek : 0;
-    // Restock target: at least twice the low-alert level, or four weeks of recent sales
-    const target = Math.max(alert * 2, Math.ceil(weekly * 4));
-    const suggested = Math.max(0, target - (Number(item.qty) || 0));
-    if (suggested <= 0) return;
+    if (!item || typeof item !== 'object') return;
+    const curQty = Math.max(0, Number(item.qty) || 0);
+    const alertQty = getItemLowThreshold(item);
+
+    let include = false;
+    let targetQty = alertQty;
+    if (mode === 'ZERO_ONLY') {
+      include = (curQty === 0);
+      targetQty = Math.max(1, alertQty);
+    } else if (mode === 'CUSTOM_UNDER') {
+      include = (curQty < customUnder);
+      targetQty = customUnder;
+    } else if (mode === 'ALL_STOCK') {
+      include = true;
+      targetQty = Math.max(alertQty, curQty);
+    } else {
+      // Default 'LOW_ALERT': items whose qty is below (or at) their set lowAlertQty
+      // If lowAlertQty is 10 and qty is 3 -> deficit = 10 - 3 = 7 pcs to buy/add!
+      // If lowAlertQty is 2 and qty is 2 -> deficit = 1 pc (or 0 if strictly below, here include <= alertQty when alertQty > 0)
+      if (alertQty > 0 && curQty <= alertQty) {
+        include = true;
+        targetQty = alertQty;
+      }
+    }
+
+    if (!include) return;
+    const deficit = Math.max(0, targetQty - curQty);
+    const suggested = (mode === 'ALL_STOCK') ? deficit : Math.max(1, deficit);
     const hasRate = !(item.lastRate === undefined || item.lastRate === null || item.lastRate === '');
+    const costVal = Number(item.cost) || 0;
+
     rows.push({
       idx,
+      id: item.id || '',
       name: item.name || 'Spare Part',
-      cat: item.cat || 'Others',
-      qty: Number(item.qty) || 0,
+      compat: item.compat || '',
+      cat: (item.cat || 'Others').trim() || 'Others',
+      qty: curQty,
+      alertQty,
+      targetQty,
+      deficit,
       suggested,
-      reason: low ? 'LOW' : 'FAST',
       supplier: (item.lastSupplier || '').trim() || 'Unassigned',
-      rate: hasRate ? Number(item.lastRate) : null,
+      rate: hasRate ? Number(item.lastRate) : (costVal > 0 ? costVal : null),
       prevRate: previousDifferentRate(item)
     });
   });
-  return rows.sort((a, b) => a.supplier.localeCompare(b.supplier) || a.name.localeCompare(b.name));
+
+  return rows.sort((a, b) => a.cat.localeCompare(b.cat) || (a.qty - b.qty) || a.name.localeCompare(b.name));
 }
+
 function openFastMovingList() {
   ensureFeatureModals();
   const fast = computeFastMoving(stockData, 30);
@@ -449,135 +485,239 @@ function openFastMovingList() {
   document.getElementById('featListFoot').innerHTML = '<button type="button" class="btn-cancel-close" onclick="closeFeatList()">Close</button>';
   document.getElementById('featListModal').style.display = 'flex';
 }
+
 function closeFeatList() {
   const m = document.getElementById('featListModal');
   if (m) m.style.display = 'none';
 }
+
+window._reorderState = {
+  cat: 'ALL',
+  mode: 'LOW_ALERT',
+  customUnder: 10,
+  query: ''
+};
+
+function setReorderCatFilter(cat) {
+  window._reorderState.cat = cat || 'ALL';
+  renderReorderModalContent();
+}
+
+function onReorderFilterChange() {
+  const modeEl = document.getElementById('rqModeSelect');
+  const underEl = document.getElementById('rqCustomUnderInput');
+  const searchEl = document.getElementById('rqSearchInput');
+  if (modeEl) window._reorderState.mode = modeEl.value;
+  if (underEl) window._reorderState.customUnder = Math.max(1, Number(underEl.value) || 10);
+  if (searchEl) window._reorderState.query = searchEl.value || '';
+  if (typeof syncClearBtn === 'function' && searchEl) syncClearBtn(searchEl);
+  renderReorderModalContent();
+}
+
 function openReorderList() {
   ensureFeatureModals();
-  const rows = buildReorderList(stockData, computeFastMoving(stockData, 30));
-  window._reorderGroups = [];
-  document.getElementById('featListTitle').textContent = '🧾 Smart Reorder List';
+  window._reorderState = { cat: 'ALL', mode: 'LOW_ALERT', customUnder: 10, query: '' };
+  document.getElementById('featListTitle').textContent = '🧾 Smart Reorder & Stock Filter';
   const body = document.getElementById('featListBody');
-  if (!rows.length) {
-    body.innerHTML = '<div style="color:var(--text-sub);padding:12px;text-align:center;">Nothing to reorder right now. Stock levels are healthy.</div>';
-  } else {
-    const groups = {};
-    rows.forEach(r => { (groups[r.supplier] = groups[r.supplier] || []).push(r); });
-    body.innerHTML = Object.keys(groups).map((sup, gi) => {
-      window._reorderGroups.push(groups[sup]);
-      const lines = groups[sup].map((r, i) => {
-        const rateTxt = r.rate === null ? 'rate not saved' : `₹${r.rate}`;
-        let cmp = '';
-        if (r.rate !== null && r.prevRate !== null && r.prevRate !== r.rate) {
-          cmp = r.rate > r.prevRate
-            ? ` <span style="color:#f87171;">▲ was ₹${r.prevRate}</span>`
-            : ` <span style="color:#34c759;">▼ was ₹${r.prevRate}</span>`;
-        }
-        return `<div class="stk-log-row" style="align-items:center;">
-          <label style="display:flex;gap:8px;align-items:center;flex:1;">
-            <input type="checkbox" class="rq-check" data-g="${gi}" data-i="${i}" checked>
-            <span><b>${escapeHtml(r.name)}</b> <span style="color:var(--text-sub);font-size:11px;">${escapeHtml(r.cat)} • stock ${r.qty} • ${r.reason === 'LOW' ? '⚠️ low' : '🔥 fast-moving'}</span><br>
-              <span style="font-size:11px;">Rate: ${rateTxt}${cmp}</span></span>
-          </label>
-          <input type="number" class="input-ctrl rq-qty" data-g="${gi}" data-i="${i}" value="${r.suggested}" min="0" style="width:72px;">
-        </div>`;
-      }).join('');
-      return `<div class="form-card" style="padding:10px;margin-bottom:10px;">
-        <div style="font-weight:800;margin-bottom:6px;">🏭 ${escapeHtml(sup)} <span style="font-size:11px;color:var(--text-sub);">(${groups[sup].length} items)</span></div>
-        ${lines}
-        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
-          <button type="button" class="btn-slip" style="background:#25D366;" onclick="sendReorderToSupplier(${gi})">📲 WhatsApp Order</button>
-        </div></div>`;
-    }).join('');
-  }
+  body.innerHTML = `
+    <div class="rq-filter-bar">
+      <div class="search-clear-wrap">
+        <input type="text" id="rqSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0; padding:7px 34px 7px 10px; font-size:12px;"
+          placeholder="🔍 Search model, compat or category..." oninput="onReorderFilterChange()">
+        <button type="button" class="search-clear-btn mini" aria-label="Clear" onclick="clearSearchInput('rqSearchInput', onReorderFilterChange)">✕</button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <select id="rqModeSelect" class="select-ctrl" style="margin-bottom:0; padding:6px 8px; font-size:11.5px; flex:1;" onchange="onReorderFilterChange()">
+          <option value="LOW_ALERT">⚠️ Low Alert Items (Set Alert se kam)</option>
+          <option value="CUSTOM_UNDER">🎯 Custom Qty Se Kam (&lt; N pcs)</option>
+          <option value="ZERO_ONLY">🚫 Out of Stock Only (0 pcs)</option>
+          <option value="ALL_STOCK">📦 All Stock Items (Category-wise)</option>
+        </select>
+        <div id="rqCustomUnderWrap" style="display:none; align-items:center; gap:4px;">
+          <span style="font-size:11px; color:var(--text-sub); font-weight:700;">&lt;</span>
+          <input type="number" id="rqCustomUnderInput" class="input-ctrl" value="10" min="1" style="width:62px; margin-bottom:0; padding:6px 8px; font-size:12px;" oninput="onReorderFilterChange()">
+          <span style="font-size:10.5px; color:var(--text-sub);">pcs</span>
+        </div>
+      </div>
+      <div id="rqCatPillsBar" class="rq-cat-pills"></div>
+    </div>
+    <div id="rqSummaryStrip" style="font-size:11px; color:var(--text-sub); margin-bottom:8px; font-weight:700;"></div>
+    <div id="rqResultsContainer"></div>
+  `;
+
   document.getElementById('featListFoot').innerHTML =
-    '<button type="button" class="btn-slip" style="background:#5856d6;" onclick="downloadReorderPdf()">📄 Download PDF</button>' +
+    '<button type="button" class="btn-slip" style="background:#25D366;" onclick="sendAllReorderWhatsApp()">📲 WhatsApp All</button>' +
+    '<button type="button" class="btn-slip" style="background:#5856d6;" onclick="downloadReorderPdf()">📄 PDF</button>' +
     '<button type="button" class="btn-cancel-close" onclick="closeFeatList()">Close</button>';
+
+  renderReorderModalContent();
   document.getElementById('featListModal').style.display = 'flex';
 }
+
+function renderReorderModalContent() {
+  const st = window._reorderState || { cat: 'ALL', mode: 'LOW_ALERT', customUnder: 10, query: '' };
+  const underWrap = document.getElementById('rqCustomUnderWrap');
+  if (underWrap) underWrap.style.display = (st.mode === 'CUSTOM_UNDER') ? 'flex' : 'none';
+
+  const allRows = buildReorderList(stockData, { mode: st.mode, customUnder: st.customUnder });
+  window._reorderGroups = [];
+
+  // Build category tabs with counts
+  const catCounts = {};
+  allRows.forEach(r => { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
+  const catNames = Object.keys(catCounts).sort();
+  if (st.cat !== 'ALL' && !catCounts[st.cat]) st.cat = 'ALL';
+
+  const pillsBar = document.getElementById('rqCatPillsBar');
+  if (pillsBar) {
+    pillsBar.innerHTML =
+      `<button type="button" class="rq-cat-pill${st.cat === 'ALL' ? ' active' : ''}" onclick="setReorderCatFilter('ALL')">All (${allRows.length})</button>` +
+      catNames.map(c => `<button type="button" class="rq-cat-pill${st.cat === c ? ' active' : ''}" data-cat="${escapeHtml(c)}" onclick="setReorderCatFilter(this.dataset.cat)">${escapeHtml(c)} (${catCounts[c]})</button>`).join('');
+  }
+
+  const q = String(st.query || '').toLowerCase().trim();
+  const filtered = allRows.filter(r => {
+    if (st.cat !== 'ALL' && r.cat !== st.cat) return false;
+    if (!q) return true;
+    return r.name.toLowerCase().includes(q) || r.compat.toLowerCase().includes(q) || r.cat.toLowerCase().includes(q);
+  });
+
+  const sumStrip = document.getElementById('rqSummaryStrip');
+  const totalNeedPcs = filtered.reduce((s, r) => s + (Number(r.suggested) || 0), 0);
+  if (sumStrip) {
+    sumStrip.innerHTML = `Showing <b>${filtered.length}</b> items • Total Buy/Add Needed: <b style="color:#fbbf24;">${totalNeedPcs} pcs</b>`;
+  }
+
+  const container = document.getElementById('rqResultsContainer');
+  if (!container) return;
+
+  if (!filtered.length) {
+    container.innerHTML = '<div style="color:var(--text-sub);padding:16px;text-align:center;font-size:12px;">Is filter mein koi item nahi mila. Stock level healthy hai!</div>';
+    return;
+  }
+
+  // Group by Category so every stock item is clearly shown under its Category
+  const groups = {};
+  filtered.forEach(r => { (groups[r.cat] = groups[r.cat] || []).push(r); });
+
+  container.innerHTML = Object.keys(groups).map((catName, gi) => {
+    const grpRows = groups[catName];
+    window._reorderGroups.push(grpRows);
+    const lines = grpRows.map((r, i) => {
+      const rateTxt = r.rate === null ? 'Cost ₹0' : `Cost ₹${r.rate}`;
+      const needBadge = r.deficit > 0
+        ? `<span class="rq-badge-need">+${r.deficit} pcs buy/add</span>`
+        : `<span style="color:#4ade80; font-size:10px; font-weight:700;">Target OK</span>`;
+      return `<div class="stk-log-row" style="align-items:center; gap:8px; padding:7px 0;">
+        <label style="display:flex; gap:8px; align-items:flex-start; flex:1; min-width:0; cursor:pointer;">
+          <input type="checkbox" class="rq-check" data-g="${gi}" data-i="${i}" ${r.suggested > 0 ? 'checked' : ''} style="margin-top:3px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:800; font-size:12.5px; color:var(--text-main, #f8fafc);">${escapeHtml(r.name)}</div>
+            <div class="rq-small-sub">
+              Stock: <b style="color:${r.qty === 0 ? '#f87171' : '#f8fafc'};">${r.qty} pcs</b> &bull; Low Alert: <b>${r.alertQty} pcs</b> &bull; ${needBadge} &bull; ${rateTxt}
+            </div>
+          </div>
+        </label>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px;">
+          <span style="font-size:9.5px; color:var(--text-sub); font-weight:700;">Buy Qty</span>
+          <input type="number" class="input-ctrl rq-qty" data-g="${gi}" data-i="${i}" value="${r.suggested}" min="0" style="width:62px; padding:5px 6px; margin-bottom:0; font-size:12px; text-align:center;">
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<div class="form-card" style="padding:10px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+        <div style="font-weight:800; font-size:13px; color:var(--accent, #fbbf24);">📂 ${escapeHtml(catName)} <span style="font-size:11px; color:var(--text-sub);">(${grpRows.length} items)</span></div>
+        <button type="button" class="btn-slip" style="background:#25D366; padding:4px 9px; font-size:11px;" onclick="sendReorderToSupplier(${gi})">📲 WhatsApp</button>
+      </div>
+      ${lines}
+    </div>`;
+  }).join('');
+}
+
 function collectReorderRows(gi) {
   const group = (window._reorderGroups || [])[gi] || [];
   const out = [];
   group.forEach((r, i) => {
     const cb = document.querySelector(`.rq-check[data-g="${gi}"][data-i="${i}"]`);
     const qEl = document.querySelector(`.rq-qty[data-g="${gi}"][data-i="${i}"]`);
-    if (!cb || !cb.checked || !qEl) return;
-    const qty = Math.max(0, Number(qEl.value) || 0);
+    if (!cb || !cb.checked) return;
+    const qty = Math.max(0, Number(qEl && qEl.value) || 0);
     if (qty > 0) out.push(Object.assign({}, r, { qty }));
   });
   return out;
 }
+
 function collectAllReorderRows() {
   const all = [];
   (window._reorderGroups || []).forEach((_, gi) => all.push(...collectReorderRows(gi)));
   return all;
 }
-function buildReorderMessage(supplier, items) {
+
+function buildReorderMessage(groupTitle, items) {
   const lines = items.map((r, i) => {
-    const rate = r.rate === null ? 'rate on confirmation' : `last rate ₹${r.rate}`;
-    return `${i + 1}. ${r.name} (${r.cat}) - Qty: ${r.qty} (${rate})`;
+    const rate = r.rate === null ? '' : ` (Cost ₹${r.rate})`;
+    return `${i + 1}. ${r.name} [${r.cat}] — Stock: ${r.qty}, Order Qty: ${r.qty} pcs${rate}`;
   });
   const priced = items.filter(r => r.rate !== null);
-  const approx = priced.reduce((s, r) => s + r.rate * r.qty, 0);
+  const total = priced.reduce((s, r) => s + r.rate * r.qty, 0);
   return [
-    'Purchase Order - SUMAIYA TELECOM',
-    `Date: ${displayIso(getTodayString())}`,
-    `Supplier: ${supplier}`,
+    `SUMAIYA TELECOM — Smart Reorder List (${groupTitle})`,
+    `Date: ${getTodayString()}`,
     '',
     ...lines,
     '',
-    priced.length ? `Approx. total: ₹${Math.round(approx * 100) / 100}` : '',
-    'Please confirm availability and final rates. Thank you.'
+    priced.length ? `Approx. Total Cost: ₹${Math.round(total).toLocaleString('en-IN')}` : '',
+    'Please confirm availability. Thank you.'
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 }
+
 function sendReorderToSupplier(gi) {
   const group = (window._reorderGroups || [])[gi] || [];
   const items = collectReorderRows(gi);
-  if (!items.length) return showToast('Select at least one item with a quantity.');
-  const supplier = group.length ? group[0].supplier : 'Supplier';
-  const sp = (partiesData || []).find(p => p && p.type === 'SUPPLIER' && p.name === supplier);
-  const num = sp ? normalizeWaNumber(sp.phone) : '';
-  if (!num) { showToast('Supplier mobile number save nahi hai. Khata mein number add karein.'); return; }
-  // v92: opens the supplier's own WhatsApp chat (no contact search)
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReorderMessage(supplier, items))}`, '_blank');
+  if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
+  const catLabel = group.length ? group[0].cat : 'Stock';
+  const msg = buildReorderMessage(catLabel, items);
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 }
+
+function sendAllReorderWhatsApp() {
+  const items = collectAllReorderRows();
+  if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
+  const msg = buildReorderMessage('All Categories', items);
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
 function downloadReorderPdf() {
   const items = collectAllReorderRows();
-  if (!items.length) return showToast('Select at least one item with a quantity.');
+  if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
   if (!window.jspdf || !window.jspdf.jsPDF) return showToast('PDF library not loaded. Check internet and try again.');
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.setFillColor(15, 23, 42);
-  doc.rect(0, 0, 210, 26, 'F');
-  doc.setTextColor(245, 158, 11);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.text('SUMAIYA TELECOM', 14, 12);
-  doc.setTextColor(226, 232, 240);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.text('PURCHASE ORDER / REORDER LIST', 14, 19);
-  doc.text('Date: ' + displayIso(getTodayString()), 196, 19, { align: 'right' });
-  const body = items.map((r, i) => [
-    i + 1, r.name, r.cat, r.supplier, r.qty,
-    r.rate === null ? '-' : fmt2(r.rate),
-    r.rate === null ? '-' : fmt2(r.rate * r.qty)
-  ]);
-  doc.autoTable({
-    startY: 32,
-    margin: { left: 14, right: 14 },
-    head: [['#', 'Part', 'Category', 'Supplier', 'Qty', 'Last Rate (Rs.)', 'Amount (Rs.)']],
-    body,
-    theme: 'grid',
-    styles: { fontSize: 9 },
-    headStyles: { fillColor: [15, 23, 42] }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text('SUMAIYA TELECOM - SMART REORDER LIST', 14, 15);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90);
+  doc.text(`Date: ${getTodayString()}   |   Items: ${items.length}`, 14, 21);
+  let y = 29;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(20, 24, 31);
+  doc.text('#', 14, y); doc.text('Model / Part Name', 22, y); doc.text('Category', 92, y); doc.text('Stock', 132, y); doc.text('Buy Qty', 152, y); doc.text('Cost', 175, y);
+  y += 3; doc.setDrawColor(180); doc.line(14, y, 196, y); y += 5;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  let pricedTotal = 0;
+  items.forEach((r, idx) => {
+    if (y > 274) { doc.addPage(); y = 18; }
+    const cost = r.rate === null ? '—' : `Rs. ${r.rate * r.qty}`;
+    if (r.rate !== null) pricedTotal += r.rate * r.qty;
+    doc.text(String(idx + 1), 14, y);
+    doc.text(doc.splitTextToSize(r.name, 66)[0], 22, y);
+    doc.text(doc.splitTextToSize(r.cat, 36)[0], 92, y);
+    doc.text(`${r.qty} pcs`, 132, y);
+    doc.text(`${r.qty} pcs`, 152, y);
+    doc.text(cost, 175, y);
+    y += 6;
   });
-  const pricedTotal = items.filter(r => r.rate !== null).reduce((s, r) => s + r.rate * r.qty, 0);
-  const y = (doc.lastAutoTable && doc.lastAutoTable.finalY ? doc.lastAutoTable.finalY : 60) + 8;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(20, 24, 31);
+  y += 3; doc.line(14, y, 196, y); y += 6;
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(20, 24, 31);
   doc.text('Approx. total (priced items): Rs. ' + fmt2(pricedTotal), 14, y);
   doc.save(`Reorder_${getTodayString()}.pdf`);
 }

@@ -1869,8 +1869,26 @@ main.nav-slide-r { animation: navSlideInR 0.22s ease-out; }
   82%  { transform: translate3d(-2px,0,0); }
   100% { transform: none; }
 }
-main.nav-jelly-l { animation: navJellyInL .42s cubic-bezier(.25,.8,.35,1); }
-main.nav-jelly-r { animation: navJellyInR .42s cubic-bezier(.25,.8,.35,1); }
+main.nav-jelly-l { animation: navJellyInL .36s cubic-bezier(.22,1,.36,1); will-change: transform, opacity; }
+main.nav-jelly-r { animation: navJellyInR .36s cubic-bezier(.22,1,.36,1); will-change: transform, opacity; }
+.nav-jelly-l { animation: navJellyInL .32s cubic-bezier(.22,1,.36,1); will-change: transform, opacity; }
+.nav-jelly-r { animation: navJellyInR .32s cubic-bezier(.22,1,.36,1); will-change: transform, opacity; }
+
+/* ===== v103: OnePlus 15 / 120Hz Fluid Full-Screen & Gesture Polish ===== */
+html, body {
+  overscroll-behavior-x: none;
+  -webkit-overflow-scrolling: touch;
+}
+#mainAppShell main {
+  touch-action: pan-y;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+}
+#mainNavTabBar, .filter-chips, .settings-sub-bar, .rq-cat-pills {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
 @media (prefers-reduced-motion: reduce) {
   main.nav-jelly-l, main.nav-jelly-r { animation: none; }
 }
@@ -2983,55 +3001,42 @@ body[data-theme="royal-obsidian-gold"] .cloud-card,body[data-theme="royal-obsidi
 .audit-group { border-left:3px solid #f59e0b; padding-left:8px; margin-bottom:10px; }
 .audit-group-title { font-weight:800; font-size:12px; margin-bottom:4px; }
 
-/* ===== v87.1: compact, wrapping Stock action buttons ===== */
+/* ===== v101: single compact horizontal row for Stock action buttons ===== */
 #paneStock #stockTriggerRow {
   display: flex !important;
-  flex-direction: column;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch;
+  gap: 5px;
   width: 100%;
   margin: 0 0 10px;
   padding: 0;
   background: none;
   border: 0;
 }
-#paneStock #stockTriggerRow .stk-top-row,
-#paneStock #stockTriggerRow .stk-sub-row {
-  display: flex !important;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 6px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-}
 #paneStock #stockTriggerRow .stk-row-btn,
 #paneStock #stockTriggerRow .stk-section-toggle {
-  display: flex !important;
-  flex: 1 1 calc(50% - 6px);
+  display: inline-flex !important;
+  flex: 1 1 0 !important;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   width: auto;
   min-width: 0;
-  min-height: 36px;
-  height: auto;
+  min-height: 32px !important;
+  height: 32px !important;
   margin: 0;
-  padding: 6px 10px;
+  padding: 4px 6px !important;
   box-sizing: border-box;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 11px !important;
+  font-weight: 800;
+  line-height: 1.1;
   white-space: nowrap;
-  border-radius: 10px;
+  border-radius: 9px;
   box-shadow: none;
 }
-#paneStock #stockTriggerRow .stk-row-primary { min-height: 36px; font-size: 12px; }
-#paneStock #stockTriggerRow .stk-row-small { opacity: .9; }
-#paneStock #stockTriggerRow .stk-row-ico { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+#paneStock #stockTriggerRow .stk-row-primary { min-height: 32px !important; font-size: 11px !important; }
+#paneStock #stockTriggerRow .stk-row-ico { flex: 0 0 auto; font-size: 12px; line-height: 1; }
 #paneStock #stockTriggerRow .stk-row-txt {
   display: block;
   min-width: 0;
@@ -3040,8 +3045,57 @@ body[data-theme="royal-obsidian-gold"] .cloud-card,body[data-theme="royal-obsidi
   white-space: nowrap;
 }
 #paneStock #stockTriggerRow .stk-caret { display: none; }
-#paneStock #stockTriggerRow #stockCreateCard { display: flex; flex: 1 1 calc(50% - 6px); min-width: 0; width: auto; }
-#paneStock #stockTriggerRow #stockCreateCard .stk-row-add { width: 100%; min-height: 36px; height: auto; }
+#paneStock #stockTriggerRow #stockCreateCard { display: flex !important; flex: 1 1 0 !important; min-width: 0; width: auto; }
+#paneStock #stockTriggerRow #stockCreateCard .stk-row-add { width: 100%; min-height: 32px !important; height: 32px !important; padding: 4px 6px !important; }
+
+/* ===== v101: Smart Reorder List Filter & Category View ===== */
+.rq-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.rq-cat-pills {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.rq-cat-pill {
+  white-space: nowrap;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.75);
+  color: var(--text-sub, #cbd5e1);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rq-cat-pill.active {
+  background: var(--accent, #fbbf24);
+  color: #000;
+  border-color: var(--accent, #fbbf24);
+}
+.rq-small-sub {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text-sub, #94a3b8);
+  margin-top: 2px;
+}
+.rq-badge-need {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+  font-weight: 800;
+  font-size: 10px;
+}
 
 /* ===== v87 ===== */
 .ed-field { display:block; margin-bottom:6px; min-width:0; }

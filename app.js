@@ -2920,6 +2920,7 @@ function bootStore() {
   staffData = safeLoad('st_staff_ios_v3', []);
   phoneDealsData = safeLoad('st_phonedeals_v1', []);
   loadNotesData();
+  cleanupDuplicateOrderCashEntries();
   recycleBinData = normalizeBinIds(safeLoad('st_recycle_bin_v1', []));
   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
   if (applyV95DisplayComboPatch(stockData) > 0) {
@@ -3449,6 +3450,7 @@ function selectOrderStatus(status) {
   document.querySelectorAll('#orderOnlyFieldsWrap .order-status-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.status === val);
   });
+  recalcOrderBalance();
 }
 
 function getOrderStatusBadgeStyle(status) {
@@ -3726,8 +3728,10 @@ function recordJobAdvanceCash(job) {
 function settleJobBalanceCash(job) {
   const bal = jobBalanceAmt(job);
   const existing = job.deliveryCashId ? cashData.find(x => x && x.id === job.deliveryCashId) : null;
+  // Supplier TC entries go ONLY to Supplier Khata — never to Cashbook!
+  const tcSupplierOnly = isTcJob(job) && !!(job && job.supplierId);
   const tcNotDue = isTcJob(job) && job.svc !== 'COLLECT'; // Tc balance is collected at COLLECT
-  if (tcNotDue || job.pay !== 'PAID' || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
+  if (tcSupplierOnly || tcNotDue || job.pay !== 'PAID' || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
   const date = delivDate || (existing ? existing.date : '') || getTodayString();
@@ -3772,23 +3776,43 @@ function syncTcSupplierPayments(job) {
   });
   const sup = job.supplierId ? partiesData.find(p => p && p.id === job.supplierId && p.type === 'SUPPLIER') : null;
   if (isTcJob(job) && sup) {
+    // Supplier TC entries must NEVER stay in Cashbook
+    if (job.deliveryCashId) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; }
+    if (job.advCashId) { removeCashEntry(job.advCashId); job.advCashId = ''; }
+
     if (!Array.isArray(sup.entries)) sup.entries = [];
     const amt = Math.max(0, Number(job.cost) || 0);
-    const entryType = normTcKhataType(job.tcKhataType);
+    let entryType = normTcKhataType(job.tcKhataType);
+    if (entryType !== 'RETURN') {
+      if (job.pay === 'PAID' && entryType === 'GOT') entryType = 'GAVE';
+      else if (job.pay === 'UNPAID' && entryType === 'GAVE') entryType = 'GOT';
+    }
+    job.tcKhataType = entryType;
+
     const label = `${job.model || 'Tc Service'} (${job.name || ''})`;
     const today = getTodayString();
     if (amt > 0) {
       const actionTag = job.svc === 'COLLECT' ? 'Collect' : 'Submit';
-      sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#TC', source: 'TC_SERVICE',
+      const typeTag = entryType === 'GAVE' ? 'You Give / Paid' : (entryType === 'RETURN' ? 'Return' : 'You Got / Unpaid');
+      sup.entries.push({
+        ...currentActorStamp(),
+        id: genId('E'),
+        refId: job.id + '#TC',
+        source: 'TC_SERVICE',
         date: (job.svc === 'COLLECT' ? chronoDateKey(job.collectDate) : '') || chronoDateKey(job.date) || today,
         time: job.time || getCurrentTime12H(),
-        type: entryType, amt, note: `Tc ${actionTag}: ${label}` });
+        type: entryType,
+        amt,
+        note: `Tc ${actionTag} [${typeTag}]: ${label}`
+      });
     }
     changed = true;
   }
   if (changed) {
     safeSave('st_parties_ios_v3', partiesData);
     if (typeof renderKhataCards === 'function') renderKhataCards();
+    if (typeof refreshLedgerView === 'function' && activePartyId && sup && activePartyId === sup.id) refreshLedgerView();
+    if (typeof pushShopDataToFirebaseCloud === 'function') pushShopDataToFirebaseCloud();
   }
   return changed;
 }
@@ -3804,7 +3828,8 @@ function jobPayOptsHtml(item, tc) {
     ? [['UNPAID', 'Unpaid'], ['PAID', 'Paid']]
     : [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
   const selVal = (tc && cur === 'ADVANCE') ? 'UNPAID' : cur;
-  return `<select id="ed_jPay" class="select-ctrl" onchange="editPayChanged()">` +
+  const onChg = tc ? 'onEditTcPayChanged()' : 'editPayChanged()';
+  return `<select id="ed_jPay" class="select-ctrl" onchange="${onChg}">` +
     opts.map(([v, l]) => `<option value="${v}"${v === selVal ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
 }
 function jobPayFieldsEditHtml(item) {
@@ -3829,6 +3854,19 @@ function setEditTcKhataType(val) {
   const inp = document.getElementById('ed_tcKhataType');
   if (inp) inp.value = v;
   document.querySelectorAll('#ed_tcKhataSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === v));
+  const paySel = document.getElementById('ed_jPay');
+  if (paySel) {
+    if (v === 'GAVE' && paySel.value !== 'PAID') paySel.value = 'PAID';
+    else if (v === 'GOT' && paySel.value !== 'UNPAID') paySel.value = 'UNPAID';
+  }
+}
+function onEditTcPayChanged() {
+  const paySel = document.getElementById('ed_jPay');
+  const inp = document.getElementById('ed_tcKhataType');
+  if (!paySel || !inp) return;
+  const cur = normTcKhataType(inp.value);
+  if (paySel.value === 'PAID' && cur === 'GOT') setEditTcKhataType('GAVE');
+  else if (paySel.value === 'UNPAID' && cur === 'GAVE') setEditTcKhataType('GOT');
 }
 function jobTcBalanceEditHtml(item) {
   return '';
@@ -4043,6 +4081,7 @@ function renderNotePane() {
             <button type="button" class="btn-slip" onclick="sendOrderSlipSms('${o.id}')">🧾 Slip (SMS)</button>
             ${orderWaBtnsHtml(o)}
             <button type="button" class="btn-slip" style="background:#25D366;" onclick="shareOrderSlipPdfWhatsApp('${o.id}')">📲 WhatsApp PDF</button>
+            ${(hasPerm('canEdit') && status !== 'Complete Order' && hasTot && dueVal > 0) ? `<button type="button" class="btn-slip" style="background:#10b981; color:#fff;" onclick="quickCollectOrderDue('${o.id}')">💰 Collect Due (₹${escapeHtml(finMoney(dueVal))})</button>` : ''}
             ${hasPerm('canEdit') ? `<button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>` : ''}
             ${hasPerm('canDelete') ? `<button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>` : ''}
           </div>
@@ -4203,9 +4242,8 @@ function openNoteForm(id) {
     document.getElementById('orderAdvanceAmt').value = advVal;
     const modeEl = document.getElementById('orderPaymentMode');
     if (modeEl) {
-      // Online + Offline split is available in Edit Order; standard Cash/Online on new orders
       const splitOpt = modeEl.querySelector('option[value="SPLIT"]');
-      if (splitOpt) splitOpt.style.display = n ? '' : 'none';
+      if (splitOpt) splitOpt.style.display = '';
       modeEl.value = (n && n.paymentMode) ? n.paymentMode : 'CASH';
     }
     const payDateEl = document.getElementById('orderPaymentDate');
@@ -4214,11 +4252,23 @@ function openNoteForm(id) {
     if (onlEl) onlEl.value = (n && n.onlineAmount) ? n.onlineAmount : '';
     const offEl = document.getElementById('orderOfflineAmt');
     if (offEl) offEl.value = (n && n.offlineAmount) ? n.offlineAmount : '';
+
+    // Populate Remaining Due collection fields
+    const dueModeEl = document.getElementById('orderDuePayMode');
+    if (dueModeEl) dueModeEl.value = (n && n.duePaymentMode) ? n.duePaymentMode : 'CASH';
+    const dueDateEl = document.getElementById('orderDuePayDate');
+    if (dueDateEl) dueDateEl.value = (n && n.duePaymentDate) ? n.duePaymentDate : getTodayString();
+    const dueCashEl = document.getElementById('orderDueCashAmt');
+    if (dueCashEl) dueCashEl.value = (n && n.dueCashAmount) ? n.dueCashAmount : '';
+    const dueOnlEl = document.getElementById('orderDueOnlineAmt');
+    if (dueOnlEl) dueOnlEl.value = (n && n.dueOnlineAmount) ? n.dueOnlineAmount : '';
+
     toggleOrderSplitUi();
-    recalcOrderBalance();
+    toggleOrderDueSplitUi();
     const statusEditOnly = document.getElementById('orderStatusEditOnly');
     if (statusEditOnly) statusEditOnly.style.display = n ? 'flex' : 'none';
     selectOrderStatus(n ? (n.status || 'Order Book') : 'Order Book');
+    recalcOrderBalance();
   } else {
     document.getElementById('noteTitle').value = n ? (n.title || '') : '';
     document.getElementById('noteDetails').value = n ? (n.details || '') : '';
@@ -4251,19 +4301,31 @@ function saveNoteForm() {
     const onlineAmount = Math.max(0, Number((document.getElementById('orderOnlineAmt') || {}).value) || 0);
     const offlineAmount = Math.max(0, Number((document.getElementById('orderOfflineAmt') || {}).value) || 0);
 
+    const duePaymentMode = (document.getElementById('orderDuePayMode') || {}).value || 'CASH';
+    const duePaymentDate = (document.getElementById('orderDuePayDate') || {}).value || getTodayString();
+    const dueCashAmount = Math.max(0, Number((document.getElementById('orderDueCashAmt') || {}).value) || 0);
+    const dueOnlineAmount = Math.max(0, Number((document.getElementById('orderDueOnlineAmt') || {}).value) || 0);
+
     if (!custName) return showToast('Customer Name is required.');
     if (!items) return showToast('Items are required.');
     if (tot > 0 && adv > tot) return showToast('Advance Amount cannot exceed Total Amount.');
     if (paymentMode === 'SPLIT') {
-      if ((onlineAmount + offlineAmount) <= 0) return showToast('Enter Online and/or Offline amounts for split payment.');
+      if ((onlineAmount + offlineAmount) <= 0) return showToast('Enter Cash and/or Online amounts for advance split.');
       if (adv > 0 && (onlineAmount + offlineAmount) !== adv) {
-        return showToast(`Online + Offline (₹${onlineAmount + offlineAmount}) must match Advance Amount (₹${adv}).`);
+        return showToast(`Cash + Online (₹${offlineAmount + onlineAmount}) must match Advance Amount (₹${adv}).`);
       }
     }
 
     const effectiveAdv = (paymentMode === 'SPLIT' && adv <= 0) ? (onlineAmount + offlineAmount) : adv;
-    const effectiveDue = Math.max(0, tot - effectiveAdv);
+    const rawDue = Math.max(0, tot - effectiveAdv);
 
+    if (status === 'Complete Order' && rawDue > 0 && duePaymentMode === 'SPLIT') {
+      if ((dueCashAmount + dueOnlineAmount) !== rawDue) {
+        return showToast(`Due Cash + Online (₹${dueCashAmount + dueOnlineAmount}) must match Remaining Due (₹${rawDue}).`);
+      }
+    }
+
+    const dueCollected = (status === 'Complete Order' && rawDue > 0);
     const orderFields = {
       custName,
       custPhone,
@@ -4271,7 +4333,13 @@ function saveNoteForm() {
       title: items,
       totalAmount: totalRaw === '' ? '' : tot,
       advanceAmount: (advRaw === '' && paymentMode !== 'SPLIT') ? '' : effectiveAdv,
-      dueAmount: effectiveDue,
+      dueAmount: dueCollected ? 0 : rawDue,
+      dueCollected,
+      dueCollectedAmt: dueCollected ? rawDue : 0,
+      duePaymentMode: dueCollected ? duePaymentMode : '',
+      duePaymentDate: dueCollected ? duePaymentDate : '',
+      dueCashAmount: (dueCollected && duePaymentMode === 'SPLIT') ? dueCashAmount : 0,
+      dueOnlineAmount: (dueCollected && duePaymentMode === 'SPLIT') ? dueOnlineAmount : 0,
       paymentMode,
       paymentDate,
       onlineAmount: paymentMode === 'SPLIT' ? onlineAmount : 0,
@@ -4339,7 +4407,9 @@ function deleteNoteItem(id) {
   const label = noteSubTab === 'ORDERS' ? (n.custName || n.items || 'Order') : (n.title || 'Note');
   if (!window.confirm(`Delete "${label}"?`)) return;
   if (noteSubTab === 'ORDERS') {
-    if (n.cashTxId) { removeCashEntry(n.cashTxId); safeSave('st_cash_ios_v3', cashData); renderCashCards(); }
+    if (n.cashTxId) removeCashEntry(n.cashTxId);
+    if (n.dueCashTxId) removeCashEntry(n.dueCashTxId);
+    if (n.cashTxId || n.dueCashTxId) { safeSave('st_cash_ios_v3', cashData); renderCashCards(); }
     notesData.orders = notesData.orders.filter(x => x.id !== id);
   } else {
     notesData.notes = notesData.notes.filter(x => x.id !== id);
@@ -4365,6 +4435,39 @@ function syncOrderSplitTotal() {
   recalcOrderBalance();
 }
 
+
+function quickCollectOrderDue(orderId) {
+  openNoteForm(orderId);
+  selectOrderStatus('Complete Order');
+  setTimeout(() => {
+    const box = document.getElementById('orderDueCollectBox');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 120);
+}
+
+// One-time cleanup: remove duplicate ORD_<id>_ADV / ORD_<id>_DONE entries if linked order already has cashTxId
+function cleanupDuplicateOrderCashEntries() {
+  if (!Array.isArray(cashData) || !notesData || !Array.isArray(notesData.orders)) return;
+  const orderIds = new Set(notesData.orders.map(o => o && o.id).filter(Boolean));
+  const before = cashData.length;
+  cashData = cashData.filter(c => {
+    if (!c || !c.id) return false;
+    const m = /^ORD_(.+)_(ADV|DONE)$/.exec(String(c.id));
+    if (m && orderIds.has(m[1])) return false;
+    return true;
+  });
+  if (cashData.length !== before) {
+    safeSave('st_cash_ios_v3', cashData);
+    try { syncLocalDirty = true; } catch (e) {}
+  }
+}
+
+function toggleOrderDueSplitUi() {
+  const mode = (document.getElementById('orderDuePayMode') || {}).value || 'CASH';
+  const wrap = document.getElementById('orderDueSplitWrap');
+  if (wrap) wrap.style.display = (mode === 'SPLIT') ? 'flex' : 'none';
+}
+
 function recalcOrderBalance() {
   const tot = Math.max(0, Number((document.getElementById('orderTotalAmt') || {}).value) || 0);
   const adv = Math.max(0, Number((document.getElementById('orderAdvanceAmt') || {}).value) || 0);
@@ -4374,61 +4477,109 @@ function recalcOrderBalance() {
     disp.innerText = '₹' + due.toLocaleString('en-IN');
     disp.style.color = due > 0 ? '#f87171' : '#4ade80';
   }
+  const statusVal = (document.getElementById('orderStatusInput') || {}).value || 'Order Book';
+  const dueBox = document.getElementById('orderDueCollectBox');
+  const dueTag = document.getElementById('orderDueCollectTag');
+  if (dueBox) {
+    dueBox.style.display = (statusVal === 'Complete Order' && due > 0) ? 'block' : 'none';
+  }
+  if (dueTag) {
+    dueTag.innerText = '₹' + due.toLocaleString('en-IN');
+  }
   return { tot, adv, due };
 }
 
 function syncCustomerOrderToCashbook(order) {
   if (!order || !order.id) return;
+
+  // Remove any legacy duplicate ORD_<id>_ADV / ORD_<id>_DONE entries created by older builds
+  const legacyAdvId = `ORD_${order.id}_ADV`;
+  const legacyDoneId = `ORD_${order.id}_DONE`;
+  [legacyAdvId, legacyDoneId].forEach(lid => {
+    if (cashData.some(x => x && x.id === lid)) removeCashEntry(lid);
+  });
+
   if (order.supplierId || order.status === 'Cancel Order') {
-    if (order.cashTxId) {
-      removeCashEntry(order.cashTxId);
-      order.cashTxId = '';
-      safeSave('st_cash_ios_v3', cashData);
-      renderCashCards();
-    }
+    if (order.cashTxId) { removeCashEntry(order.cashTxId); order.cashTxId = ''; }
+    if (order.dueCashTxId) { removeCashEntry(order.dueCashTxId); order.dueCashTxId = ''; }
+    safeSave('st_cash_ios_v3', cashData);
+    renderCashCards();
     return;
   }
+
   const tot = Math.max(0, Number(order.totalAmount) || 0);
   const adv = Math.max(0, Number(order.advanceAmount) || 0);
-  const paidAmt = (order.status === 'Complete Order' && tot > 0) ? Math.max(tot, adv) : adv;
-  if (paidAmt <= 0) {
-    if (order.cashTxId) {
-      removeCashEntry(order.cashTxId);
-      order.cashTxId = '';
-      safeSave('st_cash_ios_v3', cashData);
-      renderCashCards();
+  const remDue = Math.max(0, tot - adv);
+
+  // 1. Advance Entry (ONLY for advanceAmount; never double-counted)
+  if (adv > 0) {
+    const mode = order.paymentMode || 'CASH';
+    const f = mode === 'SPLIT'
+      ? { mode: 'SPLIT', amt: adv, cashAmt: Number(order.offlineAmount) || 0, onlineAmt: Number(order.onlineAmount) || 0 }
+      : { mode: mode === 'ONLINE' ? 'ONLINE' : 'CASH', amt: adv };
+    const desc = `Order Advance: ${order.items || ''} - ${order.custName || 'Customer'}` +
+      (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
+    const payDate = order.paymentDate || order.date || getTodayString();
+    const existingAdv = order.cashTxId ? cashData.find(x => x && x.id === order.cashTxId) : null;
+    if (existingAdv) {
+      setCashEntryFields(existingAdv, { ...f, type: 'IN', date: payDate, desc, linkedOrderId: order.id });
+      syncCashEntryToCloud(existingAdv, false);
+    } else {
+      const entry = {
+        ...currentActorStamp(),
+        id: genId('TX'),
+        linkedOrderId: order.id,
+        date: payDate,
+        time: getCurrentTime12H(),
+        type: 'IN',
+        desc,
+        ...f
+      };
+      cashData.unshift(entry);
+      order.cashTxId = entry.id;
+      syncCashEntryToCloud(entry, false);
     }
-    return;
+  } else if (order.cashTxId) {
+    removeCashEntry(order.cashTxId);
+    order.cashTxId = '';
   }
-  const mode = order.paymentMode || 'CASH';
-  const f = mode === 'SPLIT'
-    ? { mode: 'SPLIT', amt: paidAmt, cashAmt: Number(order.offlineAmount) || 0, onlineAmt: Number(order.onlineAmount) || 0 }
-    : { mode: mode === 'ONLINE' ? 'ONLINE' : 'CASH', amt: paidAmt };
-  const desc = `Order (${order.status || 'Order Book'}): ${order.items || ''} - ${order.custName || 'Customer'}` +
-    (f.mode === 'SPLIT' ? ` | Online ₹${f.onlineAmt} + Offline ₹${f.cashAmt}` : '');
-  const payDate = order.paymentDate || order.date || getTodayString();
-  const existing = order.cashTxId ? cashData.find(x => x && x.id === order.cashTxId) : null;
-  if (existing) {
-    setCashEntryFields(existing, { ...f, type: 'IN', date: payDate, desc, linkedOrderId: order.id });
-    Object.assign(existing, currentActorStamp());
-    syncCashEntryToCloud(existing, false);
-  } else {
-    const entry = {
-      ...currentActorStamp(),
-      id: genId('TX'),
-      linkedOrderId: order.id,
-      date: payDate,
-      time: getCurrentTime12H(),
-      type: 'IN',
-      desc,
-      ...f
-    };
-    cashData.unshift(entry);
-    order.cashTxId = entry.id;
-    syncCashEntryToCloud(entry, false);
+
+  // 2. Remaining Due Entry (ONLY when Order is marked Complete Order and remDue > 0)
+  if (order.status === 'Complete Order' && remDue > 0) {
+    const dMode = order.duePaymentMode || order.paymentMode || 'CASH';
+    const df = dMode === 'SPLIT'
+      ? { mode: 'SPLIT', amt: remDue, cashAmt: Number(order.dueCashAmount) || 0, onlineAmt: Number(order.dueOnlineAmount) || 0 }
+      : { mode: dMode === 'ONLINE' ? 'ONLINE' : 'CASH', amt: remDue };
+    const dDesc = `Order Balance Due: ${order.items || ''} - ${order.custName || 'Customer'}` +
+      (df.mode === 'SPLIT' ? ` | Cash ₹${df.cashAmt} + Online ₹${df.onlineAmt}` : '');
+    const dDate = order.duePaymentDate || getTodayString();
+    const existingDue = order.dueCashTxId ? cashData.find(x => x && x.id === order.dueCashTxId) : null;
+    if (existingDue) {
+      setCashEntryFields(existingDue, { ...df, type: 'IN', date: dDate, desc: dDesc, linkedOrderId: order.id });
+      syncCashEntryToCloud(existingDue, false);
+    } else {
+      const dueEntry = {
+        ...currentActorStamp(),
+        id: genId('TX'),
+        linkedOrderId: order.id,
+        date: dDate,
+        time: getCurrentTime12H(),
+        type: 'IN',
+        desc: dDesc,
+        ...df
+      };
+      cashData.unshift(dueEntry);
+      order.dueCashTxId = dueEntry.id;
+      syncCashEntryToCloud(dueEntry, false);
+    }
+  } else if (order.dueCashTxId) {
+    removeCashEntry(order.dueCashTxId);
+    order.dueCashTxId = '';
   }
+
   safeSave('st_cash_ios_v3', cashData);
   renderCashCards();
+  if (typeof refreshDashboard === 'function') refreshDashboard();
 }
 
 // =========================================================
@@ -8274,6 +8425,26 @@ function setTcSeg(kind, val) {
   tcFormState[kind] = val;
   const segId = kind === 'pay' ? 'tcPaySeg' : (kind === 'svc' ? 'tcSvcSeg' : (kind === 'khataType' ? 'tcKhataSeg' : 'tcLockSeg'));
   document.querySelectorAll('#' + segId + ' .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === val));
+
+  // Sync Payment (UNPAID / PAID) and Supplier Khata 3-Button (GOT / GAVE / RETURN)
+  if (kind === 'khataType') {
+    if (val === 'GAVE' && tcFormState.pay !== 'PAID') {
+      tcFormState.pay = 'PAID';
+      document.querySelectorAll('#tcPaySeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === 'PAID'));
+    } else if (val === 'GOT' && tcFormState.pay !== 'UNPAID') {
+      tcFormState.pay = 'UNPAID';
+      document.querySelectorAll('#tcPaySeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === 'UNPAID'));
+    }
+  } else if (kind === 'pay') {
+    if (val === 'PAID' && tcFormState.khataType === 'GOT') {
+      tcFormState.khataType = 'GAVE';
+      document.querySelectorAll('#tcKhataSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === 'GAVE'));
+    } else if (val === 'UNPAID' && tcFormState.khataType === 'GAVE') {
+      tcFormState.khataType = 'GOT';
+      document.querySelectorAll('#tcKhataSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === 'GOT'));
+    }
+  }
+
   if (kind === 'lock') {
     document.getElementById('tcPatternWrap').style.display = (val === 'PATTERN') ? 'block' : 'none';
     document.getElementById('tcPassword').style.display = (val === 'PASSWORD') ? 'block' : 'none';
@@ -8829,7 +9000,12 @@ function submitEditForm() {
       const cd = document.getElementById('ed_tcCollDate');
       if (cd) t.collectDate = cd.value || '';
       const ktEl = document.getElementById('ed_tcKhataType');
-      t.tcKhataType = normTcKhataType(ktEl ? ktEl.value : t.tcKhataType);
+      let nextKt = normTcKhataType(ktEl ? ktEl.value : t.tcKhataType);
+      if (nextKt !== 'RETURN') {
+        if (t.pay === 'PAID' && nextKt === 'GOT') nextKt = 'GAVE';
+        else if (t.pay === 'UNPAID' && nextKt === 'GAVE') nextKt = 'GOT';
+      }
+      t.tcKhataType = nextKt;
       t.adv = 0;
       syncTcSupplierPayments(t);
       settleJobBalanceCash(t);
@@ -9798,15 +9974,15 @@ document.addEventListener('click', function(ev) {
      scrollers, open popups, touches starting within 24px of an edge.
 ============================================================ */
 (function setupNavSwipe() {
-  const SWIPE_MIN_X = 60;     // px of horizontal travel to count as a swipe
-  const SWIPE_MAX_Y = 80;     // max vertical drift
-  const SWIPE_MAX_MS = 700;   // must be a quick flick
-  const EDGE_ZONE = 24;       // ignore touches starting this close to the edge
+  const SWIPE_MIN_X = 48;     // snappy flick distance for mobile screens (OnePlus 15)
+  const SWIPE_MAX_Y = 95;     // forgiving vertical drift while sliding with one thumb
+  const SWIPE_MAX_MS = 850;
+  const EDGE_ZONE = 26;       // preserve OxygenOS / Android system edge-back gesture
   const WHEEL_MIN_X = 40;
-  const WHEEL_COOLDOWN = 700;
-  const DRAG_START_PX = 8;    // horizontal travel before the page follows the finger
-  const DRAG_MAX_PX = 120;    // rubber-band saturation distance
-  const SPRING_EASE = 'cubic-bezier(.25,.9,.4,1)';
+  const WHEEL_COOLDOWN = 650;
+  const DRAG_START_PX = 7;
+  const DRAG_MAX_PX = 128;
+  const SPRING_EASE = 'cubic-bezier(.22,1,.36,1)';
 
   const SKIP_SELECTOR = [
     'input', 'textarea', 'select', 'canvas', '[contenteditable="true"]',
@@ -9842,54 +10018,204 @@ document.addEventListener('click', function(ev) {
   function paneIdFor(tab) { return 'pane' + tab.charAt(0).toUpperCase() + tab.slice(1); }
   function activePane() { return document.getElementById(paneIdFor(activeTabId)); }
 
-  // rubber band: follows the finger, saturates smoothly; edges resist more
+  // Hierarchical inner-option descriptor for each top-level section
+  function getSectionInnerSpec(tab) {
+    if (tab === 'jobs') {
+      const items = ['PICKUP', 'DELIVERY'];
+      const cur = (typeof jobCatView !== 'undefined' && items.includes(jobCatView)) ? jobCatView : 'PICKUP';
+      return {
+        items,
+        current: cur,
+        apply: (val) => { if (typeof setJobCatView === 'function') setJobCatView(val, false); },
+        animTarget: () => document.getElementById('jobTicketsList'),
+        pillScroller: () => document.getElementById('jobCatBar')
+      };
+    }
+    if (tab === 'tc') {
+      const items = ['SUBMIT', 'COLLECT'];
+      const cur = (typeof tcCatView !== 'undefined' && items.includes(tcCatView)) ? tcCatView : 'SUBMIT';
+      return {
+        items,
+        current: cur,
+        apply: (val) => { if (typeof setJobCatView === 'function') setJobCatView(val, true); },
+        animTarget: () => document.getElementById('tcTicketsList'),
+        pillScroller: () => document.getElementById('tcCatBar')
+      };
+    }
+    if (tab === 'khata') {
+      const items = ['CUSTOMER', 'SUPPLIER'];
+      const cur = (typeof currentKhataType !== 'undefined' && items.includes(currentKhataType)) ? currentKhataType : 'CUSTOMER';
+      return {
+        items,
+        current: cur,
+        apply: (val) => { if (typeof switchKhataType === 'function') switchKhataType(val); },
+        animTarget: () => document.getElementById('khataList'),
+        pillScroller: () => null
+      };
+    }
+    if (tab === 'stock') {
+      const cats = (typeof stockCategoriesConfig !== 'undefined' && Array.isArray(stockCategoriesConfig)) ? stockCategoriesConfig.slice() : [];
+      const items = [...cats, 'LOW_ALERT'];
+      const cur = (typeof activeStockOption !== 'undefined' && items.includes(activeStockOption)) ? activeStockOption : (items[0] || 'LOW_ALERT');
+      return {
+        items,
+        current: cur,
+        apply: (val) => {
+          if (typeof selectStockViewOption === 'function') selectStockViewOption(val);
+          const bar = document.getElementById('stockCategoryNav');
+          if (bar) {
+            const act = bar.querySelector('.chip-btn.active');
+            if (act && act.scrollIntoView) act.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          }
+        },
+        animTarget: () => document.getElementById('stockItemsList'),
+        pillScroller: () => document.getElementById('stockCategoryNav')
+      };
+    }
+    if (tab === 'finance') {
+      const items = ['LOANS', 'INVESTMENTS', 'EXPENSES'];
+      const cur = (typeof financeSubTab !== 'undefined' && items.includes(financeSubTab)) ? financeSubTab : 'LOANS';
+      return {
+        items,
+        current: cur,
+        apply: (val) => { if (typeof switchFinanceSubTab === 'function') switchFinanceSubTab(val); },
+        animTarget: () => document.getElementById(valToFinancePaneId(val)),
+        pillScroller: () => null
+      };
+    }
+    if (tab === 'settings') {
+      const items = ['backup', 'gdrive', 'recycle', 'display', 'theme', 'customize'];
+      const activeBtn = document.querySelector('#paneSettings .settings-sub-btn.active');
+      let cur = 'backup';
+      if (activeBtn && activeBtn.id) {
+        const m = /^setSub([A-Za-z]+)Btn$/.exec(activeBtn.id);
+        if (m) cur = m[1].toLowerCase();
+      }
+      if (!items.includes(cur)) cur = 'backup';
+      return {
+        items,
+        current: cur,
+        apply: (val) => {
+          if (typeof switchSettingsSubTab === 'function') switchSettingsSubTab(val);
+          const btn = document.getElementById('setSub' + val.charAt(0).toUpperCase() + val.slice(1) + 'Btn');
+          if (btn && btn.scrollIntoView) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        },
+        animTarget: () => {
+          const b = document.querySelector('#paneSettings .settings-sub-btn.active');
+          if (!b) return null;
+          const m = /^setSub([A-Za-z]+)Btn$/.exec(b.id);
+          return m ? document.getElementById('settingsPane' + m[1]) : null;
+        },
+        pillScroller: () => document.querySelector('#paneSettings .settings-sub-bar')
+      };
+    }
+    return null;
+  }
+
+  function valToFinancePaneId(val) {
+    if (val === 'INVESTMENTS') return 'finPaneInvestments';
+    if (val === 'EXPENSES') return 'finPaneExpenses';
+    return 'finPaneLoans';
+  }
+
+  function playJellyAnim(el, dir) {
+    if (!el || reduceMotion()) return;
+    const cls = dir > 0 ? 'nav-jelly-l' : 'nav-jelly-r';
+    el.classList.remove('nav-jelly-l', 'nav-jelly-r');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  }
+
+  function hasSwipeTargetInDir(dir) {
+    const inner = getSectionInnerSpec(activeTabId);
+    if (inner && inner.items.length > 1) {
+      const iIdx = inner.items.indexOf(inner.current);
+      if (iIdx !== -1 && inner.items[iIdx + dir] !== undefined) return true;
+    }
+    const order = getNavTabOrder();
+    const idx = order.indexOf(activeTabId);
+    return idx !== -1 && order[idx + dir] !== undefined;
+  }
+
+  // rubber band: 120Hz silky resistance curve
   function rubberBand(dx, hasTarget) {
-    const k = hasTarget ? 0.85 : 0.35;
+    const k = hasTarget ? 0.88 : 0.34;
     return Math.sign(dx) * DRAG_MAX_PX * (1 - Math.exp(-Math.abs(dx) * k / DRAG_MAX_PX));
   }
 
   function resetPaneStyle(pane) {
     if (!pane) return;
+    pane.style.willChange = '';
     pane.style.transition = '';
     pane.style.transform = '';
     pane.style.opacity = '';
   }
 
-  // jelly spring-back when the swipe did not switch tabs
+  // jelly spring-back when swipe is cancelled
   function springBack(pane) {
     if (!pane) return;
     if (reduceMotion()) { resetPaneStyle(pane); return; }
-    pane.style.transition = `transform .55s ${SPRING_EASE}, opacity .3s ease`;
+    pane.style.transition = `transform .46s ${SPRING_EASE}, opacity .26s ease`;
     pane.style.transform = '';
     pane.style.opacity = '';
-    setTimeout(() => { if (pane.style.transform === '') pane.style.transition = ''; }, 600);
+    setTimeout(() => { if (pane.style.transform === '') resetPaneStyle(pane); }, 500);
   }
 
-  // dir: +1 = next tab (swipe left), -1 = previous tab (swipe right)
+  // Hierarchical slide:
+  // 1) Switch through inner options of current section first
+  // 2) Once inner options finish (at first or last option), switch to adjacent main section
   function swipeNavigate(dir, dragPane) {
+    const inner = getSectionInnerSpec(activeTabId);
+    if (inner && inner.items.length > 1) {
+      const iIdx = inner.items.indexOf(inner.current);
+      if (iIdx !== -1 && inner.items[iIdx + dir] !== undefined) {
+        const nextInner = inner.items[iIdx + dir];
+        resetPaneStyle(dragPane);
+        inner.apply(nextInner);
+        const targetEl = inner.animTarget ? inner.animTarget() : dragPane;
+        playJellyAnim(targetEl || dragPane, dir);
+        return true;
+      }
+    }
+
     const order = getNavTabOrder();
     const idx = order.indexOf(activeTabId);
     if (idx === -1) return false;
     const target = order[idx + dir];
-    if (target === undefined) return false; // first / last tab: no wrap-around
+    if (target === undefined) return false; // boundary tab: rubber-band spring back
 
     resetPaneStyle(dragPane);
     switchTab(target);
 
-    const pane = document.getElementById(paneIdFor(target));
-    if (pane && !reduceMotion()) {
-      const cls = dir > 0 ? 'nav-jelly-l' : 'nav-jelly-r';
-      pane.classList.remove('nav-jelly-l', 'nav-jelly-r');
-      void pane.offsetWidth; // restart animation
-      pane.classList.add(cls);
-      pane.addEventListener('animationend', () => pane.classList.remove(cls), { once: true });
+    // When entering the new section via swipe:
+    // - Swiping left (dir > 0) enters at its FIRST inner option
+    // - Swiping right (dir < 0) enters at its LAST inner option for seamless back-and-forth flow
+    const nextInnerSpec = getSectionInnerSpec(target);
+    if (nextInnerSpec && nextInnerSpec.items.length > 1) {
+      const entryVal = dir > 0 ? nextInnerSpec.items[0] : nextInnerSpec.items[nextInnerSpec.items.length - 1];
+      if (entryVal && nextInnerSpec.current !== entryVal) {
+        nextInnerSpec.apply(entryVal);
+      }
     }
+
+    const pane = document.getElementById(paneIdFor(target));
+    playJellyAnim(pane, dir);
     return true;
   }
 
-  // ---- touch (phones / tablets) ----
-  let g = null;       // gesture in progress
-  let multi = false;  // a second finger touched
+  // ---- touch (OnePlus 15 120Hz / phones / tablets) ----
+  let g = null;
+  let multi = false;
+  let rafPending = false;
+  let latestOff = 0;
+
+  function applyLiveDragFrame() {
+    rafPending = false;
+    if (!g || !g.live || !g.pane) return;
+    g.pane.style.transform = `translate3d(${latestOff.toFixed(1)}px,0,0)`;
+    g.pane.style.opacity = (1 - Math.min(Math.abs(latestOff) / 680, 0.08)).toFixed(3);
+  }
 
   document.addEventListener('touchstart', e => {
     if (g || e.touches.length > 1) { multi = true; return; }
@@ -9902,7 +10228,6 @@ document.addEventListener('click', function(ev) {
     multi = false;
   }, { passive: true });
 
-  // live jelly drag: only becomes active for a clearly horizontal finger movement
   document.addEventListener('touchmove', e => {
     if (!g || g.dead || multi || e.touches.length > 1) return;
     const touch = e.touches[0];
@@ -9911,39 +10236,42 @@ document.addEventListener('click', function(ev) {
     const dy = touch.clientY - g.y;
 
     if (!g.live) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g.dead = true; return; } // vertical scroll wins
-      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (Math.abs(dy) > 13 && Math.abs(dy) > Math.abs(dx)) { g.dead = true; return; }
+      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy) * 1.15) return;
       g.live = true;
       g.pane = activePane();
-      if (g.pane) g.pane.style.transition = 'none';
+      if (g.pane) {
+        g.pane.style.willChange = 'transform, opacity';
+        g.pane.style.transition = 'none';
+      }
     }
     if (!g.pane) return;
 
     const dir = dx < 0 ? 1 : -1;
-    const order = getNavTabOrder();
-    const idx = order.indexOf(activeTabId);
-    const hasTarget = idx !== -1 && order[idx + dir] !== undefined;
-    const off = rubberBand(dx, hasTarget);
-    g.pane.style.transform = `translate3d(${off.toFixed(1)}px,0,0)`;
-    g.pane.style.opacity = (1 - Math.min(Math.abs(off) / 600, 0.1)).toFixed(3);
-    if (e.cancelable) e.preventDefault(); // stop the browser from also panning / back-swiping
+    latestOff = rubberBand(dx, hasSwipeTargetInDir(dir));
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(applyLiveDragFrame);
+    }
+    if (e.cancelable) e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('touchend', e => {
     if (!g) return;
-    if (e.touches.length > 0) { multi = true; return; } // another finger still down
+    if (e.touches.length > 0) { multi = true; return; }
     const touch = e.changedTouches[0];
     const dx = touch.clientX - g.x;
     const dy = touch.clientY - g.y;
     const dt = Date.now() - g.t;
     const isSwipe = !multi
       && Math.abs(dx) >= SWIPE_MIN_X
-      && Math.abs(dx) > Math.abs(dy) * 1.5
+      && Math.abs(dx) > Math.abs(dy) * 1.35
       && Math.abs(dy) <= SWIPE_MAX_Y
       && dt <= SWIPE_MAX_MS;
     const wasLive = g.live;
     const pane = g.pane;
     g = null;
+    rafPending = false;
     if (isSwipe && swipeNavigate(dx < 0 ? 1 : -1, pane)) return;
     if (wasLive) springBack(pane);
   }, { passive: true });
@@ -9951,9 +10279,10 @@ document.addEventListener('click', function(ev) {
   document.addEventListener('touchcancel', () => {
     if (g && g.live) springBack(g.pane);
     g = null;
+    rafPending = false;
   }, { passive: true });
 
-  // ---- trackpad / shift+wheel horizontal scroll (laptops, desktops) ----
+  // ---- trackpad / shift+wheel horizontal scroll ----
   let wheelLockUntil = 0;
   document.addEventListener('wheel', e => {
     if (Math.abs(e.deltaX) < WHEEL_MIN_X || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 2) return;

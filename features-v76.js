@@ -314,11 +314,11 @@ function ensureNoteFormPhotoRow() {
     const r = orig.apply(this, arguments);
     if (jobsData.length > before) {
       const job = jobsData[0];
-      if (supId) {
+      if (supId && !job.supplierId) {
         const p = (partiesData || []).find(x => x.id === supId && x.type === 'SUPPLIER');
         if (p) { job.supplierId = p.id; job.supplierName = p.name || 'Supplier'; safeSave('st_jobs_ios_v3', jobsData); }
       }
-      syncSupplierCollect(job, 'TC');
+      if (typeof syncTcSupplierPayments === 'function') syncTcSupplierPayments(job);
       sweepSupplierCollects();
       if (sel) sel.value = '';
     }
