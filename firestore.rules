@@ -134,29 +134,35 @@ service cloud.firestore {
         allow read: if signedIn() && (
           request.auth.uid == ownerUid
           || staffHas(ownerUid, 'cash')
+          || staffHas(ownerUid, 'jobs')
+          || staffHas(ownerUid, 'orders')
         );
 
-        // Owner writes freely
-        allow create: if signedIn() && request.auth.uid == ownerUid;
+        // Owner writes freely; Staff with cash/jobs/orders + add/edit can sync Cashbook entries
+        allow create, update: if signedIn() && (
+          request.auth.uid == ownerUid
+          || (
+            isLinkedStaffOf(ownerUid)
+            && (staffHas(ownerUid, 'cash') || staffHas(ownerUid, 'jobs') || staffHas(ownerUid, 'orders'))
+            && (staffHas(ownerUid, 'canAdd') || staffHas(ownerUid, 'canEdit'))
+            && request.resource.data.ownerUid == ownerUid
+            && request.resource.data.type in ['IN', 'OUT']
+            && request.resource.data.amt is number
+            && request.resource.data.amt > 0
+            && request.resource.data.date is string
+          )
+        );
 
-        // Staff may only ADD an entry for themselves, with an allow-listed shape
-        allow create: if signedIn()
-          && staffHas(ownerUid, 'cash')
-          && staffHas(ownerUid, 'canAdd')
-          && request.resource.data.keys().hasOnly([
-            'id', 'date', 'time', 'type', 'mode', 'amt', 'desc', 'billPhoto',
-            'ownerUid', 'staffUid', 'staffEmail', 'staffName', 'createdAt'])
-          && request.resource.data.ownerUid == ownerUid
-          && request.resource.data.staffUid == request.auth.uid
-          && request.resource.data.staffEmail == request.auth.token.email.lower()
-          && request.resource.data.type in ['IN', 'OUT']
-          && request.resource.data.amt is number
-          && request.resource.data.amt > 0
-          && request.resource.data.date is string
-          && request.resource.data.staffName is string;
-
-        // Owner edits / deletes. Staff can never edit or delete an existing entry.
-        allow update, delete: if signedIn() && request.auth.uid == ownerUid;
+        // Owner deletes freely; Staff can delete auto-synced Service/Order Cashbook entries on status rollback
+        allow delete: if signedIn() && (
+          request.auth.uid == ownerUid
+          || (
+            isLinkedStaffOf(ownerUid)
+            && (staffHas(ownerUid, 'jobs') || staffHas(ownerUid, 'orders'))
+            && staffHas(ownerUid, 'canEdit')
+            && (resource.data.linkedJobId is string || resource.data.linkedOrderId is string)
+          )
+        );
       }
     }
 

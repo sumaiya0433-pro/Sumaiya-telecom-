@@ -277,7 +277,7 @@ function ensureNoteFormPhotoRow() {
     const n = activeNoteId ? arr.find(x => x.id === activeNoteId) : null;
     noteFormPhoto = (n && n.photo) || '';
     renderNoteFormPhoto();
-    if (isOrder) fillSupplierSelect('orderSupplier', n ? n.supplierId : '');
+    // orderSupplier removed from Order Status
     return r;
   });
   wrap('saveNoteForm', orig => function () {
@@ -338,7 +338,7 @@ function ensureNoteFormPhotoRow() {
 
   // Ensure the supplier dropdowns exist on the TC and Order forms
   fillSupplierSelect('tcSupplier', '');
-  fillSupplierSelect('orderSupplier', '');
+  
 })();
 
 /* Node unit-test export (no effect in the browser) */

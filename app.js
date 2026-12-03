@@ -1794,7 +1794,9 @@ async function runCloudSync(force) {
         if (isOwner) cashData.forEach(x => { if (x && x.id) byId.set(String(x.id), x); });
         // Entries sitting in the Recycle Bin are deleted: do not bring them back from cloud
         const cashBinIds = new Set((recycleBinData || []).map(b => b && b.rawItem && b.rawItem.id).filter(Boolean).map(String));
-        cloudCash.forEach(x => { if (x && x.id && !cashBinIds.has(String(x.id))) byId.set(String(x.id), x); });
+        let deletedCashIds = new Set();
+        try { deletedCashIds = new Set(JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]').map(String)); } catch (e) {}
+        cloudCash.forEach(x => { if (x && x.id && !cashBinIds.has(String(x.id)) && !deletedCashIds.has(String(x.id))) byId.set(String(x.id), x); });
         cashData = Array.from(byId.values()).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
         merged.cash = cashData;
         try { localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); } catch(e) {}
@@ -3585,24 +3587,77 @@ function cashFieldsForPayment(mode, amt, cashAmt, onlAmt) {
   return { mode: mode === 'UPI' ? 'ONLINE' : 'CASH', amt: Math.max(0, Number(amt) || 0) };
 }
 function setCashEntryFields(entry, f) { delete entry.cashAmt; delete entry.onlineAmt; Object.assign(entry, f); }
+function syncCashEntryToCloud(entry, isDelete = false) {
+  if (!fbDb || !activeShopOwnerUid || !currentUser || !entry || !entry.id) return;
+  const docRef = fbDb.collection('sumaiya_telecom_shops')
+    .doc(activeShopOwnerUid)
+    .collection('cash_entries')
+    .doc(String(entry.id));
+
+  if (isDelete) {
+    try {
+      const deletedSet = new Set(JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]').map(String));
+      deletedSet.add(String(entry.id));
+      localStorage.setItem('st_deleted_cash_ids_v1', JSON.stringify(Array.from(deletedSet).slice(-1000)));
+    } catch (e) {}
+    docRef.delete().catch(err => console.warn('[CashSync] Delete rollback failed:', err));
+    return;
+  }
+
+  try {
+    const deletedSet = new Set(JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]').map(String));
+    if (deletedSet.delete(String(entry.id))) {
+      localStorage.setItem('st_deleted_cash_ids_v1', JSON.stringify(Array.from(deletedSet)));
+    }
+  } catch (e) {}
+
+  const isStaff = !!(currentRoleContext && currentRoleContext.isStaff);
+  const payload = cleanForCloud({
+    ...entry,
+    ownerUid: activeShopOwnerUid,
+    staffUid: entry.staffUid || currentUser.uid,
+    staffEmail: (entry.staffEmail || currentUser.email || '').toLowerCase(),
+    staffName: entry.staffName || (isStaff ? (currentRoleContext.staffName || currentUser.name || 'Staff') : (currentUser.name || 'Owner')),
+    createdAt: entry.createdAt || new Date().toISOString()
+  });
+
+  docRef.set(payload, { merge: true })
+    .catch(err => console.warn('[CashSync] Upsert failed:', err));
+}
+
 function removeCashEntry(id) {
   const i = id ? cashData.findIndex(x => x && x.id === id) : -1;
-  if (i > -1) cashData.splice(i, 1);
+  if (i > -1) {
+    const [removed] = cashData.splice(i, 1);
+    syncCashEntryToCloud(removed, true);
+  } else if (id) {
+    syncCashEntryToCloud({ id }, true);
+  }
 }
-// Advance of a Service job -> one Cashbook entry (updated in place, never duplicated).
+
+// Advance of a Service job -> one Cashbook entry (created/updated in place, or rolled back when UNPAID / 0).
 function recordJobAdvanceCash(job) {
   const adv = Math.max(0, Number(job.adv) || 0);
-  if (adv <= 0 || isTcJob(job)) { removeCashEntry(job.advCashId); job.advCashId = ''; return; }
+  const status = svcPayNorm(job.pay);
+  if (status === 'UNPAID' || adv <= 0 || isTcJob(job)) {
+    if (job.advCashId) {
+      removeCashEntry(job.advCashId);
+      job.advCashId = '';
+    }
+    return;
+  }
   const f = cashFieldsForPayment(svcPayModeNorm(job.payMode), adv, job.payCash, job.payOnline);
   const desc = `Advance: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   const existing = job.advCashId ? cashData.find(x => x && x.id === job.advCashId) : null;
   if (existing) {
-    setCashEntryFields(existing, { ...f, type: 'IN', date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), desc });
-    Object.assign(existing, currentActorStamp()); // staff who recorded it
+    setCashEntryFields(existing, { ...f, type: 'IN', date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), desc, linkedJobId: job.id });
+    Object.assign(existing, currentActorStamp());
+    syncCashEntryToCloud(existing, false);
   } else {
-    const entry = { ...currentActorStamp(), id: genId('TX'), date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), type: 'IN', desc, ...f };
+    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), type: 'IN', desc, ...f };
     cashData.unshift(entry);
     job.advCashId = entry.id;
+    syncCashEntryToCloud(entry, false);
   }
 }
 // Full Paid -> the balance (total minus advance) goes to the Cashbook, dated on the delivery date when one is set.
@@ -3616,12 +3671,14 @@ function settleJobBalanceCash(job) {
   const date = delivDate || (existing ? existing.date : '') || getTodayString();
   const desc = `${isTcJob(job) ? 'Tc balance' : 'Balance' + (job.svc === 'DELIVERY' ? ' on delivery' : '')}: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   if (existing) {
-    setCashEntryFields(existing, { ...f, type: 'IN', date, desc });
-    Object.assign(existing, currentActorStamp()); // staff who marked delivery / paid
+    setCashEntryFields(existing, { ...f, type: 'IN', date, desc, linkedJobId: job.id });
+    Object.assign(existing, currentActorStamp());
+    syncCashEntryToCloud(existing, false);
   } else {
-    const entry = { ...currentActorStamp(), id: genId('TX'), date, time: getCurrentTime12H(), type: 'IN', desc, ...f };
+    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date, time: getCurrentTime12H(), type: 'IN', desc, ...f };
     cashData.unshift(entry);
     job.deliveryCashId = entry.id;
+    syncCashEntryToCloud(entry, false);
   }
 }
 // Deleting a Service / Tc job removes its Cashbook entries (advance and balance). Restore re-creates them.
@@ -4082,6 +4139,21 @@ function openNoteForm(id) {
     if (totEl) totEl.value = totVal;
     const advVal = n ? ((n.advanceAmount !== undefined && n.advanceAmount !== '') ? n.advanceAmount : (n.amount ?? '')) : '';
     document.getElementById('orderAdvanceAmt').value = advVal;
+    const modeEl = document.getElementById('orderPaymentMode');
+    if (modeEl) {
+      // Online + Offline split is available in Edit Order; standard Cash/Online on new orders
+      const splitOpt = modeEl.querySelector('option[value="SPLIT"]');
+      if (splitOpt) splitOpt.style.display = n ? '' : 'none';
+      modeEl.value = (n && n.paymentMode) ? n.paymentMode : 'CASH';
+    }
+    const payDateEl = document.getElementById('orderPaymentDate');
+    if (payDateEl) payDateEl.value = n ? (n.paymentDate || n.date || getTodayString()) : getTodayString();
+    const onlEl = document.getElementById('orderOnlineAmt');
+    if (onlEl) onlEl.value = (n && n.onlineAmount) ? n.onlineAmount : '';
+    const offEl = document.getElementById('orderOfflineAmt');
+    if (offEl) offEl.value = (n && n.offlineAmount) ? n.offlineAmount : '';
+    toggleOrderSplitUi();
+    recalcOrderBalance();
     const statusEditOnly = document.getElementById('orderStatusEditOnly');
     if (statusEditOnly) statusEditOnly.style.display = n ? 'flex' : 'none';
     selectOrderStatus(n ? (n.status || 'Order Book') : 'Order Book');
@@ -4109,38 +4181,66 @@ function saveNoteForm() {
     const totalEl = document.getElementById('orderTotalAmt');
     const totalRaw = totalEl ? totalEl.value : '';
     const advRaw = document.getElementById('orderAdvanceAmt').value;
+    const { tot, adv, due } = recalcOrderBalance();
     const status = document.getElementById('orderStatusInput').value || 'Order Book';
     const cat = document.getElementById('orderCat').value || 'General';
+    const paymentMode = (document.getElementById('orderPaymentMode') || {}).value || 'CASH';
+    const paymentDate = (document.getElementById('orderPaymentDate') || {}).value || getTodayString();
+    const onlineAmount = Math.max(0, Number((document.getElementById('orderOnlineAmt') || {}).value) || 0);
+    const offlineAmount = Math.max(0, Number((document.getElementById('orderOfflineAmt') || {}).value) || 0);
 
     if (!custName) return showToast('Customer Name is required.');
     if (!items) return showToast('Items are required.');
+    if (tot > 0 && adv > tot) return showToast('Advance Amount cannot exceed Total Amount.');
+    if (paymentMode === 'SPLIT') {
+      if ((onlineAmount + offlineAmount) <= 0) return showToast('Enter Online and/or Offline amounts for split payment.');
+      if (adv > 0 && (onlineAmount + offlineAmount) !== adv) {
+        return showToast(`Online + Offline (₹${onlineAmount + offlineAmount}) must match Advance Amount (₹${adv}).`);
+      }
+    }
+
+    const effectiveAdv = (paymentMode === 'SPLIT' && adv <= 0) ? (onlineAmount + offlineAmount) : adv;
+    const effectiveDue = Math.max(0, tot - effectiveAdv);
 
     const orderFields = {
       custName,
       custPhone,
       items,
       title: items,
-      totalAmount: totalRaw === '' ? '' : Math.max(0, Number(totalRaw) || 0),
-      advanceAmount: advRaw === '' ? '' : Math.max(0, Number(advRaw) || 0),
+      totalAmount: totalRaw === '' ? '' : tot,
+      advanceAmount: (advRaw === '' && paymentMode !== 'SPLIT') ? '' : effectiveAdv,
+      dueAmount: effectiveDue,
+      paymentMode,
+      paymentDate,
+      onlineAmount: paymentMode === 'SPLIT' ? onlineAmount : 0,
+      offlineAmount: paymentMode === 'SPLIT' ? offlineAmount : 0,
       status,
       cat,
       ...(pendingOrderPhoto !== null ? { photo: pendingOrderPhoto || '' } : {})
     };
 
+    let savedOrder = null;
     if (activeNoteId) {
       const existing = notesData.orders.find(x => x.id === activeNoteId);
-      if (existing) Object.assign(existing, orderFields, { updatedAt: new Date().toISOString() });
+      if (existing) {
+        Object.assign(existing, orderFields, { updatedAt: new Date().toISOString() });
+        stampEditActor(existing);
+        savedOrder = existing;
+      }
       showToast('Order Updated!');
     } else {
-      notesData.orders.unshift({
+      savedOrder = {
+        ...currentActorStamp(),
         id: genId('OR'),
         ...orderFields,
         date: getTodayString(),
         time: getCurrentTime12H(),
         createdAt: new Date().toISOString()
-      });
+      };
+      notesData.orders.unshift(savedOrder);
       showToast('Order Saved!');
     }
+    if (savedOrder) syncCustomerOrderToCashbook(savedOrder);
     saveNotesData();
     closeNoteForm();
     renderNotePane();
@@ -4176,11 +4276,97 @@ function deleteNoteItem(id) {
   if (!n) return;
   const label = noteSubTab === 'ORDERS' ? (n.custName || n.items || 'Order') : (n.title || 'Note');
   if (!window.confirm(`Delete "${label}"?`)) return;
-  if (noteSubTab === 'ORDERS') notesData.orders = notesData.orders.filter(x => x.id !== id);
-  else notesData.notes = notesData.notes.filter(x => x.id !== id);
+  if (noteSubTab === 'ORDERS') {
+    if (n.cashTxId) { removeCashEntry(n.cashTxId); safeSave('st_cash_ios_v3', cashData); renderCashCards(); }
+    notesData.orders = notesData.orders.filter(x => x.id !== id);
+  } else {
+    notesData.notes = notesData.notes.filter(x => x.id !== id);
+  }
   saveNotesData();
   renderNotePane();
   showToast('Deleted!');
+}
+
+function toggleOrderSplitUi() {
+  const mode = (document.getElementById('orderPaymentMode') || {}).value || 'CASH';
+  const wrap = document.getElementById('orderSplitWrap');
+  if (wrap) wrap.style.display = (mode === 'SPLIT') ? 'flex' : 'none';
+}
+
+function syncOrderSplitTotal() {
+  const mode = (document.getElementById('orderPaymentMode') || {}).value || 'CASH';
+  if (mode !== 'SPLIT') return;
+  const onl = Math.max(0, Number((document.getElementById('orderOnlineAmt') || {}).value) || 0);
+  const off = Math.max(0, Number((document.getElementById('orderOfflineAmt') || {}).value) || 0);
+  const advEl = document.getElementById('orderAdvanceAmt');
+  if (advEl && (onl > 0 || off > 0)) advEl.value = onl + off;
+  recalcOrderBalance();
+}
+
+function recalcOrderBalance() {
+  const tot = Math.max(0, Number((document.getElementById('orderTotalAmt') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('orderAdvanceAmt') || {}).value) || 0);
+  const due = Math.max(0, tot - adv);
+  const disp = document.getElementById('orderDueDisplay');
+  if (disp) {
+    disp.innerText = '₹' + due.toLocaleString('en-IN');
+    disp.style.color = due > 0 ? '#f87171' : '#4ade80';
+  }
+  return { tot, adv, due };
+}
+
+function syncCustomerOrderToCashbook(order) {
+  if (!order || !order.id) return;
+  if (order.supplierId || order.status === 'Cancel Order') {
+    if (order.cashTxId) {
+      removeCashEntry(order.cashTxId);
+      order.cashTxId = '';
+      safeSave('st_cash_ios_v3', cashData);
+      renderCashCards();
+    }
+    return;
+  }
+  const tot = Math.max(0, Number(order.totalAmount) || 0);
+  const adv = Math.max(0, Number(order.advanceAmount) || 0);
+  const paidAmt = (order.status === 'Complete Order' && tot > 0) ? Math.max(tot, adv) : adv;
+  if (paidAmt <= 0) {
+    if (order.cashTxId) {
+      removeCashEntry(order.cashTxId);
+      order.cashTxId = '';
+      safeSave('st_cash_ios_v3', cashData);
+      renderCashCards();
+    }
+    return;
+  }
+  const mode = order.paymentMode || 'CASH';
+  const f = mode === 'SPLIT'
+    ? { mode: 'SPLIT', amt: paidAmt, cashAmt: Number(order.offlineAmount) || 0, onlineAmt: Number(order.onlineAmount) || 0 }
+    : { mode: mode === 'ONLINE' ? 'ONLINE' : 'CASH', amt: paidAmt };
+  const desc = `Order (${order.status || 'Order Book'}): ${order.items || ''} - ${order.custName || 'Customer'}` +
+    (f.mode === 'SPLIT' ? ` | Online ₹${f.onlineAmt} + Offline ₹${f.cashAmt}` : '');
+  const payDate = order.paymentDate || order.date || getTodayString();
+  const existing = order.cashTxId ? cashData.find(x => x && x.id === order.cashTxId) : null;
+  if (existing) {
+    setCashEntryFields(existing, { ...f, type: 'IN', date: payDate, desc, linkedOrderId: order.id });
+    Object.assign(existing, currentActorStamp());
+    syncCashEntryToCloud(existing, false);
+  } else {
+    const entry = {
+      ...currentActorStamp(),
+      id: genId('TX'),
+      linkedOrderId: order.id,
+      date: payDate,
+      time: getCurrentTime12H(),
+      type: 'IN',
+      desc,
+      ...f
+    };
+    cashData.unshift(entry);
+    order.cashTxId = entry.id;
+    syncCashEntryToCloud(entry, false);
+  }
+  safeSave('st_cash_ios_v3', cashData);
+  renderCashCards();
 }
 
 // =========================================================
