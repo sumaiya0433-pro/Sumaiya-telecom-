@@ -1,3 +1,7 @@
+## v95 (2026-12-04)
+- **Instant Single-Tap Search Clear (`×`) Across All Sections:** Enlarged touch hit-area (`30px` button + expanded invisible tap zone) and added immediate `pointerdown`/`touchstart` clearing with `preventDefault()` so tapping `×` clears any search bar in a single smooth tap without needing 2–3 clicks or losing keyboard focus.
+- **Display Combo Stock Audit Sync:** Cleaned all 195 `Display Combo` part names to a single primary model name, synced verified physical stock quantities, and capped `lowAlertQty` above `2` down to `2` (while preserving `0` and `1` low-alert thresholds, `compat` models, and `cost` prices untouched).
+
 # Sumaiya Telecom — Changelog
 
 ## v92 — Tc/Service entry changes, WhatsApp direct chat, clock removed

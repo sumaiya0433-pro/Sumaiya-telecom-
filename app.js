@@ -1313,7 +1313,13 @@ function _applyCloudSnapshotInner(d) {
   isApplyingRemoteCloudData = true;
   ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'staff'].forEach(k => { if (Array.isArray(d[k])) sanitizeRecordIds(d[k]); });
   if (Array.isArray(d.jobs)) { jobsData = d.jobs; localStorage.setItem(userKey('st_jobs_ios_v3'), JSON.stringify(jobsData)); }
-  if (Array.isArray(d.stock)) { stockData = d.stock; localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData)); }
+  if (Array.isArray(d.stock)) {
+    stockData = d.stock;
+    if (applyV95DisplayComboPatch(stockData) > 0) {
+      setTimeout(() => { try { pushShopDataToFirebaseCloud(); } catch (e) {} }, 600);
+    }
+    localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData));
+  }
   if (Array.isArray(d.cash)) { cashData = d.cash; localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); }
   if (Array.isArray(d.parties)) { partiesData = d.parties; localStorage.setItem(userKey('st_parties_ios_v3'), JSON.stringify(partiesData)); }
   if (Array.isArray(d.phoneDeals)) { phoneDealsData = d.phoneDeals; localStorage.setItem(userKey('st_phonedeals_v1'), JSON.stringify(phoneDealsData)); }
@@ -2854,6 +2860,58 @@ function restoreLatestFromGoogleDrive() {
   }, false);
 }
 
+
+// =========================================================
+// v95 DISPLAY COMBO STOCK SYNC (Clean single model name + updated qty + lowAlertQty <= 2)
+// =========================================================
+const V95_DISPLAY_COMBO_PATCH = {"STK-MX7314IQZWHC":["Mi 7A",0,0],"STK-MX72TVFMIDBH":["Mi Note 4",0,0],"STK-MX6SPUABAEH3":["Samsung J8",2,1],"STK-INV-0059":["Samsung J4",1,1],"STK-INV-0001":["Vivo Y85",2,2],"STK-INV-0002":["Vivo Z1 Pro",3,2],"STK-INV-0003":["Vivo Y02",2,2],"STK-INV-0004":["Vivo Y55 Old",1,2],"STK-INV-0005":["Vivo Y36",1,2],"STK-INV-0006":["Vivo Y12",10,2],"STK-INV-0007":["Vivo V20",2,2],"STK-INV-0008":["Vivo V15",1,2],"STK-INV-0009":["Vivo V7",2,2],"STK-INV-0031":["Motorola G52",1,2],"STK-INV-0032":["Motorola G04",1,2],"STK-INV-0033":["Motorola G10",4,2],"STK-INV-0034":["Motorola G14",1,2],"STK-INV-0035":["Motorola G35",1,2],"STK-INV-0036":["Samsung A12",1,2],"STK-INV-0037":["Samsung M30",0,1],"STK-INV-0038":["Samsung A11",2,1],"STK-INV-0039":["Samsung A16",1,2],"STK-INV-0040":["Samsung A70",1,2],"STK-INV-0041":["Samsung A14 5G",3,1],"STK-INV-0042":["Samsung A14 4G",1,2],"STK-INV-0043":["Samsung A10",1,2],"STK-INV-0044":["Samsung A52",2,1],"STK-INV-0045":["Samsung A32 4G",2,1],"STK-INV-0046":["Samsung A04",2,1],"STK-INV-0047":["Samsung A22 5G",1,1],"STK-INV-0048":["Samsung A10s",2,2],"STK-INV-0049":["Samsung A06 4G",2,2],"STK-INV-0050":["Samsung A06 5G",1,1],"STK-INV-0051":["Samsung A71",3,2],"STK-INV-0052":["Samsung A30s",1,2],"STK-INV-0053":["Samsung M52",2,1],"STK-INV-0054":["Samsung A53",1,2],"STK-INV-0055":["Samsung A51",1,2],"STK-INV-0056":["Samsung A25",0,2],"STK-INV-0057":["Samsung J7",1,2],"STK-INV-0058":["Samsung J5 Prime",2,1],"STK-INV-0060":["Samsung J4+",2,1],"STK-INV-0061":["Samsung J6 Prime",1,2],"STK-INV-0062":["Samsung J7 Prime",2,2],"STK-INV-0063":["Samsung A20s",2,2],"STK-INV-0064":["Samsung A20",2,1],"STK-INV-0065":["Samsung A34 5G",1,1],"STK-INV-0066":["Samsung M20",2,1],"STK-INV-0067":["Mi Y3",1,2],"STK-INV-0068":["Mi Y2",0,0],"STK-INV-0069":["Poco X2",2,1],"STK-INV-0070":["Mi 10T",1,2],"STK-INV-0071":["Mi 11X",1,0],"STK-INV-0072":["Realme C31",2,2],"STK-INV-0073":["Realme 3 Pro",2,2],"STK-INV-0074":["Realme 5 Pro",2,2],"STK-INV-0075":["Oppo F11 Pro",1,2],"STK-INV-0076":["Oppo F1s",1,2],"STK-INV-0077":["Oppo F25 Pro",1,2],"STK-INV-0078":["Redmi 9A",0,2],"STK-INV-0079":["Mi 10",2,2],"STK-INV-0080":["Redmi 10 Prime",1,2],"STK-INV-0081":["Oppo F15",1,2],"STK-INV-0082":["Realme C30",2,2],"STK-INV-0083":["Oppo F11",2,2],"STK-INV-0084":["Oppo F7",2,2],"STK-INV-0085":["Oppo A37 Old",1,2],"STK-INV-0086":["Realme 1",1,2],"STK-INV-0087":["Vivo Y69",2,2],"STK-INV-0088":["Vivo Z1 Pro",2,2],"STK-INV-0089":["Vivo V11 Pro",1,2],"STK-INV-0090":["Infinix Hot 12 Pro",3,2],"STK-INV-0091":["Infinix Hot 20 5G",2,2],"STK-INV-0092":["Itel Vision 2",2,2],"STK-INV-0093":["Infinix X665",2,2],"STK-INV-0094":["Infinix X6812",4,2],"STK-INV-0095":["Infinix Hot 10s",2,2],"STK-INV-0096":["Tecno Spark 7 Pro",2,2],"STK-INV-0097":["Infinix X675",1,2],"STK-INV-0098":["Itel A48",2,2],"STK-INV-0099":["Tecno Spark Go",1,2],"STK-INV-0100":["Itel Vision 1",3,2],"STK-INV-0101":["Infinix Hot 8",2,2],"STK-INV-0102":["Infinix Hot 12 Play",2,2],"STK-INV-0110":["Vivo Y71",1,2],"STK-INV-0111":["Samsung A31",1,2],"STK-INV-0112":["Samsung M01",0,2],"STK-INV-0114":["Redmi 3A Top",5,2],"STK-INV-0116":["T700",20,2],"STK-INV-0117":["Samsung A21s",2,2],"STK-INV-0118":["Infinix Hot 10 Play",2,2],"STK-INV-0119":["Redmi 8A",3,1],"STK-INV-0120":["Jio Bharat LCD 20Pin",0,2],"STK-INV-0121":["Moto G60",0,2],"STK-INV-0122":["Oppo A52",4,2],"STK-INV-0123":["Realme 3",4,2],"STK-INV-0124":["Redmi 13C 5G",1,2],"STK-INV-0125":["Vivo Y90",7,2],"STK-INV-0126":["Vivo T1 Pro",2,2],"STK-INV-0127":["Samsung A02s",3,2],"STK-INV-0128":["Oppo A53",3,2],"STK-INV-0129":["Samsung A05",2,1],"STK-INV-0130":["Vivo Y20",18,2],"STK-INV-0131":["Samsung A23 5G",3,2],"STK-INV-0132":["Moto G13",2,2],"STK-INV-0133":["OnePlus Nord 2 5G",1,2],"STK-INV-0134":["Tecno Spark 5",2,2],"STK-INV-0135":["Tecno Camon 20",1,2],"STK-INV-0136":["Infinix Smart 4+",2,2],"STK-INV-0137":["Infinix X6511",5,2],"STK-INV-0138":["Infinix Smart 8",2,2],"STK-INV-0139":["Tecno BB4K",2,2],"STK-INV-0140":["Mi 14C",2,2],"STK-INV-0141":["Realme C21Y",2,2],"STK-INV-0142":["Moto G41",2,2],"STK-INV-0143":["Samsung A30",2,2],"STK-INV-0144":["Samsung A05s",2,2],"STK-INV-0145":["Moto E13",0,2],"STK-INV-0146":["Samsung J7 Max",1,2],"STK-INV-0147":["Mi 4A",2,0],"STK-INV-0148":["Mi 6A",2,0],"STK-INV-0149":["Redmi 15C",2,2],"STK-INV-0150":["Realme C71",1,2],"STK-INV-0151":["Redmi 10 Prime",2,2],"STK-INV-0152":["Poco C71",1,2],"STK-INV-0153":["Redmi 12 4G",2,2],"STK-INV-0154":["Realme 9 4G",4,2],"STK-INV-0155":["Realme X2",1,2],"STK-INV-0156":["Oppo K3",1,2],"STK-INV-0157":["Oppo F19",2,2],"STK-INV-0158":["Realme 15X 5G",2,2],"STK-INV-0159":["Realme 9i 5G",2,2],"STK-INV-0160":["Realme 6",3,2],"STK-INV-0161":["Realme C20",3,2],"STK-INV-0162":["Oppo A57 5G",1,1],"STK-INV-0163":["Oppo F9",3,2],"STK-INV-0164":["Oppo A76",2,2],"STK-INV-0165":["Realme A3s",3,2],"STK-INV-0166":["Vivo S1",2,2],"STK-INV-0167":["Vivo Y100",2,2],"STK-INV-0168":["Vivo Y81",3,2],"STK-INV-0169":["Vivo V11",0,2],"STK-INV-0170":["Vivo Y18",3,2],"STK-INV-0171":["Realme C2",3,2],"STK-INV-0172":["Tecno KE5",2,2],"STK-INV-0173":["Vivo Y04",1,2],"STK-INV-0174":["Infinix Hot 11",2,2],"STK-INV-0175":["Infinix X6720",3,2],"STK-INV-0176":["Infinix X6810",1,2],"STK-INV-0177":["Tecno Camon 19",2,2],"STK-INV-0178":["Realme C55",7,2],"STK-INV-0179":["Tecno Spark Go 2022",4,2],"STK-INV-0180":["Vivo Y19 4G",2,2],"STK-INV-0181":["Vivo Y30",1,2],"STK-INV-0182":["Poco C50",2,2],"STK-INV-0183":["Samsung A15 5G",2,1],"STK-INV-0184":["Tecno Spark 6 Air",2,2],"STK-INV-0186":["Realme C61",2,2],"STK-INV-0187":["Moto G56 5G",0,2],"STK-INV-0188":["Vivo Y29 4G+5G",5,2],"STK-INV-0189":["Realme C3",4,2],"STK-INV-0190":["Mi Note 11 5G",0,2],"STK-INV-0191":["Samsung A03 Core",1,2],"STK-INV-0192":["Mi 5A",1,0],"STK-INV-0193":["Mi 6 Pro",1,2],"STK-INV-0194":["Mi Note 6 Pro",1,2],"STK-INV-0195":["Mi A3",2,2],"STK-INV-0196":["Redmi Note 8 Pro",2,1],"STK-INV-0198":["Redmi Note 12 4G",1,2],"STK-INV-0199":["Vivo Y22",2,2],"STK-INV-0200":["Redmi Note 5 Pro",1,1],"STK-INV-0201":["Poco M3",2,1],"STK-INV-0202":["Redmi Note 10 5G",2,1],"STK-INV-0203":["Redmi 11 Prime",2,1],"STK-INV-0204":["Mi Note 14 5G",1,0],"STK-INV-0205":["Redmi Note 10 Pro",4,2],"STK-INV-0206":["Poco F5",1,2],"STK-INV-0207":["Redmi Note 9 Pro",1,2],"STK-INV-0208":["Mi Note 5",2,1],"STK-INV-0209":["Mi Note 13 Pro",1,0],"STK-INV-0210":["Mi Note 10s",2,2],"STK-INV-0211":["Redmi Note 9",2,1],"STK-INV-0212":["Redmi Note 7",2,2],"STK-INV-0213":["Infinix Hot 10",2,2],"STK-INV-0214":["Infinix X663",1,2],"STK-INV-0215":["Tecno Spark 10 Pro",1,2],"STK-INV-0216":["Mi Note 8",2,1],"STK-INV-0221":["Poco M2",1,2],"STK-INV-0222":["Vivo Y11",4,2],"STK-INV-0223":["Realme C53",2,2],"STK-INV-0224":["Vivo Y200",2,2],"STK-INV-0225":["Realme F27 5G",2,2],"STK-INV-0226":["Redmi A7 Pro",1,2],"STK-INV-0227":["Realme F31 Pro 5G",0,2],"STK-INV-0228":["Tecno Spark Go 2023",1,2]};
+const V95_STOCK_PATCH_FLAG = 'st_v95_dc_stock_patch_done_v1';
+
+function applyV95DisplayComboPatch(targetList, opts) {
+  opts = opts || {};
+  if (!Array.isArray(targetList) || targetList.length === 0) return 0;
+  let flagKey = '';
+  try { flagKey = userKey(V95_STOCK_PATCH_FLAG); } catch (e) { flagKey = V95_STOCK_PATCH_FLAG; }
+  if (!opts.force && flagKey) {
+    try { if (localStorage.getItem(flagKey) === '1') return 0; } catch (e) {}
+  }
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  targetList.forEach(item => {
+    if (!item || item.cat !== 'Display Combo' || !item.id) return;
+    const spec = V95_DISPLAY_COMBO_PATCH[item.id];
+    if (!spec) return;
+    const [cleanName, newQty, targetLowAlert] = spec;
+    let changed = false;
+    if (cleanName && item.name !== cleanName) {
+      item.name = cleanName;
+      changed = true;
+    }
+    if (Number(item.qty) !== Number(newQty)) {
+      item.qty = Number(newQty);
+      changed = true;
+    }
+    const curAlert = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '') ? Number(item.lowAlertQty) : 5;
+    const finalAlert = curAlert > 2 ? 2 : (curAlert === 0 || curAlert === 1 ? curAlert : targetLowAlert);
+    if (curAlert !== finalAlert) {
+      item.lowAlertQty = finalAlert;
+      changed = true;
+    }
+    if (changed) {
+      item.updatedAt = nowIso;
+      item.editedBy = 'Sk Abdulmajid';
+      item.editedByEmail = 'skabdulmajid0433@gmail.com';
+      item.editedRole = 'OWNER';
+      item.editedAt = nowIso;
+      updated++;
+    }
+  });
+  if (flagKey) {
+    try { localStorage.setItem(flagKey, '1'); } catch (e) {}
+  }
+  return updated;
+}
+
 function bootStore() {
   jobsData = safeLoad('st_jobs_ios_v3', []);
   stockData = safeLoad('st_stock_ios_v3', []);
@@ -2864,6 +2922,10 @@ function bootStore() {
   loadNotesData();
   recycleBinData = normalizeBinIds(safeLoad('st_recycle_bin_v1', []));
   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
+  if (applyV95DisplayComboPatch(stockData) > 0) {
+    try { localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData)); } catch (e) {}
+    try { syncLocalDirty = true; } catch (e) {}
+  }
   setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
   startThemeAutoRotation();
   autoAttendanceOn = localStorage.getItem(userKey('st_auto_att_v1')) === '1';
@@ -10486,7 +10548,7 @@ function staffSelfShift(delta) {
 
 
 // =========================================================
-// PERSISTENT SEARCH CLEAR (X) HELPERS
+// PERSISTENT SEARCH CLEAR (X) HELPERS (v95: instant single-tap mobile clear)
 // =========================================================
 function syncClearBtn(inputEl) {
   if (!inputEl) return;
@@ -10500,8 +10562,37 @@ function syncClearBtn(inputEl) {
 function clearSearchInput(inputId, callbackFn) {
   const inp = document.getElementById(inputId);
   if (!inp) return;
+  if (inp.value === '' && !inp.dataset._clearing) return;
   inp.value = '';
   syncClearBtn(inp);
-  if (typeof callbackFn === 'function') callbackFn();
-  inp.focus();
+  try { inp.focus({ preventScroll: true }); } catch (e) { try { inp.focus(); } catch (e2) {} }
+  if (typeof callbackFn === 'function') {
+    requestAnimationFrame(() => callbackFn());
+  }
 }
+
+(function bindInstantSearchClearButtons() {
+  if (window._stInstantClearBound) return;
+  window._stInstantClearBound = true;
+  const handleClearTap = (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('.search-clear-btn') : null;
+    if (!btn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const now = Date.now();
+    if (btn._lastClearTs && (now - btn._lastClearTs) < 280) return;
+    btn._lastClearTs = now;
+    const wrap = btn.closest('.search-clear-wrap');
+    const inp = wrap ? wrap.querySelector('input') : null;
+    if (inp) {
+      inp.value = '';
+      syncClearBtn(inp);
+      try { inp.focus({ preventScroll: true }); } catch (e) { try { inp.focus(); } catch (e2) {} }
+    }
+    requestAnimationFrame(() => {
+      try { btn.click(); } catch (e) {}
+    });
+  };
+  document.addEventListener('pointerdown', handleClearTap, true);
+  document.addEventListener('touchstart', handleClearTap, { capture: true, passive: false });
+})();

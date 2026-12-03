@@ -2630,20 +2630,20 @@ body[data-theme="cyber-purple"] { --bg-base:#0a0214; --card-bg:rgba(32,12,60,.92
   min-width: 0;
 }
 .search-clear-wrap .search-has-clear {
-  padding-right: 32px !important;
+  padding-right: 38px !important;
 }
 .search-clear-btn {
   position: absolute;
-  right: 8px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  background: rgba(148, 163, 184, 0.22);
   color: var(--text-main, #f8fafc);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1;
   display: none;
@@ -2651,19 +2651,30 @@ body[data-theme="cyber-purple"] { --bg-base:#0a0214; --card-bg:rgba(32,12,60,.92
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  z-index: 3;
+  z-index: 5;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.1s ease, background-color 0.12s ease;
+}
+.search-clear-btn::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 .search-clear-btn.mini {
-  width: 17px;
-  height: 17px;
-  right: 6px;
-  font-size: 10px;
+  width: 24px;
+  height: 24px;
+  right: 4px;
+  font-size: 11px;
 }
 .search-clear-btn.visible {
   display: inline-flex;
 }
 .search-clear-btn:active {
-  transform: translateY(-50%) scale(0.92);
+  transform: translateY(-50%) scale(0.90);
+  background: rgba(248, 113, 113, 0.32);
 }
 
 /* Simple aesthetic UPI header pill matching adjacent buttons */
