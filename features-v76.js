@@ -47,6 +47,10 @@ function collectNoteText(rec, kind) {
 }
 // Creates / updates / removes the GOT entry for one billed record on its supplier khata.
 function syncSupplierCollect(rec, kind) {
+  if (kind === 'TC') {
+    if (typeof syncTcSupplierPayments === 'function') syncTcSupplierPayments(rec);
+    return;
+  }
   if (!rec || !rec.supplierId) return;
   const party = partiesData.find(p => p.id === rec.supplierId && p.type === 'SUPPLIER');
   if (!party) return;
@@ -83,6 +87,11 @@ function sweepSupplierCollects() {
     if (p.type !== 'SUPPLIER' || !p.entries) return;
     const before = p.entries.length;
     p.entries = p.entries.filter(e => {
+      if (e.source === 'TC_SERVICE') {
+        const baseId = String(e.refId || '').replace(/#TC$/, '');
+        const l = live.get(baseId);
+        return !!l && l.kind === 'TC';
+      }
       if (e.source !== 'SERVICE_COLLECT') return true;
       const l = live.get(e.refId);
       return !!l && isBilledRecord(l.rec, l.kind);

@@ -3565,7 +3565,6 @@ function jobBalanceAmt(job) { return Math.max(0, (Number(job.cost) || 0) - (Numb
 function validateServicePayment(p) {
   const cost = Math.max(0, Number(p.cost) || 0), adv = Math.max(0, Number(p.adv) || 0), bal = Math.max(0, cost - adv);
   if (adv > cost) return 'Advance bill total se zyada nahi ho sakta.';
-  if (!p.canAdv && (p.pay === 'ADVANCE' || p.advChanged)) return 'Advance / split payment ke liye Owner se permission lein.';
   if (p.pay === 'ADVANCE' && adv <= 0) return 'Advance Paid ke liye advance amount daalein.';
   if (adv > 0 && p.pay === 'UNPAID') return "Advance amount hai to Payment status 'Advance Paid' select karein.";
   if (adv > 0 && p.payMode === 'SPLIT' && (p.payCash + p.payOnline) !== adv) return `Cash + Online ka total advance (₹${adv}) ke barabar hona chahiye.`;
@@ -3639,9 +3638,12 @@ function unlinkJobCashEntries(job) {
 //   GAVE (You Give) : the rest of the bill paid to the supplier when status is Paid (refId = job.id + '#PAY').
 // Return is not produced by these statuses; it is recorded by hand in the supplier khata.
 // The customer's balance never comes here; it goes to the Cashbook (settleJobBalanceCash).
+function normTcKhataType(v) {
+  return (v === 'GAVE' || v === 'RETURN') ? v : 'GOT';
+}
 function syncTcSupplierPayments(job) {
   if (!Array.isArray(partiesData) || !job || !job.id) return false;
-  const refs = [job.id + '#ADV', job.id + '#PAY', job.id + '#BAL']; // '#BAL' = older builds, cleaned up here
+  const refs = [job.id, job.id + '#TC', job.id + '#ADV', job.id + '#PAY', job.id + '#BAL'];
   let changed = false;
   partiesData.forEach(p => {
     if (!p || !Array.isArray(p.entries)) return;
@@ -3652,19 +3654,16 @@ function syncTcSupplierPayments(job) {
   const sup = job.supplierId ? partiesData.find(p => p && p.id === job.supplierId && p.type === 'SUPPLIER') : null;
   if (isTcJob(job) && sup) {
     if (!Array.isArray(sup.entries)) sup.entries = [];
-    const total = Math.max(0, Number(job.cost) || 0);
-    const adv = Math.min(total, Math.max(0, Number(job.adv) || 0));
+    const amt = Math.max(0, Number(job.cost) || 0);
+    const entryType = normTcKhataType(job.tcKhataType);
     const label = `${job.model || 'Tc Service'} (${job.name || ''})`;
     const today = getTodayString();
-    if (adv > 0) {
-      sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#ADV', source: 'TC_ADVANCE',
-        date: chronoDateKey(job.date) || today, time: job.time || getCurrentTime12H(),
-        type: 'GAVE', amt: adv, note: `Tc advance: ${label}` });
-    }
-    if (job.pay === 'PAID' && total - adv > 0) {
-      sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#PAY', source: 'TC_PAYMENT',
-        date: chronoDateKey(job.collectDate) || chronoDateKey(job.date) || today, time: getCurrentTime12H(),
-        type: 'GAVE', amt: total - adv, note: `Tc payment: ${label}` });
+    if (amt > 0) {
+      const actionTag = job.svc === 'COLLECT' ? 'Collect' : 'Submit';
+      sup.entries.push({ ...currentActorStamp(), id: genId('E'), refId: job.id + '#TC', source: 'TC_SERVICE',
+        date: (job.svc === 'COLLECT' ? chronoDateKey(job.collectDate) : '') || chronoDateKey(job.date) || today,
+        time: job.time || getCurrentTime12H(),
+        type: entryType, amt, note: `Tc ${actionTag}: ${label}` });
     }
     changed = true;
   }
@@ -3682,9 +3681,12 @@ function payModeSelectHtml(id, sel, onchange) {
 }
 function jobPayOptsHtml(item, tc) {
   const cur = svcPayNorm(item.pay);
-  const opts = [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
+  const opts = tc
+    ? [['UNPAID', 'Unpaid'], ['PAID', 'Paid']]
+    : [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
+  const selVal = (tc && cur === 'ADVANCE') ? 'UNPAID' : cur;
   return `<select id="ed_jPay" class="select-ctrl" onchange="editPayChanged()">` +
-    opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
+    opts.map(([v, l]) => `<option value="${v}"${v === selVal ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
 }
 function jobPayFieldsEditHtml(item) {
   const mode = svcPayModeNorm(item.payMode), bMode = svcPayModeNorm(item.balMode || item.payMode);
@@ -3703,19 +3705,28 @@ function jobPayFieldsEditHtml(item) {
         </div>
       </div>`;
 }
+function setEditTcKhataType(val) {
+  const v = normTcKhataType(val);
+  const inp = document.getElementById('ed_tcKhataType');
+  if (inp) inp.value = v;
+  document.querySelectorAll('#ed_tcKhataSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === v));
+}
 function jobTcBalanceEditHtml(item) {
-  const bMode = svcPayModeNorm(item.balMode);
-  return `<div id="ed_jBalWrap" style="display:${svcPayNorm(item.pay) === 'PAID' ? 'block' : 'none'};">
-    <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
-    <div id="ed_bSplitWrap" class="row-split" style="display:${bMode === 'SPLIT' ? 'flex' : 'none'};">
-      <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" value="${escapeHtml(item.balCash ?? '')}"></div>
-      <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="ed_bOnl" class="input-ctrl" value="${escapeHtml(item.balOnline ?? '')}"></div>
-    </div></div>`;
+  return '';
 }
 function jobTcEditFieldsHtml(item) {
-  const staff = !!(currentRoleContext && currentRoleContext.isStaff);
-  const supplierPart = staff ? '' : `<div><label class="field-lbl">🏭 Supplier (Khata)</label><select id="ed_jSupplier" class="select-ctrl">${supplierOptionsHtml(item.supplierId)}</select></div>`;
-  return `<div class="row-split">${supplierPart}<div><label class="field-lbl">📅 Collection Date (Full Payment)</label><input type="date" id="ed_tcCollDate" class="input-ctrl" value="${escapeHtml(chronoDateKey(item.collectDate) || '')}"></div></div>${jobTcBalanceEditHtml(item)}`;
+  const kType = normTcKhataType(item.tcKhataType);
+  const supplierPart = `<div><label class="field-lbl">🏭 Supplier (Khata)</label><select id="ed_jSupplier" class="select-ctrl">${supplierOptionsHtml(item.supplierId)}</select></div>`;
+  return `<div class="row-split">${supplierPart}<div><label class="field-lbl">📅 Collection Date</label><input type="date" id="ed_tcCollDate" class="input-ctrl" value="${escapeHtml(chronoDateKey(item.collectDate) || '')}"></div></div>
+    <div style="margin:6px 0;">
+      <label class="field-lbl">📒 Supplier Khata Entry *</label>
+      <div class="mini-seg" id="ed_tcKhataSeg">
+        <button type="button" class="mini-btn${kType === 'GOT' ? ' active' : ''}" data-v="GOT" onclick="setEditTcKhataType('GOT')">📥 You Got (Credit)</button>
+        <button type="button" class="mini-btn${kType === 'GAVE' ? ' active' : ''}" data-v="GAVE" onclick="setEditTcKhataType('GAVE')">📤 You Give (Debit)</button>
+        <button type="button" class="mini-btn${kType === 'RETURN' ? ' active' : ''}" data-v="RETURN" onclick="setEditTcKhataType('RETURN')">↩️ Return</button>
+      </div>
+      <input type="hidden" id="ed_tcKhataType" value="${escapeHtml(kType)}">
+    </div>`;
 }
 function jobNoteEditHtml(item) {
   return `<label class="field-lbl">📝 Notes</label><textarea id="ed_jNote" class="input-ctrl" rows="2" style="resize:vertical;">${escapeHtml(item.note || '')}</textarea>`;
@@ -3755,7 +3766,7 @@ function copyServiceToTcSubmit(index) {
   const newId = genId('TC');
   const copy = {
     ...currentActorStamp(), id: newId, kind: 'TC', name: src.name || '', phone: src.phone || '', model: src.model || '',
-    fault: src.fault || 'Service', cost: Number(src.cost) || 0, adv: Number(src.adv) || 0,
+    fault: src.fault || 'Service', cost: Number(src.cost) || 0, adv: 0, tcKhataType: 'GOT',
     date: getTodayString(), time: getCurrentTime12H(), svc: 'SUBMIT', pay: src.pay === 'PAID' ? 'PAID' : 'UNPAID', payMode: '',
     serviceStatus: 'TC_SERVICE', lockType: src.lockType || 'NONE', lockValue: src.lockValue || '', copiedFromId: src.id
   };
@@ -7977,7 +7988,7 @@ function renderJobListInto(boxId, tc) {
 // TC / SERVICE SHEET  (job sheet jaisa; Customer -> Technician, Pickup/Delivery -> Submit/Collect)
 // Data jobsData me hi 'kind: TC' ke saath save hota hai, isliye backup / cloud sync / recycle bin sab apne aap kaam karte hain.
 // =========================================================
-let tcFormState = { pay: 'UNPAID', svc: 'SUBMIT', lock: 'NONE', pattern: '' };
+let tcFormState = { pay: 'UNPAID', svc: 'SUBMIT', lock: 'NONE', pattern: '', khataType: 'GOT' };
 let tcPadCtl = null;
 let pendingTcPhoto = '';
 
@@ -8013,8 +8024,7 @@ function clearTcPattern() {
 }
 function setTcSeg(kind, val) {
   tcFormState[kind] = val;
-  if (kind === 'pay') { const bw = document.getElementById('tcBalWrap'); if (bw) bw.style.display = val === 'PAID' ? 'block' : 'none'; }
-  const segId = kind === 'pay' ? 'tcPaySeg' : (kind === 'svc' ? 'tcSvcSeg' : 'tcLockSeg');
+  const segId = kind === 'pay' ? 'tcPaySeg' : (kind === 'svc' ? 'tcSvcSeg' : (kind === 'khataType' ? 'tcKhataSeg' : 'tcLockSeg'));
   document.querySelectorAll('#' + segId + ' .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === val));
   if (kind === 'lock') {
     document.getElementById('tcPatternWrap').style.display = (val === 'PATTERN') ? 'block' : 'none';
@@ -8029,23 +8039,15 @@ function saveNewTcTicket() {
   const model = document.getElementById('tcModel').value.trim();
   const fault = document.getElementById('tcFault').value.trim();
   const cost = Math.max(0, Number(document.getElementById('tcCost').value) || 0);
-  const adv = Math.max(0, Number(document.getElementById('tcAdv').value) || 0);
+  const adv = 0;
   const date = document.getElementById('tcDate').value || getTodayString();
   const time = time24To12(document.getElementById('tcTime').value);
   const supplierId = (document.getElementById('tcSupplier') || {}).value || '';
+  const khataType = normTcKhataType(tcFormState.khataType);
   const noteEl = document.getElementById('tcNote');
   const note = noteEl ? noteEl.value.trim() : '';
 
   if (!name || !model) return showToast('Technician Name and Model required!');
-  if (adv > cost) return showToast('Advance bill total se zyada nahi ho sakta.');
-  if (adv > 0 && !hasPerm('canPayAdv')) return showToast('Advance ke liye Owner se permission lein.');
-  if (adv > 0 && !supplierId) return showToast('Advance ke liye supplier select karein (Tc advance supplier Khata mein jayega).');
-  if (adv > 0 && tcFormState.pay !== 'ADVANCE') return showToast("Advance amount ke liye 'Advance Paid' select karein.");
-  if (tcFormState.pay === 'ADVANCE' && adv <= 0) return showToast('Advance Paid ke liye advance amount daalein.');
-  const tcBm = readPayFields({ mode: 'tcNoMode', bMode: 'tcBMode', bCash: 'tcBCash', bOnl: 'tcBOnl' });
-  const tcBalAmt = Math.max(0, cost - adv);
-  const tcPaid = tcFormState.pay === 'PAID';
-  if (tcPaid && tcFormState.svc === 'COLLECT' && tcBalAmt > 0 && tcBm.balMode === 'SPLIT' && (tcBm.balCash + tcBm.balOnline) !== tcBalAmt) return showToast(`Balance ke Cash + Online ka total ₹${tcBalAmt} hona chahiye.`);
 
   let lockType = tcFormState.lock, lockValue = '';
   if (lockType === 'PATTERN') lockValue = tcFormState.pattern || '';
@@ -8057,29 +8059,27 @@ function saveNewTcTicket() {
     ...currentActorStamp(),
     id: genId('TC'), kind: 'TC', name, phone, model, fault: fault || 'Service', cost, adv,
     status: 'Pending', date, time,
-    pay: svcPayNorm(tcFormState.pay), svc: tcFormState.svc, lockType, lockValue,
+    pay: tcFormState.pay === 'PAID' ? 'PAID' : 'UNPAID', svc: tcFormState.svc, lockType, lockValue,
     note, supplierId: sup ? sup.id : '', supplierName: sup ? (sup.name || 'Supplier') : '',
+    tcKhataType: khataType,
     photo: pendingTcPhoto,
-    balMode: tcBm.balMode, balCash: tcBm.balCash, balOnline: tcBm.balOnline,
     collectDate: tcFormState.svc === 'COLLECT' ? date : ''
   };
-  settleJobBalanceCash(job);  // customer balance (Full Paid at COLLECT) -> Cashbook
+  settleJobBalanceCash(job);
   jobsData.unshift(job);
   safeSave('st_jobs_ios_v3', jobsData);
   safeSave('st_cash_ios_v3', cashData);
   renderCashCards();
-  syncTcSupplierPayments(job); // Tc advance -> supplier khata only
+  syncTcSupplierPayments(job);
 
-  ['tcName', 'tcPhone', 'tcModel', 'tcFault', 'tcCost', 'tcAdv', 'tcFile', 'tcPassword', 'tcNote', 'tcBCash', 'tcBOnl'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  ['tcName', 'tcPhone', 'tcModel', 'tcFault', 'tcCost', 'tcFile', 'tcPassword', 'tcNote'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
   const tsel = document.getElementById('tcSupplier'); if (tsel) tsel.value = '';
-  const tbm = document.getElementById('tcBMode'); if (tbm) tbm.value = 'CASH';
-  togglePaySplitUi('tcBMode', 'tcBSplitWrap', null);
   document.getElementById('tcPreviewImg').style.display = 'none';
   pendingTcPhoto = '';
   clearTcPattern();
   tcCatView = (tcFormState.svc === 'COLLECT') ? 'COLLECT' : 'SUBMIT';
-  tcFormState = { pay: 'UNPAID', svc: 'SUBMIT', lock: 'NONE', pattern: '' };
-  ['pay', 'svc', 'lock'].forEach(k => setTcSeg(k, tcFormState[k]));
+  tcFormState = { pay: 'UNPAID', svc: 'SUBMIT', lock: 'NONE', pattern: '', khataType: 'GOT' };
+  ['pay', 'svc', 'lock', 'khataType'].forEach(k => setTcSeg(k, tcFormState[k]));
   toggleTcForm(false);
   renderJobCards();
   refreshDashboard();
@@ -8455,7 +8455,9 @@ function openEditModal(type, index) {
       <input type="tel" id="ed_jPhone" class="input-ctrl" value="${escapeHtml(item.phone)}">
       <input type="text" id="ed_jModel" class="input-ctrl" value="${escapeHtml(item.model)}">
       <input type="text" id="ed_jFault" class="input-ctrl" value="${escapeHtml(item.fault)}">
-      <div class="row-split"><input type="number" id="ed_jCost" class="input-ctrl" value="${escapeHtml(item.cost)}"><input type="number" id="ed_jAdv" class="input-ctrl" value="${escapeHtml(item.adv)}"></div>
+      ${_tc
+        ? `<input type="number" id="ed_jCost" class="input-ctrl" placeholder="Amount / Total Bill (₹)" value="${escapeHtml(item.cost)}">`
+        : `<div class="row-split"><input type="number" id="ed_jCost" class="input-ctrl" value="${escapeHtml(item.cost)}"><input type="number" id="ed_jAdv" class="input-ctrl" value="${escapeHtml(item.adv)}"></div>`}
       <div class="row-split">
         <input type="date" id="ed_jDate" class="input-ctrl" value="${escapeHtml(item.date || getTodayString())}">
         <input type="time" id="ed_jTime" class="input-ctrl" value="${time12To24(item.time || getCurrentTime12H())}">
@@ -8543,21 +8545,14 @@ function submitEditForm() {
     if (paySel && !paySel.value) return showToast('Payment status select karein.');
     const pm = readPayFields(EDIT_PAY_IDS);
     const costNew = Math.max(0, Number(document.getElementById('ed_jCost').value) || 0);
-    let advNew = Math.max(0, Number(document.getElementById('ed_jAdv').value) || 0);
+    const edAdvEl = document.getElementById('ed_jAdv');
+    let advNew = tc ? 0 : Math.max(0, Number(edAdvEl ? edAdvEl.value : 0) || 0);
     if (!tc && pm.payMode === 'SPLIT') advNew = pm.payCash + pm.payOnline;
     const payNew = svcPayNorm(paySel ? paySel.value : t.pay);
     const supSel = document.getElementById('ed_jSupplier');
     const supIdNew = supSel ? (supSel.value || '') : (t.supplierId || '');
     const advChanged = advNew !== (Number(t.adv) || 0);
-    if (tc) {
-      if (advNew > costNew) return showToast('Advance bill total se zyada nahi ho sakta.');
-      if (advNew > 0 && payNew !== 'ADVANCE') return showToast("Advance amount ke liye 'Advance Paid' select karein.");
-      if (payNew === 'ADVANCE' && advNew <= 0) return showToast('Advance Paid ke liye advance amount daalein.');
-      if (advNew > 0 && !supIdNew) return showToast('Tc advance ke liye supplier select karein.');
-      const tcBal = Math.max(0, costNew - advNew);
-      if (payNew === 'PAID' && tcBal > 0 && pm.balMode === 'SPLIT' && (pm.balCash + pm.balOnline) !== tcBal) return showToast(`Balance ke Cash + Online ka total ₹${tcBal} hona chahiye.`);
-      if (advChanged && !hasPerm('canPayAdv')) return showToast('Advance ke liye Owner se permission lein.');
-    } else {
+    if (!tc) {
       const err = validateServicePayment({ cost: costNew, adv: advNew, pay: payNew, canAdv: hasPerm('canPayAdv'), advChanged, ...pm });
       if (err) return showToast(err);
     }
@@ -8585,9 +8580,11 @@ function submitEditForm() {
       t.supplierName = sup ? (sup.name || 'Supplier') : '';
       const cd = document.getElementById('ed_tcCollDate');
       if (cd) t.collectDate = cd.value || '';
-      Object.assign(t, { balMode: pm.balMode, balCash: pm.balCash, balOnline: pm.balOnline });
-      syncTcSupplierPayments(t); // advance -> supplier khata only
-      settleJobBalanceCash(t);   // customer balance (Full Payment) -> Cashbook
+      const ktEl = document.getElementById('ed_tcKhataType');
+      t.tcKhataType = normTcKhataType(ktEl ? ktEl.value : t.tcKhataType);
+      t.adv = 0;
+      syncTcSupplierPayments(t);
+      settleJobBalanceCash(t);
       safeSave('st_cash_ios_v3', cashData);
       renderCashCards();
     } else {

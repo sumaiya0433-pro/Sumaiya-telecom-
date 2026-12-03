@@ -347,9 +347,15 @@
         <input type="text" id="tcFault" class="input-ctrl" placeholder="Fault (e.g. Display Broken)">
       </div>
       <div class="row-split">
-        <input type="number" id="tcCost" class="input-ctrl" placeholder="Total Bill (₹)">
+        <input type="number" id="tcCost" class="input-ctrl" placeholder="Amount / Total Bill (₹)">
         <select id="tcSupplier" class="select-ctrl" style="margin-bottom:8px;"></select>
-        <input type="number" id="tcAdv" class="input-ctrl" placeholder="Advance Paid (₹)">
+      </div>
+      <div class="mini-row"><span class="mini-lbl">Ledger</span>
+        <div class="mini-seg" id="tcKhataSeg">
+          <button type="button" class="mini-btn active" data-v="GOT" onclick="setTcSeg('khataType','GOT')">📥 You Got (Credit)</button>
+          <button type="button" class="mini-btn" data-v="GAVE" onclick="setTcSeg('khataType','GAVE')">📤 You Give (Debit)</button>
+          <button type="button" class="mini-btn" data-v="RETURN" onclick="setTcSeg('khataType','RETURN')">↩️ Return</button>
+        </div>
       </div>
       <div class="row-split">
         <div><label class="field-lbl">📅 Date</label><input type="date" id="tcDate" class="input-ctrl"></div>
@@ -361,20 +367,12 @@
         <div class="mini-seg" id="tcPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setTcSeg('pay','UNPAID')">Unpaid</button>
           <button type="button" class="mini-btn" data-v="PAID" onclick="setTcSeg('pay','PAID')">Paid</button>
-          <button type="button" class="mini-btn" data-v="ADVANCE" onclick="setTcSeg('pay','ADVANCE')">Advance Paid</button>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Service</span>
         <div class="mini-seg" id="tcSvcSeg">
           <button type="button" class="mini-btn active" data-v="SUBMIT" onclick="setTcSeg('svc','SUBMIT')">📤 Submit</button>
           <button type="button" class="mini-btn" data-v="COLLECT" onclick="setTcSeg('svc','COLLECT')">📥 Collect</button>
-        </div>
-      </div>
-      <div id="tcBalWrap" style="display:none;">
-        <div class="svc-status-row" style="margin-bottom:6px;"><label class="field-lbl" style="margin-bottom:0;">🟢 Customer Balance Mode (Paid)</label><select id="tcBMode" class="select-ctrl" style="margin-bottom:0;" onchange="togglePaySplitUi('tcBMode','tcBSplitWrap',null)"><option value="CASH">💵 Cash</option><option value="UPI">📱 Online / UPI</option><option value="SPLIT">💵 + 📱 Cash + Online</option></select></div>
-        <div id="tcBSplitWrap" class="row-split" style="display:none;">
-          <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="tcBCash" class="input-ctrl"></div>
-          <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="tcBOnl" class="input-ctrl"></div>
         </div>
       </div>
       <div class="mini-row"><span class="mini-lbl">Lock</span>
