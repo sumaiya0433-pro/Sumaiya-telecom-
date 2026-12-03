@@ -1,3 +1,9 @@
+## v96 (2026-12-04)
+- **Built-in AI Management Assistant (Owner-Only Copilot):** Added floating `🤖 AI Assistant` (completely hidden for Staff) with 3 modules:
+  1. **💬 AI Shop Control:** Manage Stock IN/OUT, Cashbook IN/OUT, Job Status updates, and instant shop profit/stock queries in plain Hinglish/English with 1-tap Confirm Cards.
+  2. **🩺 Auto Bug-Fix & Storage Health Doctor:** Detects LocalStorage quota pressure, compresses heavy job photos, repairs duplicate/missing stock IDs, resets stuck sync locks, and captures runtime script warnings.
+  3. **💡 Smart Update & Business Ideas:** Auto-generates WhatsApp reorder lists for low-alert Display Combos, flags missing cost prices, tracks unpaid customer bills, and suggests next upgrade ideas.
+
 ## v95 (2026-12-04)
 - **Instant Single-Tap Search Clear (`×`) Across All Sections:** Enlarged touch hit-area (`30px` button + expanded invisible tap zone) and added immediate `pointerdown`/`touchstart` clearing with `preventDefault()` so tapping `×` clears any search bar in a single smooth tap without needing 2–3 clicks or losing keyboard focus.
 - **Display Combo Stock Audit Sync:** Cleaned all 195 `Display Combo` part names to a single primary model name, synced verified physical stock quantities, and capped `lowAlertQty` above `2` down to `2` (while preserving `0` and `1` low-alert thresholds, `compat` models, and `cost` prices untouched).
