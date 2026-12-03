@@ -1,3 +1,6 @@
+## v97 (2026-12-04)
+- **AI Assistant ON/OFF Toggle Switch:** Added `🤖 AI Management Assistant (Floating Button)` toggle switch inside **Settings → 6. Customize** plus a quick `🔕 Off` button in the AI Assistant header so you can show or hide the floating AI button anytime with 1 tap.
+
 ## v96 (2026-12-04)
 - **Built-in AI Management Assistant (Owner-Only Copilot):** Added floating `🤖 AI Assistant` (completely hidden for Staff) with 3 modules:
   1. **💬 AI Shop Control:** Manage Stock IN/OUT, Cashbook IN/OUT, Job Status updates, and instant shop profit/stock queries in plain Hinglish/English with 1-tap Confirm Cards.

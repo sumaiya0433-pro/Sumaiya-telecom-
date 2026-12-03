@@ -11,6 +11,24 @@
 
   const AI_KEY_STORAGE = 'st_ai_gemini_key_v1';
   const AI_HISTORY_STORAGE = 'st_ai_chat_history_v1';
+  const AI_ENABLED_STORAGE = 'st_ai_copilot_enabled_v1';
+
+  function isAiCopilotEnabled() {
+    try {
+      const v = localStorage.getItem(AI_ENABLED_STORAGE);
+      return v === null ? true : v === '1';
+    } catch (e) { return true; }
+  }
+
+  window.setAiCopilotEnabled = function (enabled) {
+    const on = !!enabled;
+    try { localStorage.setItem(AI_ENABLED_STORAGE, on ? '1' : '0'); } catch (e) {}
+    syncAiFabVisibility();
+    if (!on) closeAiCopilotModal();
+    if (typeof showToast === 'function') {
+      showToast(on ? '🤖 AI Assistant ON ho gaya' : '🔕 AI Assistant OFF ho gaya (Settings → 6. Customize se wapas ON karein)');
+    }
+  };
   let aiActiveTab = 'chat';
   let aiPendingAction = null;
   let aiCapturedErrors = [];
@@ -92,7 +110,10 @@
               <div class="ai-copilot-title">🤖 Sumaiya AI Assistant</div>
               <div class="ai-copilot-sub">Smart Shop Control • Auto Bug-Fix • Growth Ideas</div>
             </div>
-            <button type="button" class="ai-close-btn" onclick="closeAiCopilotModal()">✕</button>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="ai-chip" style="border-color:rgba(248,113,113,0.45); color:#fca5a5;" onclick="setAiCopilotEnabled(false)" title="Hide AI Assistant button">🔕 Off</button>
+              <button type="button" class="ai-close-btn" onclick="closeAiCopilotModal()">✕</button>
+            </div>
           </div>
 
           <div class="ai-tab-bar">
@@ -142,9 +163,15 @@
 
   function syncAiFabVisibility() {
     const fab = document.getElementById('aiCopilotFab');
+    const chk = document.getElementById('chkAiCopilotEnabled');
+    const box = document.getElementById('aiCopilotSettingBox');
+    const owner = isOwnerUser();
+    const enabled = isAiCopilotEnabled();
+    if (box) box.style.display = owner ? '' : 'none';
+    if (chk && chk.checked !== enabled) chk.checked = enabled;
     if (!fab) return;
     const loggedIn = typeof currentUser !== 'undefined' && !!currentUser;
-    fab.style.display = (loggedIn && isOwnerUser()) ? 'inline-flex' : 'none';
+    fab.style.display = (loggedIn && owner && enabled) ? 'inline-flex' : 'none';
   }
 
   window.openAiCopilotModal = function () {
