@@ -144,7 +144,7 @@ function ensureLedgerTypeRow() {
       <div style="display:flex; gap:6px; margin-top:4px;">
         <button type="button" class="ltype-btn" data-t="GAVE" onclick="setLedgerEntryType('GAVE')">💸 Gave</button>
         <button type="button" class="ltype-btn" data-t="GOT" onclick="setLedgerEntryType('GOT')">📥 Got / Due</button>
-        <button type="button" class="ltype-btn" data-t="RETURN" onclick="setLedgerEntryType('RETURN')">↩️ Return</button>
+
       </div>
     </div>`);
 }
@@ -154,8 +154,17 @@ function setLedgerEntryType(t) {
   refreshLedgerTypeRow();
 }
 function refreshLedgerTypeRow() {
+  const row = document.getElementById('ledgerTypeRow');
+  if (row) {
+    // Edit mode mein Transaction Type (Return button) hide rakhein; sirf Gave/Got add karte waqt dikhe
+    row.style.display = (typeof isEditingEntry !== 'undefined' && isEditingEntry) ? 'none' : 'block';
+  }
   document.querySelectorAll('#ledgerTypeRow .ltype-btn').forEach(b => {
-    const on = b.getAttribute('data-t') === activeEntryType;
+    const t = b.getAttribute('data-t');
+    if (t === 'RETURN') {
+      b.style.display = (typeof isEditingEntry !== 'undefined' && isEditingEntry) ? 'none' : '';
+    }
+    const on = t === activeEntryType;
     b.style.background = on ? 'var(--accent)' : 'var(--input-bg)';
     b.style.color = on ? '#000' : 'var(--text-main)';
     b.style.border = '1px solid var(--border-line)';

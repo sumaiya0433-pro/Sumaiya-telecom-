@@ -33,6 +33,7 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@800;900&family=Poppins:wght@600&display=swap" rel="stylesheet">
@@ -537,6 +538,7 @@
       <div id="stockCreateCard" class="stk-row-addwrap">
         <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add</span></button>
       </div>
+      <button type="button" class="stk-row-btn" title="Update Display Combo Qty & Alert Limit from PDF" onclick="openStockPdfSyncModal()"><span class="stk-row-ico">📄</span><span class="stk-row-txt">PDF Sync</span></button>
       <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Categories &amp; Low Alert" onclick="toggleStockSection('stockCatBody', this)"><span class="stk-row-ico">📂</span><span class="stk-row-txt">Alerts</span><span class="stk-caret">▾</span></button>
     </div>
     <div class="stk-dash stk-collapsed" id="stockDashboard"></div>
@@ -1770,10 +1772,7 @@
         <span style="font-size:16px;">🟢 YOU GOT ₹</span>
         <span style="font-size:11px; opacity:0.9;">Received (Credit +)</span>
       </button>
-      <button class="btn-big-return" onclick="openAddEntryModal('RETURN')">
-        <span style="font-size:16px;">🔵 RETURN</span>
-        <span style="font-size:11px; opacity:0.9;">Return (Adjustment)</span>
-      </button>
+
     </div>
 
     <div style="font-size:12px; font-weight:800; color:var(--accent); margin:14px 0 6px 0; text-transform:uppercase;">
@@ -2469,6 +2468,47 @@
     <div class="modal-btn-row">
       <button type="button" class="btn-save-confirm" style="background:#10b981; color:#fff;" onclick="submitJobDueCollection()">✅ Save Payment to Cashbook</button>
       <button type="button" class="btn-cancel-close" onclick="closeJobDueCollectModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     DISPLAY COMBO PDF SYNC MODAL (Quantity + Alert Limit Only)
+========================================================== -->
+<div class="modal-curtain" id="stockPdfSyncModalView" onclick="if(event.target===this) closeStockPdfSyncModal()">
+  <div class="modal-box svc-compact" onclick="event.stopPropagation()" style="max-width:460px; max-height:92vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h3 style="margin:0; font-size:15px; color:var(--accent);">📄 Display Combo — PDF Stock Update</h3>
+      <button type="button" onclick="closeStockPdfSyncModal()" style="background:none; border:none; color:var(--text-sub); font-size:20px; font-weight:800; cursor:pointer;">&times;</button>
+    </div>
+
+    <div style="background:rgba(59,130,246,0.10); border:1px solid rgba(59,130,246,0.35); border-radius:9px; padding:8px 10px; font-size:11.5px; color:#cbd5e1; margin-bottom:10px; line-height:1.45;">
+      🔒 <b>Safe Mode Active:</b> Sirf <b>Display Combo</b> category ke items match honge aur unka sirf <b>Quantity (pcs)</b> aur <b>Alert Limit (pcs)</b> update hoga. Part Name, Compatible Models aur Cost Price bilkul change ya delete nahi hoga.
+    </div>
+
+    <label class="file-wrapper" style="margin-bottom:8px;">
+      <span>📂 Choose Stock PDF File (.pdf)</span>
+      <input type="file" id="stockPdfFileInput" accept="application/pdf,.pdf" onchange="handleStockPdfUpload(this)">
+    </label>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+      <label style="font-size:11.5px; color:var(--text-sub); font-weight:700;">Default Alert Limit (agar PDF mein na ho):</label>
+      <input type="number" id="pdfSyncDefaultAlert" class="input-ctrl" value="2" min="0" style="width:75px; margin-bottom:0; padding:6px 8px; text-align:center;" oninput="reparseLastStockPdf()">
+    </div>
+
+    <div id="stockPdfStatusBox" style="font-size:12px; color:var(--text-sub); margin-bottom:8px;"></div>
+
+    <div id="stockPdfPreviewWrap" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span style="font-size:11.5px; font-weight:800; color:#4ade80;" id="stockPdfMatchSummary">0 Matched Items</span>
+        <button type="button" class="btn-customize-mini" onclick="toggleAllPdfSyncChecks(true)">☑️ Select All</button>
+      </div>
+      <div id="stockPdfMatchList" style="max-height:290px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; border:1px solid var(--border-line); border-radius:10px; padding:8px; background:rgba(15,23,42,0.45);"></div>
+
+      <div class="modal-btn-row" style="margin-top:10px;">
+        <button type="button" class="btn-save-confirm" style="background:#10b981; color:#fff;" onclick="applyStockPdfSync()">✅ Apply Qty &amp; Alert Limit</button>
+        <button type="button" class="btn-cancel-close" onclick="closeStockPdfSyncModal()">Cancel</button>
+      </div>
     </div>
   </div>
 </div>

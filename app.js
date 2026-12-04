@@ -11505,3 +11505,423 @@ document.addEventListener('click', function (e) {
   const btn = e.target && e.target.closest ? e.target.closest('button') : null;
   if (btn) setTimeout(initAllCompactDateTimeBars, 30);
 }, true);
+
+
+// ========// ========// =========================================================
+// DISPLAY COMBO PDF SYNC (Quantity + Alert Limit Update Only)
+// =========================================================
+let _lastParsedPdfLines = [];
+let _pdfSyncMatchedRows = [];
+let _pdfSyncUnmatchedStock = [];
+let _pdfSyncUnmatchedPdf = [];
+
+function openStockPdfSyncModal() {
+  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  _lastParsedPdfLines = [];
+  _pdfSyncMatchedRows = [];
+  _pdfSyncUnmatchedStock = [];
+  _pdfSyncUnmatchedPdf = [];
+  const inp = document.getElementById('stockPdfFileInput');
+  if (inp) inp.value = '';
+  const st = document.getElementById('stockPdfStatusBox');
+  if (st) st.innerHTML = 'Apni PDF file select karein — system automatically <b>Display Combo</b> items match karke preview dikhayega.';
+  const wrap = document.getElementById('stockPdfPreviewWrap');
+  if (wrap) wrap.style.display = 'none';
+  const modal = document.getElementById('stockPdfSyncModalView');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeStockPdfSyncModal() {
+  const modal = document.getElementById('stockPdfSyncModalView');
+  if (modal) modal.style.display = 'none';
+}
+
+function expandShortModelAliases(str) {
+  return String(str || '')
+    .replace(/(?:^|[^a-z0-9])nt[\s\-]*(\d+[a-z0-9]*)/gi, ' note $1 ')
+    .replace(/\bnt\b/gi, 'note')
+    .replace(/(?:^|[^a-z0-9])rlm[\s\-]*([a-z0-9]+)/gi, ' realme $1 ')
+    .replace(/\brlm\b/gi, 'realme')
+    .replace(/1\+/g, ' oneplus ');
+}
+
+function normalizeModelToken(str) {
+  return expandShortModelAliases(str)
+    .toLowerCase()
+    .replace(/\b(vivo|oppo|samsung|redmi|xiaomi|poco|realme|oneplus|infinix|tecno|itel|moto|motorola|iqoo|mi)\b/g, ' ')
+    .replace(/\b(display|combo|folder|lcd|touch|screen|with|frame|og|original|diamond|crown|universal|uni|4g|5g)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function extractModelCodes(str) {
+  const expanded = expandShortModelAliases(str).toLowerCase();
+  const codes = new Set();
+
+  const segments = expanded.split(/[,/|\n\(\)\+]+|\band\b/i);
+  segments.forEach(seg => {
+    const clean = seg
+      .replace(/\b(vivo|oppo|samsung|redmi|xiaomi|poco|realme|oneplus|infinix|tecno|itel|moto|motorola|iqoo|mi|display|combo|folder|lcd|touch|screen|with|frame|og|original|diamond|crown|universal|uni|4g|5g)\b/g, ' ')
+      .replace(/[^a-z0-9\s\-]/g, ' ')
+      .trim();
+    if (!clean) return;
+
+    const compact = clean.replace(/[\s\-]+/g, '');
+    if (compact.length >= 2) codes.add(compact);
+
+    const noNewOld = clean.replace(/\b(new|old)\b/g, ' ').replace(/[\s\-]+/g, '');
+    if (noNewOld.length >= 2) codes.add(noNewOld);
+
+    const words = clean.split(/[\s\-]+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (/\d/.test(w) && w.length >= 2) {
+        codes.add(w);
+        if (i + 1 < words.length && /^(pro|plus|max|prime|lite|core|neo|air|i|s|x|c|e)$/i.test(words[i + 1])) {
+          codes.add(w + words[i + 1]);
+        }
+      }
+      if (w === 'note' && i + 1 < words.length) {
+        const n1 = words[i + 1];
+        codes.add('note' + n1);
+        if (i + 2 < words.length && /^(pro|plus|max|prime|lite|s|t|e)$/i.test(words[i + 2])) {
+          codes.add('note' + n1 + words[i + 2]);
+        }
+      }
+      if (/^[a-z]{1,3}$/.test(w) && i + 1 < words.length && /^\d+[a-z0-9]*$/.test(words[i + 1])) {
+        const joined = w + words[i + 1];
+        codes.add(joined);
+        if (i + 2 < words.length && /^(pro|plus|max|prime|lite|core|neo|air)$/i.test(words[i + 2])) {
+          codes.add(joined + words[i + 2]);
+        }
+      }
+    }
+  });
+
+  return Array.from(codes).filter(c => c.length >= 2);
+}
+
+function buildItemMatchKeys(item) {
+  const rawParts = [item.name || '', ...(String(item.compat || '').split(/[,/|\n\+]+/))];
+  const keys = new Set();
+  rawParts.forEach(p => {
+    const clean = normalizeModelToken(p);
+    if (clean.length >= 2) {
+      keys.add(clean);
+      keys.add(clean.replace(/\s+/g, ''));
+    }
+    extractModelCodes(p).forEach(c => keys.add(c));
+    const rawCompact = String(p || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (rawCompact.length >= 3) keys.add(rawCompact);
+  });
+  return Array.from(keys);
+}
+
+async function extractLinesFromPdfFile(file) {
+  if (typeof pdfjsLib === 'undefined') {
+    throw new Error('PDF reader library load nahi hui. Internet connection check karein.');
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const allLines = [];
+
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const tc = await page.getTextContent();
+    const rowBuckets = [];
+    tc.items.forEach(it => {
+      const text = String(it.str || '').trim();
+      if (!text) return;
+      const y = it.transform ? it.transform[5] : 0;
+      const x = it.transform ? it.transform[4] : 0;
+      let bucket = rowBuckets.find(b => Math.abs(b.y - y) <= 5.5);
+      if (!bucket) {
+        bucket = { y, cells: [] };
+        rowBuckets.push(bucket);
+      }
+      bucket.cells.push({ x, text });
+    });
+    rowBuckets.sort((a, b) => b.y - a.y);
+
+    rowBuckets.forEach(b => {
+      b.cells.sort((a, c) => a.x - c.x);
+      const lineStr = b.cells.map(c => c.text).join(' | ').trim();
+      if (lineStr) allLines.push(lineStr);
+    });
+  }
+  return allLines;
+}
+
+function parsePdfInventoryRows(lines, defaultAlert) {
+  const parsedRows = [];
+  const skipHeaderRegex = /^(phone\s*stock\s*inventory|organized\s*by|page\s*\d+|stock\s*\|\s*item|item\s*\/?\s*part\s*name|vivo\/iqoo|infinix\/tecno|moto|samsung|mi\/redmi|oppo\/rlm)/i;
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = String(lines[i] || '').trim();
+    if (!raw || skipHeaderRegex.test(raw)) continue;
+
+    const pipeParts = raw.split('|').map(s => s.trim()).filter(Boolean);
+    let itemCol = '';
+    let alert = null;
+    let qty = null;
+
+    if (pipeParts.length >= 3) {
+      const firstCol = pipeParts[0];
+      const secondLastCol = pipeParts[pipeParts.length - 2];
+      const lastCol = pipeParts[pipeParts.length - 1];
+
+      const firstS = firstCol.match(/^S(\d{1,3}|O)(?:\s*\(Over\s*Stock\))?$/i);
+      if (firstS) {
+        const tok = firstS[1].toUpperCase();
+        alert = (tok === 'O') ? 0 : Number(tok);
+        itemCol = pipeParts.slice(1, -1).join(' ');
+        const qNum = lastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
+        if (qNum) qty = Number(qNum[1]);
+      } else {
+        const aNum = secondLastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
+        const qNum = lastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
+        if (aNum && qNum) {
+          itemCol = pipeParts.slice(0, -2).join(' ');
+          alert = Number(aNum[1]);
+          qty = Number(qNum[1]);
+        }
+      }
+    }
+
+    if (!itemCol) {
+      const oldNoPipe = raw.match(/^S(\d{1,3}|O)(?:\s*\(Over\s*Stock\))?\s+(.+?)\s+(\d{1,4})(?:\s*pcs?)?$/i);
+      if (oldNoPipe) {
+        const tok = oldNoPipe[1].toUpperCase();
+        alert = (tok === 'O') ? 0 : Number(tok);
+        itemCol = oldNoPipe[2].trim();
+        qty = Number(oldNoPipe[3]);
+      } else {
+        const newNoPipe = raw.match(/^(.+?)\s+(\d{1,4})(?:\s*pcs?)?\s+(\d{1,4})(?:\s*pcs?)?$/i);
+        if (newNoPipe && !/^(page|total|stock)/i.test(newNoPipe[1])) {
+          itemCol = newNoPipe[1].trim();
+          alert = Number(newNoPipe[2]);
+          qty = Number(newNoPipe[3]);
+        }
+      }
+    }
+
+    if (!itemCol || itemCol.length < 2) continue;
+    if (/^(stock|item\s*name|quantity|alert\s*limit|part\s*name)$/i.test(itemCol)) continue;
+
+    if (qty === null || Number.isNaN(qty)) qty = 0;
+    if (alert === null || Number.isNaN(alert)) alert = defaultAlert;
+
+    parsedRows.push({
+      rawLine: raw,
+      itemName: itemCol,
+      normText: normalizeModelToken(itemCol),
+      compactText: expandShortModelAliases(itemCol).toLowerCase().replace(/[^a-z0-9]/g, ''),
+      codes: extractModelCodes(itemCol),
+      qty: Math.max(0, Math.round(qty)),
+      alert: Math.max(0, Math.round(alert))
+    });
+  }
+
+  return parsedRows;
+}
+
+function scorePdfRowAgainstStockItem(pdfRow, stockItem, stockKeys, stockCodes) {
+  let bestScore = 0;
+
+  if (pdfRow.compactText && stockKeys.includes(pdfRow.compactText)) {
+    bestScore = Math.max(bestScore, 100 + pdfRow.compactText.length);
+  }
+
+  for (const pCode of pdfRow.codes) {
+    if (stockCodes.includes(pCode)) {
+      bestScore = Math.max(bestScore, 85 + pCode.length);
+    }
+  }
+
+  for (const k of stockKeys) {
+    if (k.length < 2) continue;
+    if (k.length <= 3) {
+      const rx = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])', 'i');
+      if (rx.test(pdfRow.itemName) || rx.test(pdfRow.normText) || pdfRow.compactText === k) {
+        bestScore = Math.max(bestScore, 75 + k.length);
+      }
+    } else {
+      if (pdfRow.normText.includes(k) || pdfRow.compactText.includes(k) || k.includes(pdfRow.compactText)) {
+        if (pdfRow.compactText.length >= 3) {
+          bestScore = Math.max(bestScore, 65 + Math.min(k.length, pdfRow.compactText.length));
+        }
+      }
+    }
+  }
+
+  return bestScore;
+}
+
+async function handleStockPdfUpload(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const st = document.getElementById('stockPdfStatusBox');
+  if (st) st.innerHTML = '⏳ PDF read ho rahi hai, Display Combo items match kiye ja rahe hain...';
+  try {
+    _lastParsedPdfLines = await extractLinesFromPdfFile(file);
+    reparseLastStockPdf();
+  } catch (err) {
+    console.error('Stock PDF parse error:', err);
+    if (st) st.innerHTML = `<span style="color:#f87171;">⚠️ ${escapeHtml(err.message || 'PDF read karne mein error aaya.')}</span>`;
+  }
+}
+
+function reparseLastStockPdf() {
+  if (!_lastParsedPdfLines.length) return;
+  const defaultAlert = Math.max(0, Number((document.getElementById('pdfSyncDefaultAlert') || {}).value) || 0);
+  const st = document.getElementById('stockPdfStatusBox');
+  const wrap = document.getElementById('stockPdfPreviewWrap');
+  const listEl = document.getElementById('stockPdfMatchList');
+  const sumEl = document.getElementById('stockPdfMatchSummary');
+
+  const displayComboItems = (stockData || [])
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => {
+      const c = String(item.cat || '').trim().toLowerCase();
+      return c === 'display combo' || c.includes('display') || c.includes('combo');
+    });
+
+  if (!displayComboItems.length) {
+    if (st) st.innerHTML = '<span style="color:#fbbf24;">⚠️ Stock mein "Display Combo" category ke andar koi item nahi mila.</span>';
+    if (wrap) wrap.style.display = 'none';
+    return;
+  }
+
+  const pdfRows = parsePdfInventoryRows(_lastParsedPdfLines, defaultAlert);
+  const matched = [];
+  const unmatchedStock = [];
+  const usedPdfRowIndices = new Set();
+
+  displayComboItems.forEach(({ item, idx }) => {
+    const keys = buildItemMatchKeys(item);
+    const codes = extractModelCodes(`${item.name || ''} ${item.compat || ''}`);
+    let bestRowIdx = -1;
+    let bestScore = 0;
+
+    pdfRows.forEach((pRow, pIdx) => {
+      const sc = scorePdfRowAgainstStockItem(pRow, item, keys, codes);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestRowIdx = pIdx;
+      }
+    });
+
+    if (bestRowIdx !== -1 && bestScore >= 65) {
+      const pRow = pdfRows[bestRowIdx];
+      usedPdfRowIndices.add(bestRowIdx);
+      matched.push({
+        stockIdx: idx,
+        id: item.id,
+        name: item.name || '',
+        compat: item.compat || '',
+        oldQty: Number(item.qty) || 0,
+        oldAlert: (item.lowAlertQty !== undefined && item.lowAlertQty !== null) ? Number(item.lowAlertQty) : 5,
+        newQty: pRow.qty,
+        newAlert: pRow.alert,
+        pdfLine: pRow.rawLine,
+        checked: true
+      });
+    } else {
+      unmatchedStock.push(item);
+    }
+  });
+
+  _pdfSyncMatchedRows = matched;
+  _pdfSyncUnmatchedStock = unmatchedStock;
+  _pdfSyncUnmatchedPdf = pdfRows.filter((_, i) => !usedPdfRowIndices.has(i));
+
+  if (st) {
+    st.innerHTML = `📄 PDF ke <b>${pdfRows.length}</b> items scan hue • Stock Display Combo (<b>${displayComboItems.length}</b>) mein se <b>${matched.length}</b> items match hue`
+      + (unmatchedStock.length ? ` • <span style="color:#fbbf24;">${unmatchedStock.length} unmatched</span>` : '');
+  }
+  if (!matched.length) {
+    if (wrap) wrap.style.display = 'none';
+    return;
+  }
+
+  if (sumEl) sumEl.innerText = `✅ ${matched.length} Display Combo Items Matched`;
+  if (listEl) {
+    const matchedHtml = matched.map((m, i) => `
+      <div style="background:var(--input-bg); border:1px solid var(--border-line); border-radius:8px; padding:8px; font-size:11.5px;">
+        <div style="display:flex; align-items:flex-start; gap:7px;">
+          <input type="checkbox" id="pdfSyncChk_${i}" checked style="width:auto; margin-top:2px;" onchange="_pdfSyncMatchedRows[${i}].checked = this.checked">
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:800; color:#f8fafc;">${escapeHtml(m.name)}</div>
+            ${m.compat ? `<div style="font-size:10.5px; color:#38bdf8;">📱 Compat: ${escapeHtml(m.compat)}</div>` : ''}
+            <div style="font-size:10px; color:#94a3b8; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(m.pdfLine)}">PDF: ${escapeHtml(m.pdfLine)}</div>
+            <div style="display:flex; gap:8px; margin-top:6px;">
+              <div style="flex:1;">
+                <span style="font-size:10px; color:#94a3b8;">Qty (Old: ${m.oldQty})</span>
+                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px;" value="${m.newQty}" min="0" oninput="_pdfSyncMatchedRows[${i}].newQty = Math.max(0, Number(this.value) || 0)">
+              </div>
+              <div style="flex:1;">
+                <span style="font-size:10px; color:#94a3b8;">Alert Limit (Old: ${m.oldAlert})</span>
+                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px;" value="${m.newAlert}" min="0" oninput="_pdfSyncMatchedRows[${i}].newAlert = Math.max(0, Number(this.value) || 0)">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    const unmatchedHtml = unmatchedStock.length ? `
+      <details style="margin-top:6px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.3); border-radius:8px; padding:7px 9px; font-size:11px;">
+        <summary style="cursor:pointer; font-weight:800; color:#fbbf24;">⚠️ Unmatched Stock Items (${unmatchedStock.length}) — Tap to view</summary>
+        <div style="margin-top:6px; color:#cbd5e1; display:flex; flex-direction:column; gap:4px;">
+          ${unmatchedStock.map(u => `<div>• <b>${escapeHtml(u.name)}</b> ${u.compat ? `(${escapeHtml(u.compat)})` : ''}</div>`).join('')}
+        </div>
+      </details>
+    ` : '';
+
+    listEl.innerHTML = matchedHtml + unmatchedHtml;
+  }
+  if (wrap) wrap.style.display = 'block';
+}
+
+function toggleAllPdfSyncChecks(state) {
+  _pdfSyncMatchedRows.forEach((m, i) => {
+    m.checked = !!state;
+    const cb = document.getElementById('pdfSyncChk_' + i);
+    if (cb) cb.checked = !!state;
+  });
+}
+
+function applyStockPdfSync() {
+  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  const selected = _pdfSyncMatchedRows.filter(m => m.checked);
+  if (!selected.length) return showToast('Kam se kam ek item select karein.');
+
+  let updatedCount = 0;
+  selected.forEach(m => {
+    const item = stockData[m.stockIdx];
+    if (!item) return;
+    const c = String(item.cat || '').trim().toLowerCase();
+    if (!(c === 'display combo' || c.includes('display') || c.includes('combo'))) return;
+
+    const oldQ = Number(item.qty) || 0;
+    const newQ = Math.max(0, Math.round(Number(m.newQty) || 0));
+    const newA = Math.max(0, Math.round(Number(m.newAlert) || 0));
+
+    item.qty = newQ;
+    item.lowAlertQty = newA;
+    if (newQ !== oldQ) {
+      stockLogPush(item, newQ > oldQ ? 'IN' : 'OUT', Math.abs(newQ - oldQ), 'PDF Stock Sync');
+    }
+    stampEditActor(item);
+    updatedCount++;
+  });
+
+  if (updatedCount > 0) {
+    safeSave('st_stock_ios_v3', stockData);
+    renderStockCards();
+    refreshDashboard();
+  }
+  closeStockPdfSyncModal();
+  showToast(`✅ Display Combo ke ${updatedCount} items ka Qty & Alert Limit update ho gaya!`);
+}
