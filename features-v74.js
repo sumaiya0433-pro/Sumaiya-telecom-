@@ -235,6 +235,8 @@ function syncStockSearchMode() {
   const header = document.getElementById('stockActiveOptionHeader');
   if (chrome) chrome.style.display = searching ? 'none' : '';
   if (header) header.style.display = searching ? 'none' : '';
+  const sortBar = document.getElementById('stockHeaderSortBar');
+  if (sortBar) sortBar.style.display = 'flex';
   // Starting a search: if the user had scrolled down, bring the results block to the top at once
   if (searching && !_stockWasSearching) {
     const pane = document.getElementById('paneStock');

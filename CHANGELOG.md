@@ -1,3 +1,7 @@
+## v110 (2026-12-05)
+- **Stock Section Sorting:** Added a Sort dropdown (`Date: Newest First`, `Date: Oldest First`, `Name: A → Z`, `Name: Z → A`) right above the stock list (works in category views, Low Alert view, and live search).
+- **Edit Stock Inside Placeholder Labels:** Added compact inside-input labels (`Part / Model Name`, `Category`, `Compatible Models`, `Quantity (pcs)`, `Alert Limit (pcs)`, `Cost Price (₹)`, `Barcode / QR`, `Last Supplier`, `Supplier Rate (₹)`) inside every input box of the Edit Stock modal so the UI stays clean and self-explanatory even when values are pre-filled.
+
 ## v109 (2026-12-04)
 - **Clean Order Message Format (`features-v73.js`):** Formatted each order line on WhatsApp and SMS as `Item Name-(stk:qty)-₹rate-order:qty pcs` while keeping Category headings (`📂 Category:`) and quick SMS/WhatsApp share actions.
 

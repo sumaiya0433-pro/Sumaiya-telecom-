@@ -3683,3 +3683,43 @@ body[data-theme="arctic-mint"] .fin-dark-card div {
   gap: 6px !important;
   margin-bottom: 0 !important;
 }
+
+/* ===== v110: Stock Sort Control & Edit Stock Inside Small Placeholder Labels ===== */
+.stk-infield {
+  position: relative;
+  margin-bottom: 9px;
+}
+.row-split > .stk-infield {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.row-split:has(.stk-infield) {
+  margin-bottom: 9px;
+}
+.stk-infield-lbl {
+  position: absolute;
+  top: 5px;
+  left: 12px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 2;
+  line-height: 1;
+}
+.stk-infield .input-ctrl,
+.stk-infield .select-ctrl {
+  margin-bottom: 0 !important;
+  padding-top: 19px !important;
+  padding-bottom: 6px !important;
+  min-height: 48px;
+}
+#stockSortSelect {
+  background-color: var(--input-bg);
+  color: var(--text-main);
+  border: 1px solid var(--input-border);
+}

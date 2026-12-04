@@ -189,14 +189,12 @@ function partyDueBtnHtml(party) {
 function orderWaBtnsHtml(o) {
   const total = Number(o.totalAmount) || 0;
   const adv = Number(o.advanceAmount) || 0;
-  const due = Math.max(0, total - adv);
+  const due = (o.dueCollected || o.status === 'Complete Order') ? 0 : Math.max(0, total - adv);
   const name = o.custName || 'Customer';
   const items = o.items || o.title || 'your order';
   const readyMsg = `Hello ${name}, your order (${items}) at SUMAIYA TELECOM is ready for pickup.` +
     (due > 0 ? ` Balance due: ₹${due}.` : ' Fully paid.') + ' Thank you!';
-  const dueMsg = `Hello ${name}, this is a polite reminder from SUMAIYA TELECOM. Pending balance for your order is ₹${due}. Kindly clear it at your convenience. Thank you!`;
-  return waBtnHtml('📲 Ready', '#25D366', o.custPhone, readyMsg) +
-    (due > 0 ? waBtnHtml('💸 Due Reminder', '#f59e0b', o.custPhone, dueMsg) : '');
+  return waBtnHtml('📲 Ready', '#25D366', o.custPhone, readyMsg);
 }
 
 /* ---------- stock: barcode, supplier, edit/add wiring ---------- */
@@ -226,8 +224,20 @@ function stockExtraHtml(item) {
 }
 function stockEditExtrasHtml(item) {
   const rate = (item.lastRate === undefined || item.lastRate === null) ? '' : item.lastRate;
-  return `<input type="text" id="ed_sBarcode" class="input-ctrl" placeholder="Barcode / QR (optional)" value="${escapeHtml(item.barcode || '')}">
-      <div class="row-split"><input type="text" id="ed_sSupplier" class="input-ctrl" placeholder="Last Supplier" value="${escapeHtml(item.lastSupplier || '')}"><input type="number" id="ed_sSupRate" class="input-ctrl" placeholder="Last Supplier Rate (₹)" value="${escapeHtml(rate)}"></div>`;
+  return `<div class="stk-infield">
+        <span class="stk-infield-lbl">Barcode / QR (Optional)</span>
+        <input type="text" id="ed_sBarcode" class="input-ctrl" placeholder="Barcode / QR (optional)" value="${escapeHtml(item.barcode || '')}">
+      </div>
+      <div class="row-split">
+        <div class="stk-infield">
+          <span class="stk-infield-lbl">Last Supplier</span>
+          <input type="text" id="ed_sSupplier" class="input-ctrl" placeholder="Last Supplier" value="${escapeHtml(item.lastSupplier || '')}">
+        </div>
+        <div class="stk-infield">
+          <span class="stk-infield-lbl">Supplier Rate (₹)</span>
+          <input type="number" id="ed_sSupRate" class="input-ctrl" placeholder="Last Supplier Rate (₹)" value="${escapeHtml(rate)}">
+        </div>
+      </div>`;
 }
 function applyStockEditExtras(item) {
   const bc = document.getElementById('ed_sBarcode');

@@ -4136,31 +4136,70 @@ function renderNotePane() {
       const hasTot = totRaw !== '' && totRaw !== null && totRaw !== undefined && Number(totRaw) > 0;
       const advRaw = (o.advanceAmount !== undefined && o.advanceAmount !== '') ? o.advanceAmount : o.amount;
       const hasAdv = advRaw !== '' && advRaw !== null && advRaw !== undefined && Number(advRaw) > 0;
-      const dueVal = (hasTot ? Number(totRaw) : 0) - (hasAdv ? Number(advRaw) : 0);
+      const rawDue = Math.max(0, (hasTot ? Number(totRaw) : 0) - (hasAdv ? Number(advRaw) : 0));
+      const isDuePaid = !!o.dueCollected || (o.status === 'Complete Order' && rawDue > 0);
+      const dueVal = isDuePaid ? 0 : rawDue;
       const status = o.status || 'Order Book';
       const badgeStyle = getOrderStatusBadgeStyle(status);
 
+      const modeMap = { CASH: 'Cash', ONLINE: 'Online / UPI', SPLIT: 'Cash + Online' };
+      const advModeLbl = modeMap[o.paymentMode] || o.paymentMode || 'Cash';
+      const splitAdvTxt = (o.paymentMode === 'SPLIT' && (Number(o.offlineAmount) > 0 || Number(o.onlineAmount) > 0))
+        ? ` (Cash ₹${finMoney(o.offlineAmount || 0)} + Online ₹${finMoney(o.onlineAmount || 0)})`
+        : '';
+      const payDateTxt = o.paymentDate ? ` • 📅 ${escapeHtml(o.paymentDate)}` : '';
+
+      const duePaidModeLbl = modeMap[o.duePaymentMode] || o.duePaymentMode || 'Cash';
+      const splitDueTxt = (o.duePaymentMode === 'SPLIT' && (Number(o.dueCashAmount) > 0 || Number(o.dueOnlineAmount) > 0))
+        ? ` (Cash ₹${finMoney(o.dueCashAmount || 0)} + Online ₹${finMoney(o.dueOnlineAmount || 0)})`
+        : '';
+
       return `
-        <div class="fin-dark-card" style="padding:10px;">
+        <div class="fin-dark-card" style="padding:11px; border:1px solid rgba(148,163,184,0.18);">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
             <div>
-              <div style="font-weight:800; font-size:13px; color:#f8fafc;">👤 ${escapeHtml(custName)}</div>
-              ${custPhone ? `<div style="font-size:11.5px; color:#38bdf8; margin-top:2px;">📞 <a href="tel:${escapeHtml(custPhone)}" style="color:inherit; text-decoration:none;">${escapeHtml(custPhone)}</a></div>` : ''}
+              <div style="font-weight:800; font-size:13.5px; color:#f8fafc;">👤 ${escapeHtml(custName)}</div>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:3px; font-size:11px; color:#94a3b8;">
+                ${custPhone ? `<a href="tel:${escapeHtml(custPhone)}" style="color:#38bdf8; font-weight:700; text-decoration:none;">📞 ${escapeHtml(custPhone)}</a>` : ''}
+                <span>📂 <b style="color:#cbd5e1;">${escapeHtml(o.cat || 'General')}</b></span>
+                <span>📅 ${escapeHtml(o.date || '—')}${o.time ? ' • 🕒 ' + escapeHtml(o.time) : ''}</span>
+              </div>
             </div>
-            <span style="font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; white-space:nowrap; ${badgeStyle}">${escapeHtml(status)}</span>
+            <span style="font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px; white-space:nowrap; ${badgeStyle}">${escapeHtml(status)}</span>
           </div>
-          <div style="font-size:12px; color:#e2e8f0; margin-top:6px; white-space:pre-wrap;">📦 ${escapeHtml(itemsText)}</div>
-          <div style="font-size:11px; color:#94a3b8; margin-top:5px;">
-            ${hasTot ? '🧾 Total: <b style="color:#f8fafc;">₹' + escapeHtml(finMoney(totRaw)) + '</b> &bull; ' : ''}
-            ${hasAdv ? '💰 Advance: <b style="color:#4ade80;">₹' + escapeHtml(finMoney(advRaw)) + '</b> &bull; ' : ''}
-            ${(hasTot && dueVal > 0) ? '⚠️ Due: <b style="color:#f87171;">₹' + escapeHtml(finMoney(dueVal)) + '</b> &bull; ' : ''}
-            📂 ${escapeHtml(o.cat || 'General')} &bull; 📅 ${escapeHtml(o.date || '—')} ${o.time ? '&bull; 🕒 ' + escapeHtml(o.time) : ''}
+
+          <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.14); border-radius:8px; padding:7px 9px; margin-top:8px;">
+            <div style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.3px;">📦 Order Items</div>
+            <div style="font-size:12.5px; color:#f1f5f9; font-weight:600; margin-top:2px; white-space:pre-wrap;">${escapeHtml(itemsText)}</div>
           </div>
+
+          ${(hasTot || hasAdv) ? `
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(148,163,184,0.14); border-radius:8px; padding:7px 8px;">
+            <div>
+              <div style="font-size:10px; color:#94a3b8;">🧾 Total Bill</div>
+              <div style="font-size:12.5px; font-weight:800; color:#f8fafc;">${hasTot ? '₹' + escapeHtml(finMoney(totRaw)) : '—'}</div>
+            </div>
+            <div>
+              <div style="font-size:10px; color:#94a3b8;">💰 Advance</div>
+              <div style="font-size:12.5px; font-weight:800; color:#4ade80;">${hasAdv ? '₹' + escapeHtml(finMoney(advRaw)) : '₹0'}</div>
+            </div>
+            <div>
+              <div style="font-size:10px; color:#94a3b8;">${isDuePaid ? '✅ Due Status' : '⚠️ Balance Due'}</div>
+              <div style="font-size:12.5px; font-weight:800; color:${dueVal > 0 ? '#f87171' : '#4ade80'};">${isDuePaid ? 'Paid (₹' + escapeHtml(finMoney(o.dueCollectedAmt || rawDue)) + ')' : '₹' + escapeHtml(finMoney(dueVal))}</div>
+            </div>
+          </div>` : ''}
+
+          <div style="font-size:10.8px; color:#cbd5e1; margin-top:6px; display:flex; flex-direction:column; gap:2px;">
+            ${hasAdv ? `<div>💳 <b>Advance Mode:</b> ${escapeHtml(advModeLbl)}${escapeHtml(splitAdvTxt)}${payDateTxt}</div>` : ''}
+            ${isDuePaid ? `<div>✅ <b>Due Received:</b> ₹${escapeHtml(finMoney(o.dueCollectedAmt || rawDue))} via ${escapeHtml(duePaidModeLbl)}${escapeHtml(splitDueTxt)}${o.duePaymentDate ? ' • 📅 ' + escapeHtml(o.duePaymentDate) : ''}</div>` : ''}
+            ${o.supplierName ? `<div>🏭 <b>Supplier:</b> ${escapeHtml(o.supplierName)}</div>` : ''}
+          </div>
+
+          ${actorLine(o)}
           ${o.photo ? `<div class="order-card-photo-wrap"><img class="order-card-photo" src="${escapeHtml(safePhotoSrc(o.photo))}" data-src="${escapeHtml(safePhotoSrc(o.photo))}" data-title="${escapeHtml(custName + ' - Order')}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Order attachment"></div>` : ''}
           <div class="btn-bar" style="margin-top:8px;">
             <button type="button" class="btn-slip" onclick="sendOrderSlipSms('${o.id}')">🧾 Slip (SMS)</button>
             ${orderWaBtnsHtml(o)}
-            <button type="button" class="btn-slip" style="background:#25D366;" onclick="shareOrderSlipPdfWhatsApp('${o.id}')">📲 WhatsApp PDF</button>
             ${(hasPerm('canEdit') && status !== 'Complete Order' && hasTot && dueVal > 0) ? `<button type="button" class="btn-slip" style="background:#10b981; color:#fff;" onclick="quickCollectOrderDue('${o.id}')">💰 Collect Due (₹${escapeHtml(finMoney(dueVal))})</button>` : ''}
             ${hasPerm('canEdit') ? `<button type="button" class="btn-edit" onclick="openNoteForm('${o.id}')">✏️ Edit</button>` : ''}
             ${hasPerm('canDelete') ? `<button type="button" class="btn-del" onclick="deleteNoteItem('${o.id}')">🗑️ Delete</button>` : ''}
@@ -6487,7 +6526,6 @@ function renderKhataCards() {
           ${actorLine(party)}
           ${party.date ? `<div class="stk-meta">📅 Added: <b>${escapeHtml(party.date)}</b> ${escapeHtml(party.time || '')}</div>` : ''}
           <div class="btn-bar" style="justify-content:flex-end; margin-top:6px;" onclick="event.stopPropagation()">
-            <button class="btn-conv" onclick="convertPartyType('${party.id}')" title="${swipeLbl}">⇄</button>
             ${partyDueBtnHtml(party)}
             <button class="btn-slip" style="background:#128C7E;" onclick="sendPartyPdfToWhatsAppNumber('${party.id}')">📲 Send PDF</button>
             <button class="btn-slip" style="background:#34c759;" onclick="openPartyLedger('${party.id}')">📖 Open Khata</button>
@@ -6579,9 +6617,21 @@ async function shareGeneratedPdfDirectly(built, opts) {
   const pdfBlob = built.doc.output('blob');
   const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
   const targetLabel = opts.recipientName ? `"${opts.recipientName}"` : 'target chat';
-
-  // v92: with a saved number we open that chat directly (no contact picker). The share sheet is used only when no number is known.
   const waNum = normalizeWaNumber(opts.phone || '');
+
+  // Direct WhatsApp chat with attached PDF support:
+  // If directChatWithAttachment is true (e.g. Supplier/Customer Send PDF), open the direct WhatsApp chat page
+  // alongside saving/sharing the PDF so the user lands directly on the supplier's WhatsApp chat without contact picker.
+  if (opts.directChatWithAttachment && waNum) {
+    built.doc.save(fileName);
+    const msg = encodeURIComponent(`Hello ${opts.recipientName || ''}, please find attached Khatabook Statement (${fileName}).`);
+    showToast(`📄 PDF saved ("${fileName}"). Opening ${targetLabel} WhatsApp chat — tap 📎 to attach & send!`);
+    setTimeout(() => {
+      window.open(`https://wa.me/${waNum}?text=${msg}`, '_blank');
+    }, 350);
+    return true;
+  }
+
   if (!waNum && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
     try {
       showToast(`Choose WhatsApp, then send the original PDF to ${targetLabel}.`);
@@ -6597,10 +6647,9 @@ async function shareGeneratedPdfDirectly(built, opts) {
 
   // Fallback (Desktop / browsers without file-share support): Download original PDF & open WhatsApp chat directly
   built.doc.save(fileName);
-  const wa = waNum;
-  if (wa) {
+  if (waNum) {
     showToast(`Original PDF downloaded. WhatsApp is opening — attach "${fileName}" using 📎.`);
-    setTimeout(() => { window.open(`https://wa.me/${wa}`, '_blank'); }, 550);
+    setTimeout(() => { window.open(`https://wa.me/${waNum}`, '_blank'); }, 550);
   } else {
     showToast(`Original PDF downloaded (${fileName}). Open WhatsApp and attach the PDF using 📎.`);
     setTimeout(() => { window.open('https://wa.me/', '_blank'); }, 550);
@@ -6613,7 +6662,15 @@ async function sendPartyPdfToWhatsAppNumber(partyId) {
   const party = partiesData.find(p => p.id === (partyId || activePartyId));
   if (!party) return;
   const built = buildPartyKhatabookPdf(party);
-  await shareGeneratedPdfDirectly(built, { recipientName: party.name, phone: party.phone });
+  const waNum = normalizeWaNumber(party.phone || '');
+  if (!waNum) {
+    showToast('⚠️ Supplier/Customer ka valid WhatsApp number save nahi hai. Pehle number add karein.');
+  }
+  await shareGeneratedPdfDirectly(built, {
+    recipientName: party.name,
+    phone: party.phone,
+    directChatWithAttachment: true
+  });
 }
 
 // ---- Quick Search (Universal Search Across All Options + Direct Detail Open) ----
@@ -7078,6 +7135,7 @@ function refreshLedgerView() {
         <div style="text-align:right; display:flex; align-items:center; gap:8px; flex-shrink:0;">
           <div style="font-size:14px; font-weight:800; color:${isGave ? '#ff3b30' : isReturn ? '#ff9f0a' : '#34c759'};">${isGave ? '-' : isReturn ? '↩' : '+'}₹${entry.amt}</div>
           <div style="display:flex; gap:4px;">
+            ${(canEdit && !isReturn) ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px; background:rgba(255,159,10,0.18); color:#ff9f0a; border:1px solid rgba(255,159,10,0.45);" title="Return this entry" onclick="quickReturnLedgerEntry(${realEntryIdx})">↩️</button>` : ''}
             ${canEdit ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px;" onclick="openEditLedgerEntry(${realEntryIdx})">✏️</button>` : ''}
             ${canDelete ? `<button class="btn-del" style="padding:3px 6px; font-size:10px;" onclick="askDeleteLedgerEntry(${realEntryIdx})">🗑️</button>` : ''}
           </div>
@@ -7149,6 +7207,28 @@ function openEditLedgerEntry(entryIndex) {
   }
   document.getElementById('addEntryModalView').style.display = 'flex';
 }
+function quickReturnLedgerEntry(entryIndex) {
+  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  const party = partiesData.find(p => p.id === activePartyId);
+  if (!party || !party.entries || !party.entries[entryIndex]) return;
+  const entry = party.entries[entryIndex];
+  if (entry.type === 'RETURN') return showToast('Already marked as Return.');
+  const origAmt = Number(entry.amt) || 0;
+  const origType = entry.type;
+  const origNote = entry.note || (origType === 'GAVE' ? 'You Gave' : 'You Got');
+  party.entries[entryIndex] = stampEditActor({
+    ...entry,
+    type: 'RETURN',
+    origType: origType,
+    origAmt: origAmt,
+    note: origNote.startsWith('Returned:') ? origNote : `Returned: ${origNote}`
+  });
+  safeSave('st_parties_ios_v3', partiesData);
+  refreshLedgerView();
+  if (typeof renderKhataCards === 'function') renderKhataCards();
+  showToast(`↩️ ₹${origAmt} Return mark ho gaya (Net Balance ₹0 update)!`);
+}
+
 function closeAddEntryModal() { document.getElementById('addEntryModalView').style.display = 'none'; }
 
 function submitLedgerEntry() {
@@ -8868,6 +8948,25 @@ function toggleStockSection(id, btn) {
   }
 }
 
+let stockSortMode = localStorage.getItem('st_stock_sort_mode_v1') || 'DATE_DESC';
+function onStockSortChange(val) {
+  stockSortMode = val || 'DATE_DESC';
+  try { localStorage.setItem('st_stock_sort_mode_v1', stockSortMode); } catch (e) {}
+  renderStockCards();
+}
+function compareStockItems(a, b) {
+  const mode = stockSortMode || 'DATE_DESC';
+  if (mode === 'NAME_ASC' || mode === 'NAME_DESC') {
+    const na = ((typeof primaryModelTitle === 'function' ? primaryModelTitle(a.name).title : a.name) || '').trim().toLowerCase();
+    const nb = ((typeof primaryModelTitle === 'function' ? primaryModelTitle(b.name).title : b.name) || '').trim().toLowerCase();
+    const cmp = na.localeCompare(nb, undefined, { numeric: true, sensitivity: 'base' });
+    if (cmp !== 0) return mode === 'NAME_ASC' ? cmp : -cmp;
+    return chronoCompareDesc(a, b);
+  }
+  if (mode === 'DATE_ASC') return chronoCompareAsc(a, b);
+  return chronoCompareDesc(a, b);
+}
+
 function renderStockCards() {
   updateStockLowAlertCounter();
   const stkInp = document.getElementById('stockSearchInput');
@@ -8880,11 +8979,19 @@ function renderStockCards() {
   const catBodyEl = document.getElementById('stockCatBody');
   const headEl = document.getElementById('stockActiveOptionHeader');
 
+  const sortSel = document.getElementById('stockSortSelect');
+  if (sortSel && sortSel.value !== stockSortMode) sortSel.value = stockSortMode;
+  const sortBarEl = document.getElementById('stockHeaderSortBar');
+  if (sortBarEl) sortBarEl.style.display = 'flex';
+
   if (isSearching) {
     if (triggerRow) triggerRow.style.display = 'none';
     if (dashEl) dashEl.style.display = 'none';
     if (catBodyEl) catBodyEl.style.display = 'none';
-    if (headEl) headEl.style.display = 'none';
+    if (headEl) {
+      headEl.style.display = '';
+      headEl.innerText = '🔍 Search Results';
+    }
   } else {
     if (triggerRow) triggerRow.style.display = '';
     if (dashEl) {
@@ -8910,9 +9017,11 @@ function renderStockCards() {
     (item.barcode || '').toLowerCase().includes(query) ||
     (item.cat || '').toLowerCase().includes(query)
   );
-  filtered.sort(chronoCompareDesc);
+  filtered.sort(compareStockItems);
 
-  if (headEl && !isSearching) {
+  if (headEl && isSearching) {
+    headEl.innerText = `🔍 Search Results (${filtered.length} found)`;
+  } else if (headEl && !isSearching) {
     headEl.innerText = isLowAlertTab ? `⚠️ Low Alert Items (${filtered.length} found)` : `📦 ${activeStockOption} (${filtered.length} items)`;
   }
 
@@ -9114,12 +9223,78 @@ function handleImageFile(input, context) {
   reader.readAsDataURL(input.files[0]);
 }
 
+let _edPatternLocked = false;
+let _edPatternOrig = '';
+
+function toggleEditPatternUnlock() {
+  _edPatternLocked = !_edPatternLocked;
+  const pad = document.getElementById('ed_jPatPad');
+  const btn = document.getElementById('ed_jPatUnlockBtn');
+  const badge = document.getElementById('ed_jPatLockBadge');
+  const txt = document.getElementById('ed_jPatTxt');
+  if (!pad || !btn) return;
+
+  if (!_edPatternLocked) {
+    pad.style.pointerEvents = 'auto';
+    pad.style.opacity = '1';
+    if (badge) badge.style.display = 'none';
+    btn.innerText = '↩️ Cancel (Keep Old)';
+    btn.style.background = '#64748b';
+    if (editPadCtl && editPadCtl.clear) editPadCtl.clear();
+    window._edPattern = '';
+    if (txt) txt.innerText = 'Draw new pattern';
+  } else {
+    pad.style.pointerEvents = 'none';
+    pad.style.opacity = '0.65';
+    if (badge) badge.style.display = 'inline-block';
+    btn.innerText = '✏️ Change Pattern';
+    btn.style.background = '#f59e0b';
+    window._edPattern = _edPatternOrig;
+    editPadCtl = buildPatternPad(pad, _edPatternOrig, function(seq) {
+      if (_edPatternLocked) return;
+      window._edPattern = seq;
+      const tEl = document.getElementById('ed_jPatTxt');
+      if (tEl) tEl.innerText = seq ? ('Pattern: ' + seq) : 'Draw pattern';
+    });
+    if (txt) txt.innerText = _edPatternOrig ? ('Pattern: ' + _edPatternOrig) : 'Draw pattern';
+  }
+}
+
+function previewReServiceTotal(baseCost) {
+  const extra = Math.max(0, Number((document.getElementById('ed_extraCost') || {}).value) || 0);
+  const note = document.getElementById('ed_reServiceNote');
+  if (!note) return;
+  if (extra > 0) {
+    note.style.display = 'block';
+    note.innerText = `नया Total Bill: ₹${(baseCost + extra).toLocaleString('en-IN')} (Extra ₹${extra} जुड़ने पर Status वापस Pickup/Processing और Due अपडेट होगा)`;
+  } else {
+    note.style.display = 'none';
+  }
+}
+
 function editLockChanged() {
   const v = document.getElementById('ed_jLock').value;
   document.getElementById('ed_jPatWrap').style.display = (v === 'PATTERN') ? 'block' : 'none';
   document.getElementById('ed_jPass').style.display = (v === 'PASSWORD') ? 'block' : 'none';
   const pw = document.getElementById('ed_jPass').closest('.ed-field'); // v87: keep the label with its field
   if (pw) pw.style.display = (v === 'PASSWORD') ? 'block' : 'none';
+  if (v === 'PATTERN') {
+    const pad = document.getElementById('ed_jPatPad');
+    const btn = document.getElementById('ed_jPatUnlockBtn');
+    const badge = document.getElementById('ed_jPatLockBadge');
+    const hasOrig = !!_edPatternOrig;
+    _edPatternLocked = hasOrig;
+    if (pad) {
+      pad.style.pointerEvents = hasOrig ? 'none' : 'auto';
+      pad.style.opacity = hasOrig ? '0.65' : '1';
+    }
+    if (badge) badge.style.display = hasOrig ? 'inline-block' : 'none';
+    if (btn) {
+      btn.style.display = hasOrig ? 'inline-block' : 'none';
+      btn.innerText = '✏️ Change Pattern';
+      btn.style.background = '#f59e0b';
+    }
+  }
 }
 
 let pendingEditJobPhoto = null; // null = unchanged, '' = removed, string = new photo
@@ -9141,6 +9316,14 @@ function openEditModal(type, index) {
       <input type="tel" id="ed_jPhone" class="input-ctrl" value="${escapeHtml(item.phone)}">
       <input type="text" id="ed_jModel" class="input-ctrl" value="${escapeHtml(item.model)}">
       <input type="text" id="ed_jFault" class="input-ctrl" value="${escapeHtml(item.fault)}">
+      ${(!_tc && item.svc === 'DELIVERY' && svcPayNorm(item.pay) === 'PAID' && initDue === 0 && Number(item.cost) > 0)
+        ? `<div id="ed_reServiceBox" style="background:rgba(59,130,246,0.10); border:1px dashed rgba(59,130,246,0.55); border-radius:10px; padding:9px 10px; margin:6px 0;">
+             <div style="font-size:11.5px; font-weight:800; color:#60a5fa; margin-bottom:6px;">🔄 Re-Service / Extra Fault Add (After Delivery)</div>
+             <input type="text" id="ed_extraFault" class="input-ctrl" style="margin-bottom:6px;" placeholder="Extra Fault (जैसे: Mic / Speaker / Charging...)">
+             <input type="number" id="ed_extraCost" class="input-ctrl" style="margin-bottom:0;" placeholder="Extra Amount (₹)" min="0" oninput="previewReServiceTotal(${Number(item.cost) || 0})">
+             <div id="ed_reServiceNote" style="font-size:11px; color:#93c5fd; margin-top:4px; display:none;"></div>
+           </div>`
+        : ''}
       ${_tc
         ? `<input type="number" id="ed_jCost" class="input-ctrl" placeholder="Amount / Total Bill (₹)" value="${escapeHtml(item.cost)}">`
         : `<div class="row-split"><input type="number" id="ed_jCost" class="input-ctrl" value="${escapeHtml(item.cost)}" oninput="recalcEditJobDue()"><input type="number" id="ed_jAdv" class="input-ctrl" value="${escapeHtml(item.adv)}" oninput="recalcEditJobDue()"></div>
@@ -9180,8 +9363,14 @@ function openEditModal(type, index) {
         <option value="PASSWORD" ${lt === 'PASSWORD' ? 'selected' : ''}>Password / PIN</option>
       </select>
       <div id="ed_jPatWrap" style="display:${lt === 'PATTERN' ? 'block' : 'none'}; text-align:center; margin:8px 0;">
-        <div id="ed_jPatPad"></div>
-        <div class="pat-txt" id="ed_jPatTxt" style="margin-top:4px;">${lt === 'PATTERN' && item.lockValue ? 'Pattern: ' + escapeHtml(item.lockValue) : 'Draw pattern'}</div>
+        <div style="position:relative; display:inline-block;">
+          <div id="ed_jPatPad" style="${(lt === 'PATTERN' && item.lockValue) ? 'pointer-events:none; opacity:0.65;' : ''}"></div>
+          <span id="ed_jPatLockBadge" style="display:${(lt === 'PATTERN' && item.lockValue) ? 'inline-block' : 'none'}; position:absolute; top:4px; right:4px; background:rgba(0,0,0,0.75); color:#fbbf24; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px;">🔒 Locked</span>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px;">
+          <div class="pat-txt" id="ed_jPatTxt">${lt === 'PATTERN' && item.lockValue ? 'Pattern: ' + escapeHtml(item.lockValue) : 'Draw pattern'}</div>
+          <button type="button" id="ed_jPatUnlockBtn" class="mini-btn" style="display:${(lt === 'PATTERN' && item.lockValue) ? 'inline-block' : 'none'}; background:#f59e0b; color:#fff; border:none;" onclick="toggleEditPatternUnlock()">✏️ Change Pattern</button>
+        </div>
       </div>
       <input type="text" id="ed_jPass" class="input-ctrl" style="display:${lt === 'PASSWORD' ? 'block' : 'none'};" placeholder="Phone Password / PIN" value="${lt === 'PASSWORD' ? escapeHtml(item.lockValue || '') : ''}">
       <div style="background:var(--input-bg); border:1px dashed var(--border-line); border-radius:10px; padding:10px; margin-top:6px;">
@@ -9195,8 +9384,11 @@ function openEditModal(type, index) {
     pendingEditJobPhoto = null;
     addEditFieldLabels(box, _tc);
     refreshEditPayUi();
-    window._edPattern = (lt === 'PATTERN') ? (item.lockValue || '') : '';
+    _edPatternOrig = (lt === 'PATTERN') ? (item.lockValue || '') : '';
+    _edPatternLocked = !!(lt === 'PATTERN' && item.lockValue);
+    window._edPattern = _edPatternOrig;
     editPadCtl = buildPatternPad(document.getElementById('ed_jPatPad'), window._edPattern, function(seq) {
+      if (_edPatternLocked) return;
       window._edPattern = seq;
       document.getElementById('ed_jPatTxt').innerText = seq ? ('Pattern: ' + seq) : 'Draw pattern';
     });
@@ -9210,11 +9402,32 @@ function openEditModal(type, index) {
     const alertVal = (item.lowAlertQty !== undefined && item.lowAlertQty !== null) ? item.lowAlertQty : 5;
     const catOptsHtml = stockCategoriesConfig.map(c => `<option value="${escapeHtml(c)}" ${item.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
     box.innerHTML = `
-      <input type="text" id="ed_sName" class="input-ctrl" value="${escapeHtml(item.name)}">
-      <select id="ed_sCat" class="select-ctrl">${catOptsHtml}</select>
-      <input type="text" id="ed_sCompat" class="input-ctrl" value="${escapeHtml(item.compat||'')}">
-      <div class="row-split"><input type="number" id="ed_sQty" class="input-ctrl" value="${escapeHtml(item.qty)}"><input type="number" id="ed_sLowAlert" class="input-ctrl" value="${escapeHtml(alertVal)}"></div>
-      <input type="number" id="ed_sCost" class="input-ctrl" value="${escapeHtml(item.cost)}">
+      <div class="stk-infield">
+        <span class="stk-infield-lbl">Part / Model Name *</span>
+        <input type="text" id="ed_sName" class="input-ctrl" placeholder="Part / Model Name *" value="${escapeHtml(item.name)}">
+      </div>
+      <div class="stk-infield">
+        <span class="stk-infield-lbl">Category</span>
+        <select id="ed_sCat" class="select-ctrl">${catOptsHtml}</select>
+      </div>
+      <div class="stk-infield">
+        <span class="stk-infield-lbl">Compatible Models</span>
+        <input type="text" id="ed_sCompat" class="input-ctrl" placeholder="Compatible Models (e.g. Vivo Y20, Y12s)" value="${escapeHtml(item.compat||'')}">
+      </div>
+      <div class="row-split">
+        <div class="stk-infield">
+          <span class="stk-infield-lbl">Quantity (pcs)</span>
+          <input type="number" id="ed_sQty" class="input-ctrl" placeholder="Quantity" value="${escapeHtml(item.qty)}">
+        </div>
+        <div class="stk-infield">
+          <span class="stk-infield-lbl">Alert Limit (pcs)</span>
+          <input type="number" id="ed_sLowAlert" class="input-ctrl" placeholder="Alert Limit" value="${escapeHtml(alertVal)}">
+        </div>
+      </div>
+      <div class="stk-infield">
+        <span class="stk-infield-lbl">Cost Price (₹)</span>
+        <input type="number" id="ed_sCost" class="input-ctrl" placeholder="Cost (₹)" value="${escapeHtml(item.cost)}">
+      </div>
       ${stockEditExtrasHtml(item)}
     `;
   }
@@ -9259,6 +9472,24 @@ function submitEditForm() {
     t.svc = document.getElementById('ed_jSvc').value;
     if (document.getElementById('ed_jWarranty')) { applyJobWarrantyFromEdit(t); applyJobDeliveredFromEdit(t); }
     t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
+
+    // Re-Service / Extra Fault & Extra Amount after Delivery & Full Payment
+    const exFaultEl = document.getElementById('ed_extraFault');
+    const exCostEl = document.getElementById('ed_extraCost');
+    const extraFaultVal = exFaultEl ? exFaultEl.value.trim() : '';
+    const extraCostVal = exCostEl ? Math.max(0, Number(exCostEl.value) || 0) : 0;
+    if (extraFaultVal) {
+      t.fault = t.fault ? (t.fault + ' + [Re-Service: ' + extraFaultVal + ']') : extraFaultVal;
+    }
+    if (extraCostVal > 0) {
+      t.cost = (Number(t.cost) || 0) + extraCostVal;
+      t.pay = (Number(t.adv) || 0) > 0 ? 'ADVANCE' : 'UNPAID';
+      t.svc = 'PICKUP';
+      t.outcome = '';
+      if (stSel && stSel.value === 'COMPLETE') {
+        stSel.value = 'PROCESSING';
+      }
+    }
     // v87: Repairing status is no longer edited here; the stored value is left untouched.
     const lk = document.getElementById('ed_jLock').value;
     const lv = (lk === 'PATTERN') ? (window._edPattern || '') : (lk === 'PASSWORD' ? document.getElementById('ed_jPass').value.trim() : '');
