@@ -3834,21 +3834,100 @@ function jobPayOptsHtml(item, tc) {
     opts.map(([v, l]) => `<option value="${v}"${v === selVal ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
 }
 function jobPayFieldsEditHtml(item) {
-  const mode = svcPayModeNorm(item.payMode), bMode = svcPayModeNorm(item.balMode || item.payMode);
+  const mode = svcPayModeNorm(item.payMode);
+  const due = Math.max(0, (Number(item.cost) || 0) - (Number(item.adv) || 0));
+  const isPaid = svcPayNorm(item.pay) === 'PAID';
+  const defBCash = (item.balMode === 'SPLIT') ? (Number(item.balCash) || 0) : (item.balMode === 'UPI' ? 0 : due);
+  const defBOnl = (item.balMode === 'SPLIT') ? (Number(item.balOnline) || 0) : (item.balMode === 'UPI' ? due : 0);
+  const bDate = chronoDateKey(item.balDate) || getTodayString();
+  const bTime = (item.balTime && String(item.balTime).trim()) ? time12To24(item.balTime) : time12To24(getCurrentTime12H());
   return `<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0;"><input type="checkbox" id="ed_delAdv" ${item.removeAdvOnDelete !== false ? 'checked' : ''} style="width:auto;margin:0;"> 🗑️ Job delete par advance entry bhi Cashbook se hataye</label>
-      <div class="svc-status-row" style="margin:6px 0;">
-        <label class="field-lbl" style="margin-bottom:0;">💳 Payment Mode *</label>${payModeSelectHtml('ed_jMode', mode, "togglePaySplitUi('ed_jMode','ed_jSplitWrap','ed_jAdv')")}</div>
-      <div id="ed_jSplitWrap" class="row-split" style="display:${mode === 'SPLIT' ? 'flex' : 'none'};">
-        <div><label class="field-lbl">💵 Cash Amount (₹)</label><input type="number" id="ed_jCashAmt" class="input-ctrl" value="${escapeHtml(item.payCash ?? '')}" oninput="syncSplitAdv('ed_jAdv','ed_jSplitWrap')"></div>
-        <div><label class="field-lbl">📱 Online / UPI Amount (₹)</label><input type="number" id="ed_jOnlAmt" class="input-ctrl" value="${escapeHtml(item.payOnline ?? '')}" oninput="syncSplitAdv('ed_jAdv','ed_jSplitWrap')"></div>
-      </div>
-      <div id="ed_jBalWrap" style="display:${svcPayNorm(item.pay) === 'PAID' ? 'block' : 'none'};">
-        <div class="svc-status-row" style="margin:6px 0;"><label class="field-lbl" style="margin-bottom:0;">🟢 Balance Mode (Paid)</label>${payModeSelectHtml('ed_bMode', bMode, "togglePaySplitUi('ed_bMode','ed_bSplitWrap',null)")}</div>
-        <div id="ed_bSplitWrap" class="row-split" style="display:${bMode === 'SPLIT' ? 'flex' : 'none'};">
-          <div><label class="field-lbl">💵 Balance Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" value="${escapeHtml(item.balCash ?? '')}"></div>
-          <div><label class="field-lbl">📱 Balance Online / UPI (₹)</label><input type="number" id="ed_bOnl" class="input-ctrl" value="${escapeHtml(item.balOnline ?? '')}"></div>
+      <input type="hidden" id="ed_jMode" value="${escapeHtml(mode)}">
+      <input type="hidden" id="ed_jCashAmt" value="${escapeHtml(item.payCash ?? '')}">
+      <input type="hidden" id="ed_jOnlAmt" value="${escapeHtml(item.payOnline ?? '')}">
+      <input type="hidden" id="ed_bMode" value="SPLIT">
+      <div id="ed_jBalWrap" style="display:${(isPaid && due > 0) ? 'block' : 'none'}; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.42); border-radius:10px; padding:8px 10px; margin:6px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:11.5px; font-weight:800; color:#4ade80;">💰 Remaining Due Payment (2-Type: Cash + Online)</span>
+          <b id="ed_jBalTargetTag" style="font-size:12px; color:#fbbf24;">₹${due.toLocaleString('en-IN')}</b>
+        </div>
+        <div class="svc-top-meta-bar" style="margin-bottom:6px;">
+          <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_bDate" class="svc-mini-dt-inp" value="${escapeHtml(bDate)}"></div>
+          <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_bTime" class="svc-mini-dt-inp" value="${escapeHtml(bTime)}"></div>
+        </div>
+        <div class="row-split" style="margin-bottom:0;">
+          <div><label class="field-lbl">💵 Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" style="margin-bottom:0;" value="${defBCash}" oninput="syncEditJob2Type('cash')"></div>
+          <div><label class="field-lbl">📱 Online / UPI (₹)</label><input type="number" id="ed_bOnl" class="input-ctrl" style="margin-bottom:0;" value="${defBOnl}" oninput="syncEditJob2Type('onl')"></div>
         </div>
       </div>`;
+}
+
+function recalcEditJobDue() {
+  const cost = Math.max(0, Number((document.getElementById('ed_jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('ed_jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  const dueVal = document.getElementById('ed_jDueVal');
+  const btn = document.getElementById('ed_jCollectDueBtn');
+  const amtEl = document.getElementById('ed_jCollectDueAmt');
+  const tag = document.getElementById('ed_jBalTargetTag');
+  if (dueVal) {
+    dueVal.innerText = '₹' + due.toLocaleString('en-IN');
+    dueVal.style.color = due > 0 ? '#f87171' : '#4ade80';
+  }
+  if (btn && amtEl) {
+    if (cost > 0 && due > 0) {
+      amtEl.innerText = '₹' + due.toLocaleString('en-IN');
+      btn.style.display = 'inline-flex';
+    } else {
+      btn.style.display = 'none';
+    }
+  }
+  if (tag) tag.innerText = '₹' + due.toLocaleString('en-IN');
+}
+
+function syncEditJob2Type(changed) {
+  const cost = Math.max(0, Number((document.getElementById('ed_jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('ed_jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  const cEl = document.getElementById('ed_bCash');
+  const oEl = document.getElementById('ed_bOnl');
+  if (!cEl || !oEl) return;
+  if (changed === 'cash') {
+    const c = Math.min(due, Math.max(0, Number(cEl.value) || 0));
+    oEl.value = Math.max(0, due - c);
+  } else {
+    const o = Math.min(due, Math.max(0, Number(oEl.value) || 0));
+    cEl.value = Math.max(0, due - o);
+  }
+}
+
+function activateEditJobDueCollect() {
+  const cost = Math.max(0, Number((document.getElementById('ed_jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('ed_jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  if (due <= 0) return;
+  const paySel = document.getElementById('ed_jPay');
+  if (paySel) paySel.value = 'PAID';
+  const stSel = document.getElementById('ed_jStatus');
+  if (stSel && !stSel.value) stSel.value = 'COMPLETE';
+  const svcSel = document.getElementById('ed_jSvc');
+  if (svcSel) svcSel.value = 'DELIVERY';
+  const bc = document.getElementById('ed_bCash');
+  const bo = document.getElementById('ed_bOnl');
+  if (bc && bo && (Number(bc.value) + Number(bo.value)) !== due) {
+    bc.value = due;
+    bo.value = 0;
+  }
+  const bd = document.getElementById('ed_bDate');
+  const bt = document.getElementById('ed_bTime');
+  if (bd && !bd.value) bd.value = getTodayString();
+  if (bt && !bt.value) bt.value = time12To24(getCurrentTime12H());
+  const wrap = document.getElementById('ed_jBalWrap');
+  if (wrap) {
+    wrap.style.display = 'block';
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  showToast(`Remaining ₹${due} ke liye Cash + Online amount enter karein.`);
 }
 function setEditTcKhataType(val) {
   const v = normTcKhataType(val);
@@ -8237,8 +8316,34 @@ function recalcJobAddDue(fromAdvInput) {
       collectBtn.style.display = 'none';
     }
   }
+  const tag = document.getElementById('jAddBalTargetTag');
+  if (tag) tag.innerText = '₹' + due.toLocaleString('en-IN');
+  if (jobFormState.pay === 'PAID' && due > 0) {
+    const bc = document.getElementById('jBCash');
+    const bo = document.getElementById('jBOnl');
+    if (bc && bo && (Number(bc.value) + Number(bo.value)) !== due) {
+      bc.value = due;
+      bo.value = 0;
+    }
+  }
   if (fromAdvInput && adv > 0 && cost > adv && jobFormState.pay === 'UNPAID') {
     setJobSeg('pay', 'ADVANCE');
+  }
+}
+
+function syncAddJob2Type(changed) {
+  const cost = Math.max(0, Number((document.getElementById('jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('jAdv') || {}).value) || 0);
+  const due = Math.max(0, cost - adv);
+  const cEl = document.getElementById('jBCash');
+  const oEl = document.getElementById('jBOnl');
+  if (!cEl || !oEl) return;
+  if (changed === 'cash') {
+    const c = Math.min(due, Math.max(0, Number(cEl.value) || 0));
+    oEl.value = Math.max(0, due - c);
+  } else {
+    const o = Math.min(due, Math.max(0, Number(oEl.value) || 0));
+    cEl.value = Math.max(0, due - o);
   }
 }
 
@@ -8249,16 +8354,19 @@ function activateJobAddDueCollect() {
   if (due <= 0) return;
   setJobSeg('pay', 'PAID');
   const bMode = document.getElementById('jBMode');
-  if (bMode && bMode.value === 'SPLIT') {
-    const bc = document.getElementById('jBCash');
-    if (bc && !bc.value) bc.value = due;
-  }
+  if (bMode) bMode.value = 'SPLIT';
+  const tag = document.getElementById('jAddBalTargetTag');
+  if (tag) tag.innerText = '₹' + due.toLocaleString('en-IN');
+  const bc = document.getElementById('jBCash');
+  const bo = document.getElementById('jBOnl');
+  if (bc) bc.value = due;
+  if (bo) bo.value = 0;
   const balWrap = document.getElementById('jBalWrap');
   if (balWrap) {
     balWrap.style.display = 'block';
     balWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  showToast(`Remaining ₹${due} ke liye Payment Mode select karein.`);
+  showToast(`Remaining ₹${due} ke liye Cash + Online amount enter karein.`);
 }
 
 function openJobDueCollectModal(idx) {
@@ -9023,18 +9131,28 @@ function openEditModal(type, index) {
   if (type === 'job') {
     const item = jobsData[index]; const _tc = isTcJob(item); title.innerText = _tc ? `Edit Tc Service` : `Edit Job`;
     const lt = item.lockType || 'NONE';
+    const initDue = Math.max(0, (Number(item.cost) || 0) - (Number(item.adv) || 0));
     box.innerHTML = `
+      <div class="svc-top-meta-bar">
+        <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_jDate" class="svc-mini-dt-inp" value="${escapeHtml(item.date || getTodayString())}"></div>
+        <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_jTime" class="svc-mini-dt-inp" value="${time12To24(item.time || getCurrentTime12H())}"></div>
+      </div>
       <input type="text" id="ed_jName" class="input-ctrl" placeholder="${_tc ? 'Technician Name' : 'Customer Name'}" value="${escapeHtml(item.name)}">
       <input type="tel" id="ed_jPhone" class="input-ctrl" value="${escapeHtml(item.phone)}">
       <input type="text" id="ed_jModel" class="input-ctrl" value="${escapeHtml(item.model)}">
       <input type="text" id="ed_jFault" class="input-ctrl" value="${escapeHtml(item.fault)}">
       ${_tc
         ? `<input type="number" id="ed_jCost" class="input-ctrl" placeholder="Amount / Total Bill (₹)" value="${escapeHtml(item.cost)}">`
-        : `<div class="row-split"><input type="number" id="ed_jCost" class="input-ctrl" value="${escapeHtml(item.cost)}"><input type="number" id="ed_jAdv" class="input-ctrl" value="${escapeHtml(item.adv)}"></div>`}
-      <div class="row-split">
-        <input type="date" id="ed_jDate" class="input-ctrl" value="${escapeHtml(item.date || getTodayString())}">
-        <input type="time" id="ed_jTime" class="input-ctrl" value="${time12To24(item.time || getCurrentTime12H())}">
-      </div>
+        : `<div class="row-split"><input type="number" id="ed_jCost" class="input-ctrl" value="${escapeHtml(item.cost)}" oninput="recalcEditJobDue()"><input type="number" id="ed_jAdv" class="input-ctrl" value="${escapeHtml(item.adv)}" oninput="recalcEditJobDue()"></div>
+           <div id="ed_jDueBar" class="svc-due-strip">
+             <div>
+               <span style="font-size:11px; color:var(--text-sub); font-weight:700;">Remaining Due:</span>
+               <b id="ed_jDueVal" style="font-size:13.5px; color:${initDue > 0 ? '#f87171' : '#4ade80'}; margin-left:4px;">₹${initDue.toLocaleString('en-IN')}</b>
+             </div>
+             <button type="button" id="ed_jCollectDueBtn" class="svc-collect-due-pill" style="display:${initDue > 0 ? 'inline-flex' : 'none'};" onclick="activateEditJobDueCollect()">
+               💰 Collect Due (<span id="ed_jCollectDueAmt">₹${initDue.toLocaleString('en-IN')}</span>)
+             </button>
+           </div>`}
       ${_tc ? '' : editJobWarrantyRowHtml(item)}
       <div class="row-split">
         ${jobPayOptsHtml(item, _tc)}
@@ -9168,6 +9286,10 @@ function submitEditForm() {
     } else {
       Object.assign(t, pm);
       { const dAdv = document.getElementById('ed_delAdv'); if (dAdv) t.removeAdvOnDelete = !!dAdv.checked; }
+      const bdEl = document.getElementById('ed_bDate');
+      const btEl = document.getElementById('ed_bTime');
+      if (bdEl && bdEl.value) t.balDate = bdEl.value;
+      if (btEl && btEl.value) t.balTime = time24To12(btEl.value);
       recordJobAdvanceCash(t);   // advance -> Cashbook (one entry, updated in place)
       settleJobBalanceCash(t);   // Full Paid -> balance on the delivery date (or today)
       safeSave('st_cash_ios_v3', cashData);
@@ -11079,3 +11201,29 @@ function clearSearchInput(inputId, callbackFn) {
   document.addEventListener('pointerdown', handleClearTap, true);
   document.addEventListener('touchstart', handleClearTap, { capture: true, passive: false });
 })();
+
+
+function initAllCompactDateTimeBars() {
+  const today = getTodayString();
+  const now24 = time12To24(getCurrentTime12H());
+  [
+    ['pTopDate', 'pTopTime'],
+    ['pdTopDate', 'pdTopTime'],
+    ['sTopDate', 'sTopTime'],
+    ['noteTopDate', 'noteTopTime'],
+    ['entDate', 'entTime'],
+    ['spDate', 'spTime'],
+    ['finTopDate', 'finTopTime'],
+    ['invTopDate', 'invTopTime'],
+    ['tcDate', 'tcTime']
+  ].forEach(([dId, tId]) => {
+    const dEl = document.getElementById(dId);
+    const tEl = document.getElementById(tId);
+    if (dEl && !dEl.value) dEl.value = today;
+    if (tEl && !tEl.value) tEl.value = now24;
+  });
+}
+document.addEventListener('click', function (e) {
+  const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (btn) setTimeout(initAllCompactDateTimeBars, 30);
+}, true);

@@ -3610,3 +3610,21 @@ body[data-theme="arctic-mint"] .record-primary,
 body[data-theme="arctic-mint"] .fin-dark-card div {
   color: #0f172a !important;
 }
+
+
+/* ===== v105: Global Compact Add/Edit Form Sizing ===== */
+.svc-compact .input-ctrl,
+.svc-compact .select-ctrl {
+  padding: 7px 9px !important;
+  font-size: 12px !important;
+  margin-bottom: 6px !important;
+  border-radius: 9px !important;
+}
+.svc-compact .field-lbl {
+  font-size: 10.5px !important;
+  margin-bottom: 3px !important;
+}
+.svc-compact .row-split {
+  gap: 6px !important;
+  margin-bottom: 0 !important;
+}

@@ -1,3 +1,10 @@
+## v105 (2026-12-04)
+- **Universal Compact Add/Edit Forms + Top Small `[📅 Date / 🕒 Time]` Bar (`index.html`, `app.js`, `styles.css`):**
+  - Added a compact `[📅 Date / 🕒 Time]` bar at the top of every Add/Edit form across the full UI (`Service`, `Edit Service`, `Tc Service`, `Khata`, `Phone Bill`, `Stock`, `Note/Order`, `Staff Payment`, and `Finance`) and streamlined all form input boxes for clean mobile ergonomics.
+- **Direct `💰 Collect Due` + 2-Type Payment (`Cash + Online`) Inside Add Service & Edit Service (`index.html`, `app.js`):**
+  - Removed the extra `💳 Payment Mode *` dropdown from both `+ Add Service` and `✏️ Edit Service` forms.
+  - Added direct **`💰 Collect Due (₹...)`** buttons inside both `+ Add Service` and `✏️ Edit Service` forms that open the **2-Type Payment (`💵 Cash ₹` + `📱 Online / UPI ₹`)** section, logging the earlier Advance and the later Remaining Due as separate timestamped Cashbook entries.
+
 ## v104 (2026-12-04)
 - **Service Sheet (+ Add Service) Top Compact Date/Time & Live Remaining Due (`index.html`, `app.js`, `styles.css`):**
   - Moved the Date (`📅`) and Time (`🕒`) inputs to a compact top bar at the very top of the `+ Add Service` form.
