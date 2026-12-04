@@ -6349,13 +6349,16 @@ function calculatePartyBalance(party) {
     const a = Number(e.amt) || 0;
     if (e.type === 'GAVE') gaveTotal += a;
     if (e.type === 'GOT') gotTotal += a;
-    if (e.type === 'RETURN') returnTotal += a;
+    if (e.type === 'RETURN') {
+      // Returned entry re-enters as neutral/returned amount without creating negative Advance Received
+      returnTotal += a;
+    }
   });
   if (party.type === 'CUSTOMER') {
-    const net = gaveTotal - gotTotal - returnTotal;
+    const net = gaveTotal - gotTotal;
     return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Get" : net < 0 ? "Advance Given" : "Settled" };
   } else {
-    const net = gotTotal - gaveTotal - returnTotal;
+    const net = gotTotal - gaveTotal;
     return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Give" : net < 0 ? "Advance Received" : "Settled" };
   }
 }
@@ -7216,17 +7219,35 @@ function quickReturnLedgerEntry(entryIndex) {
   const origAmt = Number(entry.amt) || 0;
   const origType = entry.type;
   const origNote = entry.note || (origType === 'GAVE' ? 'You Gave' : 'You Got');
+  const cleanNote = origNote.startsWith('Returned:') ? origNote : `Returned: ${origNote}`;
+
+  // Convert current entry to RETURN and re-enter same amount into GOT (You'll Give) for Supplier
   party.entries[entryIndex] = stampEditActor({
     ...entry,
     type: 'RETURN',
     origType: origType,
     origAmt: origAmt,
-    note: origNote.startsWith('Returned:') ? origNote : `Returned: ${origNote}`
+    note: cleanNote
   });
+
+  if (party.type === 'SUPPLIER') {
+    party.entries.push({
+      ...currentActorStamp(),
+      id: genId('E'),
+      date: getTodayString(),
+      time: getCurrentTime12H(),
+      type: 'GOT',
+      amt: origAmt,
+      note: cleanNote
+    });
+  }
+
   safeSave('st_parties_ios_v3', partiesData);
   refreshLedgerView();
   if (typeof renderKhataCards === 'function') renderKhataCards();
-  showToast(`↩️ ₹${origAmt} Return mark ho gaya (Net Balance ₹0 update)!`);
+  showToast(party.type === 'SUPPLIER'
+    ? `↩️ ₹${origAmt} Return hokar dubara You'll Give (₹${origAmt}) mein add ho gaya!`
+    : `↩️ ₹${origAmt} Return mark ho gaya!`);
 }
 
 function closeAddEntryModal() { document.getElementById('addEntryModalView').style.display = 'none'; }
@@ -7244,21 +7265,47 @@ function submitLedgerEntry() {
   if (!party.entries) party.entries = [];
 
   if (isEditingEntry && activeEditingEntryIndex >= 0) {
+    const prevEntry = party.entries[activeEditingEntryIndex];
+    const cleanNote = note || defaultNoteFor(activeEntryType);
     party.entries[activeEditingEntryIndex] = stampEditActor({
-      ...party.entries[activeEditingEntryIndex],
+      ...prevEntry,
       date, amt, type: activeEntryType,
-      note: note || defaultNoteFor(activeEntryType),
+      note: cleanNote,
       photo: pendingLedgerEntryPhoto
     });
+    if (party.type === 'SUPPLIER' && activeEntryType === 'RETURN' && prevEntry.type !== 'RETURN') {
+      party.entries.push({
+        ...currentActorStamp(),
+        id: genId('E'),
+        date: getTodayString(),
+        time: getCurrentTime12H(),
+        type: 'GOT',
+        amt,
+        note: cleanNote.startsWith('Returned:') ? cleanNote : `Returned: ${cleanNote}`,
+        photo: pendingLedgerEntryPhoto
+      });
+    }
     showToast('Transaction Updated!');
   } else {
+    const cleanNote = note || defaultNoteFor(activeEntryType);
     party.entries.push({
       ...currentActorStamp(),
       id: genId('E'),
       date, time: getCurrentTime12H(), type: activeEntryType, amt,
-      note: note || defaultNoteFor(activeEntryType),
+      note: cleanNote,
       photo: pendingLedgerEntryPhoto
     });
+    if (party.type === 'SUPPLIER' && activeEntryType === 'RETURN') {
+      party.entries.push({
+        ...currentActorStamp(),
+        id: genId('E'),
+        date, time: getCurrentTime12H(),
+        type: 'GOT',
+        amt,
+        note: cleanNote.startsWith('Returned:') ? cleanNote : `Returned: ${cleanNote}`,
+        photo: pendingLedgerEntryPhoto
+      });
+    }
     showToast('Khata Entry Saved!');
   }
   safeSave('st_parties_ios_v3', partiesData);
