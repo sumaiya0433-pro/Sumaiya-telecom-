@@ -1,3 +1,9 @@
+## v109 (2026-12-04)
+- **Clean Order Message Format (`features-v73.js`):** Formatted each order line on WhatsApp and SMS as `Item Name-(stk:qty)-₹rate-order:qty pcs` while keeping Category headings (`📂 Category:`) and quick SMS/WhatsApp share actions.
+
+## v108 (2026-12-04)
+- **Critical UI & CSS Layout Recovery (`styles.css`, `sw.js`):** Restored ~20 KB of stylesheet rules (`v87`–`v105` themes, Live Activity timeline, AI Assistant modal, compact forms, and header clock styles) that were accidentally truncated at the tail of `styles.css` in `v107`, eliminating all white blotches and broken layouts across the entire UI.
+
 ## v107 (2026-12-04)
 - **Fixed-Size Uniform Stock Buttons & Category Grid (`styles.css`):** Locked all 4 Stock bar buttons (`📊 Stock`, `🧾 Smart Note`, `＋ Add`, `📂 Alerts`) and category option pills (`#stockCategoryNav`) to uniform `32px` heights and balanced widths for a crisp mobile interface.
 - **Smart Reorder WhatsApp & SMS Message with Category & Small Stock Stamp (`features-v73.js`):** Updated both WhatsApp and SMS order messages to keep Category headings (`📂 Display Combo:`) and format each item clearly as `1. Item Name — Order: X pcs [stk: Y pcs]`.

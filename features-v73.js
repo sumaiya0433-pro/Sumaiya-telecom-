@@ -659,7 +659,6 @@ function collectAllReorderRows() {
 }
 
 function buildReorderMessage(groupTitle, items) {
-  // Group items by Category so Category Name text is clearly kept in the order message
   const byCat = {};
   items.forEach(r => {
     const catName = (r.cat || groupTitle || 'Others').trim();
@@ -673,7 +672,10 @@ function buildReorderMessage(groupTitle, items) {
     byCat[catName].forEach(r => {
       const buyQty = Number(r.orderQty !== undefined ? r.orderQty : r.qty) || 0;
       const curStk = Number(r.curStock !== undefined ? r.curStock : 0) || 0;
-      sections.push(`${serial}. ${r.name} — Order: ${buyQty} pcs [stk: ${curStk} pcs]`);
+      const rateNum = (r.rate !== null && r.rate !== undefined && !Number.isNaN(Number(r.rate)))
+        ? Number(r.rate)
+        : 0;
+      sections.push(`${serial}. ${r.name}-(stk:${curStk})-₹${rateNum}-order:${buyQty} pcs`);
       serial++;
     });
     sections.push('');
@@ -685,7 +687,7 @@ function buildReorderMessage(groupTitle, items) {
     `Date: ${getTodayString()}`,
     '',
     ...sections,
-    `Total Items: ${items.length} | Total Order Qty: ${totalPcs} pcs`,
+    `Total Items: ${items.length} | Total Order: ${totalPcs} pcs`,
     'Please confirm availability. Thank you.'
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 }
