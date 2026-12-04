@@ -546,7 +546,8 @@ function openReorderList() {
   `;
 
   document.getElementById('featListFoot').innerHTML =
-    '<button type="button" class="btn-slip" style="background:#25D366;" onclick="sendAllReorderWhatsApp()">📲 WhatsApp All</button>' +
+    '<button type="button" class="btn-slip" style="background:#25D366;" onclick="sendAllReorderWhatsApp()">📲 WhatsApp</button>' +
+    '<button type="button" class="btn-slip" style="background:#0ea5e9;" onclick="sendAllReorderSms()">📩 SMS</button>' +
     '<button type="button" class="btn-slip" style="background:#5856d6;" onclick="downloadReorderPdf()">📄 PDF</button>' +
     '<button type="button" class="btn-cancel-close" onclick="closeFeatList()">Close</button>';
 
@@ -628,7 +629,10 @@ function renderReorderModalContent() {
     return `<div class="form-card" style="padding:10px; margin-bottom:10px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
         <div style="font-weight:800; font-size:13px; color:var(--accent, #fbbf24);">📂 ${escapeHtml(catName)} <span style="font-size:11px; color:var(--text-sub);">(${grpRows.length} items)</span></div>
-        <button type="button" class="btn-slip" style="background:#25D366; padding:4px 9px; font-size:11px;" onclick="sendReorderToSupplier(${gi})">📲 WhatsApp</button>
+        <div style="display:flex; gap:4px; flex-shrink:0;">
+          <button type="button" class="btn-slip" style="background:#25D366; padding:4px 8px; font-size:10.5px;" onclick="sendReorderToSupplier(${gi})">📲 WA</button>
+          <button type="button" class="btn-slip" style="background:#0ea5e9; padding:4px 8px; font-size:10.5px;" onclick="sendReorderSmsGroup(${gi})">📩 SMS</button>
+        </div>
       </div>
       ${lines}
     </div>`;
@@ -642,8 +646,8 @@ function collectReorderRows(gi) {
     const cb = document.querySelector(`.rq-check[data-g="${gi}"][data-i="${i}"]`);
     const qEl = document.querySelector(`.rq-qty[data-g="${gi}"][data-i="${i}"]`);
     if (!cb || !cb.checked) return;
-    const qty = Math.max(0, Number(qEl && qEl.value) || 0);
-    if (qty > 0) out.push(Object.assign({}, r, { qty }));
+    const orderQty = Math.max(0, Number(qEl && qEl.value) || 0);
+    if (orderQty > 0) out.push(Object.assign({}, r, { curStock: Number(r.qty) || 0, qty: orderQty, orderQty }));
   });
   return out;
 }
@@ -655,19 +659,33 @@ function collectAllReorderRows() {
 }
 
 function buildReorderMessage(groupTitle, items) {
-  const lines = items.map((r, i) => {
-    const rate = r.rate === null ? '' : ` (Cost ₹${r.rate})`;
-    return `${i + 1}. ${r.name} [${r.cat}] — Stock: ${r.qty}, Order Qty: ${r.qty} pcs${rate}`;
+  // Group items by Category so Category Name text is clearly kept in the order message
+  const byCat = {};
+  items.forEach(r => {
+    const catName = (r.cat || groupTitle || 'Others').trim();
+    (byCat[catName] = byCat[catName] || []).push(r);
   });
-  const priced = items.filter(r => r.rate !== null);
-  const total = priced.reduce((s, r) => s + r.rate * r.qty, 0);
+
+  const sections = [];
+  let serial = 1;
+  Object.keys(byCat).forEach(catName => {
+    sections.push(`📂 ${catName}:`);
+    byCat[catName].forEach(r => {
+      const buyQty = Number(r.orderQty !== undefined ? r.orderQty : r.qty) || 0;
+      const curStk = Number(r.curStock !== undefined ? r.curStock : 0) || 0;
+      sections.push(`${serial}. ${r.name} — Order: ${buyQty} pcs [stk: ${curStk} pcs]`);
+      serial++;
+    });
+    sections.push('');
+  });
+
+  const totalPcs = items.reduce((s, r) => s + (Number(r.orderQty !== undefined ? r.orderQty : r.qty) || 0), 0);
   return [
-    `SUMAIYA TELECOM — Smart Reorder List (${groupTitle})`,
+    `SUMAIYA TELECOM — Order List`,
     `Date: ${getTodayString()}`,
     '',
-    ...lines,
-    '',
-    priced.length ? `Approx. Total Cost: ₹${Math.round(total).toLocaleString('en-IN')}` : '',
+    ...sections,
+    `Total Items: ${items.length} | Total Order Qty: ${totalPcs} pcs`,
     'Please confirm availability. Thank you.'
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 }
@@ -681,11 +699,27 @@ function sendReorderToSupplier(gi) {
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
+function sendReorderSmsGroup(gi) {
+  const group = (window._reorderGroups || [])[gi] || [];
+  const items = collectReorderRows(gi);
+  if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
+  const catLabel = group.length ? group[0].cat : 'Stock';
+  const msg = buildReorderMessage(catLabel, items);
+  window.location.href = `sms:?body=${encodeURIComponent(msg)}`;
+}
+
 function sendAllReorderWhatsApp() {
   const items = collectAllReorderRows();
   if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
-  const msg = buildReorderMessage('All Categories', items);
+  const msg = buildReorderMessage('', items);
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
+function sendAllReorderSms() {
+  const items = collectAllReorderRows();
+  if (!items.length) return showToast('Select at least one item with Buy Qty > 0.');
+  const msg = buildReorderMessage('', items);
+  window.location.href = `sms:?body=${encodeURIComponent(msg)}`;
 }
 
 function downloadReorderPdf() {

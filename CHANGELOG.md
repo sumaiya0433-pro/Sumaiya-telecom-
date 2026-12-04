@@ -1,3 +1,11 @@
+## v107 (2026-12-04)
+- **Fixed-Size Uniform Stock Buttons & Category Grid (`styles.css`):** Locked all 4 Stock bar buttons (`📊 Stock`, `🧾 Smart Note`, `＋ Add`, `📂 Alerts`) and category option pills (`#stockCategoryNav`) to uniform `32px` heights and balanced widths for a crisp mobile interface.
+- **Smart Reorder WhatsApp & SMS Message with Category & Small Stock Stamp (`features-v73.js`):** Updated both WhatsApp and SMS order messages to keep Category headings (`📂 Display Combo:`) and format each item clearly as `1. Item Name — Order: X pcs [stk: Y pcs]`.
+
+## v106 (2026-12-04)
+- **Compact Single-Line Stock Action Bar (`styles.css`):** Resized all 4 Stock buttons (`📊 Stock`, `🧾 Smart Note`, `＋ Add`, `📂 Alerts`) into an adjustable 4-column single horizontal line (`28px` height, `9.5px` crisp text) so they never overflow or wrap on any mobile screen width.
+- **Clean Smart Reorder WhatsApp & SMS Order Message (`features-v73.js`):** Removed category tags (`[Category]`) and stock/cost clutter from WhatsApp and SMS messages, generating a clean numbered order list (`1. Model Name — X pcs` + total items & qty) with dedicated WhatsApp and SMS share buttons.
+
 ## v105 (2026-12-04)
 - **Universal Compact Add/Edit Forms + Top Small `[📅 Date / 🕒 Time]` Bar (`index.html`, `app.js`, `styles.css`):**
   - Added a compact `[📅 Date / 🕒 Time]` bar at the top of every Add/Edit form across the full UI (`Service`, `Edit Service`, `Tc Service`, `Khata`, `Phone Bill`, `Stock`, `Note/Order`, `Staff Payment`, and `Finance`) and streamlined all form input boxes for clean mobile ergonomics.
