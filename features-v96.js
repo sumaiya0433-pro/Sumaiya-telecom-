@@ -772,7 +772,7 @@
     const outOfStock = dcItems.filter(s => Number(s.qty) <= 0);
     const lowItems = dcItems.filter(s => {
       const th = (s.lowAlertQty !== undefined && s.lowAlertQty !== null && s.lowAlertQty !== '') ? Number(s.lowAlertQty) : 2;
-      return Number(s.qty) > 0 && Number(s.qty) <= th;
+      return th > 0 && Number(s.qty) > 0 && Number(s.qty) < th;
     });
     const missingCost = dcItems.filter(s => !Number(s.cost));
     const unpaidJobs = (jobsData || []).filter(j => j.pay === 'UNPAID' && Number(j.cost) > 0);

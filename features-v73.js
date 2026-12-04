@@ -442,10 +442,8 @@ function buildReorderList(stock, opts) {
       include = true;
       targetQty = Math.max(alertQty, curQty);
     } else {
-      // Default 'LOW_ALERT': items whose qty is below (or at) their set lowAlertQty
-      // If lowAlertQty is 10 and qty is 3 -> deficit = 10 - 3 = 7 pcs to buy/add!
-      // If lowAlertQty is 2 and qty is 2 -> deficit = 1 pc (or 0 if strictly below, here include <= alertQty when alertQty > 0)
-      if (alertQty > 0 && curQty <= alertQty) {
+      // Default 'LOW_ALERT': trigger only when curQty < alertQty (e.g. Alert = 5 -> triggers at 4 or below)
+      if (alertQty > 0 && curQty < alertQty) {
         include = true;
         targetQty = alertQty;
       }

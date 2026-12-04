@@ -3246,7 +3246,10 @@ function refreshDashboard() {
 
 function isStockItemLow(item) {
   const threshold = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '') ? Number(item.lowAlertQty) : 5;
-  return Number(item.qty) <= threshold;
+  const qty = Number(item.qty) || 0;
+  // Rule: Alert sirf tab show hoga jab qty set kiye gaye alert limit se kam ho (e.g. Alert = 5 -> Qty <= 4)
+  if (threshold <= 0) return false;
+  return qty < threshold;
 }
 
 function updateStockLowAlertCounter() {
