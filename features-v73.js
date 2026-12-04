@@ -214,30 +214,10 @@ function resetStockFormExtras() {
   ['sBarcode', 'sSupplier', 'sSupplierRate'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
 }
 function stockExtraHtml(item) {
-  const parts = [];
-  if (item.barcode) parts.push(`<span class="chip chip-static">🏷️ ${escapeHtml(item.barcode)}</span>`);
-  if (item.lastSupplier) {
-    const rateTxt = (item.lastRate === undefined || item.lastRate === null || item.lastRate === '') ? '' : ` @ ₹${escapeHtml(item.lastRate)}`;
-    parts.push(`<span class="chip chip-static">🏭 ${escapeHtml(item.lastSupplier)}${rateTxt}</span>`);
-  }
-  return parts.length ? `<div class="chip-row" style="margin-top:3px;">${parts.join('')}</div>` : '';
+  return '';
 }
 function stockEditExtrasHtml(item) {
-  const rate = (item.lastRate === undefined || item.lastRate === null) ? '' : item.lastRate;
-  return `<div class="stk-infield">
-        <span class="stk-infield-lbl">Barcode / QR (Optional)</span>
-        <input type="text" id="ed_sBarcode" class="input-ctrl" placeholder="Barcode / QR (optional)" value="${escapeHtml(item.barcode || '')}">
-      </div>
-      <div class="row-split">
-        <div class="stk-infield">
-          <span class="stk-infield-lbl">Last Supplier</span>
-          <input type="text" id="ed_sSupplier" class="input-ctrl" placeholder="Last Supplier" value="${escapeHtml(item.lastSupplier || '')}">
-        </div>
-        <div class="stk-infield">
-          <span class="stk-infield-lbl">Supplier Rate (₹)</span>
-          <input type="number" id="ed_sSupRate" class="input-ctrl" placeholder="Last Supplier Rate (₹)" value="${escapeHtml(rate)}">
-        </div>
-      </div>`;
+  return '';
 }
 function applyStockEditExtras(item) {
   const bc = document.getElementById('ed_sBarcode');
@@ -524,32 +504,33 @@ function onReorderFilterChange() {
 
 function openReorderList() {
   ensureFeatureModals();
-  window._reorderState = { cat: 'ALL', mode: 'LOW_ALERT', customUnder: 10, query: '' };
-  document.getElementById('featListTitle').textContent = '🧾 Smart Reorder & Stock Filter';
+  window._reorderState = { cat: 'ALL', mode: 'LOW_ALERT', customUnder: 10, query: '', supplier: 'ALL' };
+  document.getElementById('featListTitle').textContent = '🧠 Smart Record & Reorder Planner';
   const body = document.getElementById('featListBody');
   body.innerHTML = `
-    <div class="rq-filter-bar">
-      <div class="search-clear-wrap">
+    <div class="rq-filter-bar" style="background:rgba(15,23,42,0.55); border:1px solid var(--border-line); border-radius:12px; padding:9px; margin-bottom:8px;">
+      <div class="search-clear-wrap" style="margin-bottom:6px;">
         <input type="text" id="rqSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0; padding:7px 34px 7px 10px; font-size:12px;"
-          placeholder="🔍 Search model, compat or category..." oninput="onReorderFilterChange()">
+          placeholder="🔍 Search model, compat, category or supplier..." oninput="onReorderFilterChange()">
         <button type="button" class="search-clear-btn mini" aria-label="Clear" onclick="clearSearchInput('rqSearchInput', onReorderFilterChange)">✕</button>
       </div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <select id="rqModeSelect" class="select-ctrl" style="margin-bottom:0; padding:6px 8px; font-size:11.5px; flex:1;" onchange="onReorderFilterChange()">
-          <option value="LOW_ALERT">⚠️ Low Alert Items (Set Alert se kam)</option>
-          <option value="CUSTOM_UNDER">🎯 Custom Qty Se Kam (&lt; N pcs)</option>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <select id="rqModeSelect" class="select-ctrl" style="margin-bottom:0; padding:5px 8px; font-size:11px; flex:1; min-width:160px; height:32px;" onchange="onReorderFilterChange()">
+          <option value="LOW_ALERT">⚠️ Low Alert Items (Alert se kam)</option>
           <option value="ZERO_ONLY">🚫 Out of Stock Only (0 pcs)</option>
-          <option value="ALL_STOCK">📦 All Stock Items (Category-wise)</option>
+          <option value="CUSTOM_UNDER">🎯 Custom Qty Se Kam (&lt; N pcs)</option>
+          <option value="ALL_STOCK">📦 All Stock Items (Dedicated View)</option>
         </select>
         <div id="rqCustomUnderWrap" style="display:none; align-items:center; gap:4px;">
           <span style="font-size:11px; color:var(--text-sub); font-weight:700;">&lt;</span>
-          <input type="number" id="rqCustomUnderInput" class="input-ctrl" value="10" min="1" style="width:62px; margin-bottom:0; padding:6px 8px; font-size:12px;" oninput="onReorderFilterChange()">
+          <input type="number" id="rqCustomUnderInput" class="input-ctrl" value="10" min="1" style="width:56px; margin-bottom:0; padding:4px 6px; font-size:11.5px; height:32px; text-align:center;" oninput="onReorderFilterChange()">
           <span style="font-size:10.5px; color:var(--text-sub);">pcs</span>
         </div>
       </div>
-      <div id="rqCatPillsBar" class="rq-cat-pills"></div>
+      <div id="rqCatPillsBar" class="rq-cat-pills" style="margin-top:6px;"></div>
     </div>
-    <div id="rqSummaryStrip" style="font-size:11px; color:var(--text-sub); margin-bottom:8px; font-weight:700;"></div>
+
+    <div id="rqSummaryStrip" style="background:var(--input-bg); border:1px solid var(--border-line); border-radius:10px; padding:8px 10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px;"></div>
     <div id="rqResultsContainer"></div>
   `;
 
@@ -563,6 +544,36 @@ function openReorderList() {
   document.getElementById('featListModal').style.display = 'flex';
 }
 
+function stepReorderBuyQty(gi, i, delta) {
+  const inp = document.querySelector(`.rq-qty[data-g="${gi}"][data-i="${i}"]`);
+  const cb = document.querySelector(`.rq-check[data-g="${gi}"][data-i="${i}"]`);
+  if (!inp) return;
+  const next = Math.max(0, (Number(inp.value) || 0) + delta);
+  inp.value = next;
+  if (cb) cb.checked = next > 0;
+  updateReorderLiveSummary();
+}
+
+function toggleAllReorderChecks(state) {
+  document.querySelectorAll('.rq-check').forEach(cb => { cb.checked = !!state; });
+  updateReorderLiveSummary();
+}
+
+function updateReorderLiveSummary() {
+  const rows = collectAllReorderRows();
+  const totalPcs = rows.reduce((s, r) => s + (Number(r.orderQty) || 0), 0);
+  const estCost = rows.reduce((s, r) => s + ((Number(r.orderQty) || 0) * (Number(r.rate) || 0)), 0);
+  const badge = document.getElementById('rqLiveSelectionStats');
+  if (badge) {
+    badge.innerHTML = `Selected: <b style="color:#4ade80;">${rows.length}</b> items &bull; Order: <b style="color:#fbbf24;">${totalPcs} pcs</b> &bull; Est: <b style="color:#38bdf8;">₹${Math.round(estCost).toLocaleString('en-IN')}</b>`;
+  }
+}
+
+function quickEditStockFromSmartRecord(stockIdx) {
+  closeFeatList();
+  if (typeof openEditModal === 'function') openEditModal('stock', stockIdx);
+}
+
 function renderReorderModalContent() {
   const st = window._reorderState || { cat: 'ALL', mode: 'LOW_ALERT', customUnder: 10, query: '' };
   const underWrap = document.getElementById('rqCustomUnderWrap');
@@ -571,7 +582,6 @@ function renderReorderModalContent() {
   const allRows = buildReorderList(stockData, { mode: st.mode, customUnder: st.customUnder });
   window._reorderGroups = [];
 
-  // Build category tabs with counts
   const catCounts = {};
   allRows.forEach(r => { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
   const catNames = Object.keys(catCounts).sort();
@@ -588,24 +598,28 @@ function renderReorderModalContent() {
   const filtered = allRows.filter(r => {
     if (st.cat !== 'ALL' && r.cat !== st.cat) return false;
     if (!q) return true;
-    return r.name.toLowerCase().includes(q) || r.compat.toLowerCase().includes(q) || r.cat.toLowerCase().includes(q);
+    return r.name.toLowerCase().includes(q) || r.compat.toLowerCase().includes(q) || r.cat.toLowerCase().includes(q) || r.supplier.toLowerCase().includes(q);
   });
 
   const sumStrip = document.getElementById('rqSummaryStrip');
-  const totalNeedPcs = filtered.reduce((s, r) => s + (Number(r.suggested) || 0), 0);
   if (sumStrip) {
-    sumStrip.innerHTML = `Showing <b>${filtered.length}</b> items • Total Buy/Add Needed: <b style="color:#fbbf24;">${totalNeedPcs} pcs</b>`;
+    sumStrip.innerHTML = `
+      <div id="rqLiveSelectionStats"></div>
+      <div style="display:flex; gap:5px;">
+        <button type="button" class="btn-customize-mini" style="padding:3px 7px; font-size:10px;" onclick="toggleAllReorderChecks(true)">☑️ All</button>
+        <button type="button" class="btn-customize-mini" style="padding:3px 7px; font-size:10px;" onclick="toggleAllReorderChecks(false)">☐ None</button>
+      </div>`;
   }
 
   const container = document.getElementById('rqResultsContainer');
   if (!container) return;
 
   if (!filtered.length) {
-    container.innerHTML = '<div style="color:var(--text-sub);padding:16px;text-align:center;font-size:12px;">Is filter mein koi item nahi mila. Stock level healthy hai!</div>';
+    container.innerHTML = '<div style="color:var(--text-sub);padding:18px;text-align:center;font-size:12px;">Is filter mein koi item nahi mila. Stock level healthy hai!</div>';
+    updateReorderLiveSummary();
     return;
   }
 
-  // Group by Category so every stock item is clearly shown under its Category
   const groups = {};
   filtered.forEach(r => { (groups[r.cat] = groups[r.cat] || []).push(r); });
 
@@ -613,38 +627,60 @@ function renderReorderModalContent() {
     const grpRows = groups[catName];
     window._reorderGroups.push(grpRows);
     const lines = grpRows.map((r, i) => {
-      const rateTxt = r.rate === null ? 'Cost ₹0' : `Cost ₹${r.rate}`;
+      const rateTxt = r.rate === null ? 'Cost ₹0' : `₹${r.rate}/pc`;
+      const isOut = r.qty === 0;
+      const isLow = r.alertQty > 0 && r.qty < r.alertQty;
+      const statusBadge = isOut
+        ? `<span style="background:rgba(248,113,113,0.16); color:#f87171; padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:800;">0 Stock</span>`
+        : (isLow
+            ? `<span style="background:rgba(251,191,36,0.16); color:#fbbf24; padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:800;">Low (${r.qty}/${r.alertQty})</span>`
+            : `<span style="background:rgba(52,211,153,0.14); color:#34d399; padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:800;">Stock: ${r.qty}</span>`);
       const needBadge = r.deficit > 0
-        ? `<span class="rq-badge-need">+${r.deficit} pcs buy/add</span>`
-        : `<span style="color:#4ade80; font-size:10px; font-weight:700;">Target OK</span>`;
-      return `<div class="stk-log-row" style="align-items:center; gap:8px; padding:7px 0;">
-        <label style="display:flex; gap:8px; align-items:flex-start; flex:1; min-width:0; cursor:pointer;">
-          <input type="checkbox" class="rq-check" data-g="${gi}" data-i="${i}" ${r.suggested > 0 ? 'checked' : ''} style="margin-top:3px;">
+        ? `<span class="rq-badge-need">+${r.deficit} need</span>`
+        : '';
+
+      return `<div class="rq-item-card" style="background:rgba(15,23,42,0.45); border:1px solid var(--border-line); border-radius:10px; padding:8px 9px; margin-bottom:6px;">
+        <div style="display:flex; align-items:flex-start; gap:8px;">
+          <input type="checkbox" class="rq-check" data-g="${gi}" data-i="${i}" ${r.suggested > 0 ? 'checked' : ''} style="margin-top:3px; width:auto;" onchange="updateReorderLiveSummary()">
           <div style="min-width:0; flex:1;">
-            <div style="font-weight:800; font-size:12.5px; color:var(--text-main, #f8fafc);">${escapeHtml(r.name)}</div>
-            <div class="rq-small-sub">
-              Stock: <b style="color:${r.qty === 0 ? '#f87171' : '#f8fafc'};">${r.qty} pcs</b> &bull; Low Alert: <b>${r.alertQty} pcs</b> &bull; ${needBadge} &bull; ${rateTxt}
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+              <div style="font-weight:800; font-size:12.5px; color:var(--text-main, #f8fafc); line-height:1.25;">${escapeHtml(r.name)}</div>
+              ${statusBadge}
+            </div>
+            ${r.compat ? `<div style="font-size:10.5px; color:#38bdf8; margin-top:2px;">📱 ${escapeHtml(r.compat)}</div>` : ''}
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:4px; font-size:10.5px; color:var(--text-sub);">
+              <span>💰 <b>${rateTxt}</b></span>
+              <span>&bull; 🔔 Alert &lt; <b>${r.alertQty}</b></span>
+              ${needBadge ? `<span>&bull; ${needBadge}</span>` : ''}
+              ${r.supplier && r.supplier !== 'Unassigned' ? `<span>&bull; 🏭 ${escapeHtml(r.supplier)}</span>` : ''}
             </div>
           </div>
-        </label>
-        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px;">
-          <span style="font-size:9.5px; color:var(--text-sub); font-weight:700;">Buy Qty</span>
-          <input type="number" class="input-ctrl rq-qty" data-g="${gi}" data-i="${i}" value="${r.suggested}" min="0" style="width:62px; padding:5px 6px; margin-bottom:0; font-size:12px; text-align:center;">
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.18);">
+          <button type="button" class="btn-customize-mini" style="padding:3px 7px; font-size:10px;" onclick="quickEditStockFromSmartRecord(${r.idx})">✏️ Edit Part</button>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <span style="font-size:10px; color:var(--text-sub); font-weight:700; margin-right:2px;">Order Qty:</span>
+            <button type="button" class="btn-customize-mini" style="padding:2px 8px; font-size:12px; font-weight:900;" onclick="stepReorderBuyQty(${gi}, ${i}, -1)">−</button>
+            <input type="number" class="input-ctrl rq-qty" data-g="${gi}" data-i="${i}" value="${r.suggested}" min="0" style="width:50px; padding:3px 4px; margin-bottom:0; font-size:12px; font-weight:800; text-align:center; height:26px;" oninput="updateReorderLiveSummary()">
+            <button type="button" class="btn-customize-mini" style="padding:2px 8px; font-size:12px; font-weight:900;" onclick="stepReorderBuyQty(${gi}, ${i}, 1)">+</button>
+          </div>
         </div>
       </div>`;
     }).join('');
 
     return `<div class="form-card" style="padding:10px; margin-bottom:10px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
-        <div style="font-weight:800; font-size:13px; color:var(--accent, #fbbf24);">📂 ${escapeHtml(catName)} <span style="font-size:11px; color:var(--text-sub);">(${grpRows.length} items)</span></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
+        <div style="font-weight:800; font-size:12.5px; color:var(--accent, #fbbf24);">📂 ${escapeHtml(catName)} <span style="font-size:10.5px; color:var(--text-sub);">(${grpRows.length})</span></div>
         <div style="display:flex; gap:4px; flex-shrink:0;">
-          <button type="button" class="btn-slip" style="background:#25D366; padding:4px 8px; font-size:10.5px;" onclick="sendReorderToSupplier(${gi})">📲 WA</button>
-          <button type="button" class="btn-slip" style="background:#0ea5e9; padding:4px 8px; font-size:10.5px;" onclick="sendReorderSmsGroup(${gi})">📩 SMS</button>
+          <button type="button" class="btn-slip" style="background:#25D366; padding:3px 8px; font-size:10px;" onclick="sendReorderToSupplier(${gi})">📲 WA</button>
+          <button type="button" class="btn-slip" style="background:#0ea5e9; padding:3px 8px; font-size:10px;" onclick="sendReorderSmsGroup(${gi})">📩 SMS</button>
         </div>
       </div>
       ${lines}
     </div>`;
   }).join('');
+
+  updateReorderLiveSummary();
 }
 
 function collectReorderRows(gi) {

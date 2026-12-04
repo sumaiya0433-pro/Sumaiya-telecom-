@@ -836,6 +836,165 @@ function resetNavCustomizeDefaults() {
   renderNavCustomizeList();
 }
 
+function getStockDuplicateMeta() {
+  const groups = new Map();
+  const list = Array.isArray(stockData) ? stockData : [];
+
+  list.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const catKey = String(item.cat || 'Others').trim().toLowerCase();
+    const rawName = String(item.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const normName = (typeof normalizeModelToken === 'function')
+      ? normalizeModelToken(item.name || '').replace(/\s+/g, '')
+      : rawName.replace(/[^a-z0-9]/g, '');
+    const keyPart = normName.length >= 2 ? normName : rawName;
+    if (!keyPart) return;
+    const groupKey = `${catKey}::${keyPart}`;
+    if (!groups.has(groupKey)) groups.set(groupKey, []);
+    groups.get(groupKey).push({ item, idx });
+  });
+
+  const dupByIdx = new Map();
+  let groupNo = 0;
+  let dupItemCount = 0;
+  groups.forEach((members, gKey) => {
+    if (members.length < 2) return;
+    groupNo++;
+    members.forEach((m, pos) => {
+      dupItemCount++;
+      dupByIdx.set(m.idx, {
+        groupKey: gKey,
+        groupNo,
+        totalInGroup: members.length,
+        posInGroup: pos + 1
+      });
+    });
+  });
+
+  return { dupByIdx, dupItemCount, dupGroupCount: groupNo };
+}
+
+function getDuplicateStockItems() {
+  const { dupByIdx } = getStockDuplicateMeta();
+  const out = [];
+  (Array.isArray(stockData) ? stockData : []).forEach((item, idx) => {
+    if (dupByIdx.has(idx)) out.push(item);
+  });
+  return out;
+}
+
+function mergeDuplicateStockGroup(groupKey) {
+  if (!hasPerm('canEdit') || !hasPerm('canDelete')) return showToast('Permission denied.');
+  const { dupByIdx } = getStockDuplicateMeta();
+  const indices = [];
+  dupByIdx.forEach((meta, idx) => {
+    if (meta.groupKey === groupKey) indices.push(idx);
+  });
+  if (indices.length < 2) return showToast('Is group mein merge karne ke liye duplicate items nahi mile.');
+
+  indices.sort((a, b) => a - b);
+  const masterIdx = indices[0];
+  const master = stockData[masterIdx];
+  const extras = indices.slice(1).map(i => stockData[i]).filter(Boolean);
+
+  const addedQty = extras.reduce((s, it) => s + Math.max(0, Number(it.qty) || 0), 0);
+  const compatSet = new Set(
+    [master.compat, ...extras.map(x => x.compat)]
+      .filter(Boolean)
+      .flatMap(c => String(c).split(/[,/\n]+/).map(s => s.trim()).filter(Boolean))
+  );
+
+  if (!confirm(`Merge ${indices.length} duplicate items into "${master.name}"?\n• Total Qty ban jayegi: ${(Number(master.qty) || 0) + addedQty} pcs\n• Extra ${extras.length} duplicate card Recycle Bin mein chale jayenge.`)) {
+    return;
+  }
+
+  master.qty = (Number(master.qty) || 0) + addedQty;
+  if (compatSet.size > 0) master.compat = Array.from(compatSet).join(', ');
+  if (addedQty > 0) {
+    stockLogPush(master, 'IN', addedQty, `Merged ${extras.length} duplicate entry`);
+  }
+  stampEditActor(master);
+
+  // Move duplicate copies to Recycle Bin in descending index order
+  indices.slice(1).sort((a, b) => b - a).forEach(delIdx => {
+    const rem = stockData[delIdx];
+    if (rem) {
+      moveItemToRecycleBin('Stock Spare Part (Duplicate)', 'stock', `${rem.name} (${rem.qty} pcs)`, `Merged into ${master.name}`, rem);
+      stockData.splice(delIdx, 1);
+    }
+  });
+
+  safeSave('st_stock_ios_v3', stockData);
+  renderStockCategoryUI();
+  renderStockCards();
+  refreshDashboard();
+  showToast(`✅ Duplicate items merge hokar "${master.name}" (${master.qty} pcs) mein save ho gaye!`);
+}
+
+function toggleInlineAddStockCat(forceState) {
+  const box = document.getElementById('inlineAddStockCatBox');
+  if (!box) return;
+  const show = (typeof forceState === 'boolean') ? forceState : (box.style.display === 'none');
+  box.style.display = show ? 'flex' : 'none';
+  if (show) {
+    const inp = document.getElementById('inlineNewStockCatInput');
+    if (inp) { inp.value = ''; setTimeout(() => inp.focus(), 30); }
+  }
+}
+
+function createInlineStockCategory() {
+  const inp = document.getElementById('inlineNewStockCatInput');
+  const val = (inp && inp.value ? inp.value : '').trim();
+  if (!val) return showToast('Enter a category name!');
+  const existing = stockCategoriesConfig.find(c => c.toLowerCase() === val.toLowerCase());
+  if (existing) {
+    const sCat = document.getElementById('sCat');
+    if (sCat) sCat.value = existing;
+    toggleInlineAddStockCat(false);
+    return showToast(`Selected existing category "${existing}"`);
+  }
+  stockCategoriesConfig.push(val);
+  safeSave(getStockCatsKey(), stockCategoriesConfig);
+  renderStockCategoryUI();
+  const sCat = document.getElementById('sCat');
+  if (sCat) sCat.value = val;
+  toggleInlineAddStockCat(false);
+  showToast(`✅ Category "${val}" created & selected!`);
+}
+
+function deleteSelectedInlineStockCategory() {
+  if (!hasPerm('canDelete') && !hasPerm('canEdit')) return showToast('Permission denied.');
+  const sCat = document.getElementById('sCat');
+  if (!sCat) return;
+  const targetCat = String(sCat.value || '').trim();
+  if (!targetCat) return showToast('Select a category first!');
+  if (stockCategoriesConfig.length <= 1) {
+    return showToast('⚠️ Kam se kam ek category rakhna zaroori hai.');
+  }
+  const usedCount = (Array.isArray(stockData) ? stockData : []).filter(it => (String(it.cat || 'Others').trim() || 'Others') === targetCat).length;
+  const msg = usedCount > 0
+    ? `Delete category "${targetCat}"?\n(${usedCount} existing items will move to "${stockCategoriesConfig.find(c => c !== targetCat) || 'Others'}")`
+    : `Delete category "${targetCat}"?`;
+  if (!confirm(msg)) return;
+
+  const fallbackCat = stockCategoriesConfig.find(c => c !== targetCat) || 'Others';
+  stockCategoriesConfig = stockCategoriesConfig.filter(c => c !== targetCat);
+  if (usedCount > 0) {
+    stockData.forEach(it => {
+      if ((String(it.cat || 'Others').trim() || 'Others') === targetCat) {
+        it.cat = fallbackCat;
+      }
+    });
+    safeSave('st_stock_ios_v3', stockData);
+  }
+  safeSave(getStockCatsKey(), stockCategoriesConfig);
+  if (activeStockOption === targetCat) activeStockOption = stockCategoriesConfig[0] || 'LOW_ALERT';
+  renderStockCategoryUI();
+  renderStockCards();
+  refreshDashboard();
+  showToast(`🗑️ Category "${targetCat}" deleted!`);
+}
+
 function renderStockCategoryUI() {
   const sCatSelect = document.getElementById('sCat');
   if (sCatSelect) {
@@ -844,23 +1003,37 @@ function renderStockCategoryUI() {
     if (stockCategoriesConfig.includes(prevVal)) sCatSelect.value = prevVal;
   }
 
-  const navBox = document.getElementById('stockCategoryNav');
-  if (!navBox) return;
-
-  if (activeStockOption !== 'LOW_ALERT' && !stockCategoriesConfig.includes(activeStockOption)) {
+  if (activeStockOption !== 'LOW_ALERT' && activeStockOption !== 'DUPLICATES' && !stockCategoriesConfig.includes(activeStockOption)) {
     activeStockOption = stockCategoriesConfig[0] || 'LOW_ALERT';
   }
 
   const lowCount = stockData.filter(isStockItemLow).length;
+  const dupCount = getStockDuplicateMeta().dupItemCount;
+
+  const quickCatSel = document.getElementById('stockQuickCatSelect');
+  if (quickCatSel) {
+    quickCatSel.innerHTML =
+      stockCategoriesConfig.map(cat => `<option value="${escapeHtml(cat)}" ${activeStockOption === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('') +
+      `<option value="LOW_ALERT" ${activeStockOption === 'LOW_ALERT' ? 'selected' : ''}>⚠️ Low Alert (${lowCount})</option>` +
+      `<option value="DUPLICATES" ${activeStockOption === 'DUPLICATES' ? 'selected' : ''}>👯 Duplicates (${dupCount})</option>`;
+  }
+
+  const navBox = document.getElementById('stockCategoryNav');
+  if (!navBox) return;
   const catButtonsHtml = stockCategoriesConfig.map(cat => {
     const isActive = (activeStockOption === cat);
-    const safeJsCat = cat.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     return `<button type="button" class="chip-btn${isActive ? ' active' : ''}" data-cat="${escapeHtml(cat)}" onclick="selectStockViewOption(this.getAttribute('data-cat'))">${escapeHtml(cat)}</button>`;
   }).join('');
 
   const isLowActive = (activeStockOption === 'LOW_ALERT');
   const lowBtnStyle = isLowActive ? 'background:#dc2626; border-color:#dc2626; color:#ffffff;' : 'border-color:rgba(255,59,48,0.55); color:#ff6b6b;';
-  navBox.innerHTML = catButtonsHtml + `<button type="button" class="chip-btn${isLowActive ? ' active' : ''}" style="${lowBtnStyle}" onclick="selectStockViewOption('LOW_ALERT')">⚠️ Low Alert (<span id="stockLowOptBadge">${lowCount}</span>)</button>`;
+
+  const isDupActive = (activeStockOption === 'DUPLICATES');
+  const dupBtnStyle = isDupActive ? 'background:#d97706; border-color:#d97706; color:#ffffff;' : 'border-color:rgba(245,158,11,0.55); color:#fbbf24;';
+
+  navBox.innerHTML = catButtonsHtml
+    + `<button type="button" class="chip-btn${isLowActive ? ' active' : ''}" style="${lowBtnStyle}" onclick="selectStockViewOption('LOW_ALERT')">⚠️ Low Alert (<span id="stockLowOptBadge">${lowCount}</span>)</button>`
+    + `<button type="button" class="chip-btn${isDupActive ? ' active' : ''}" style="${dupBtnStyle}" onclick="selectStockViewOption('DUPLICATES')">👯 Duplicates (<span id="stockDupOptBadge">${dupCount}</span>)</button>`;
 }
 
 function openStockCatCustomizeModal() {
@@ -1798,11 +1971,27 @@ async function runCloudSync(force) {
         const byId = new Map();
         // Owner keeps local entries as source; staff uses cloud only so deleted entries never linger on staff phones
         if (isOwner) cashData.forEach(x => { if (x && x.id) byId.set(String(x.id), x); });
-        // Entries sitting in the Recycle Bin are deleted: do not bring them back from cloud
+        // Entries sitting in the Recycle Bin are deleted: do not bring them back from cloud, and purge from cloud if owner
         const cashBinIds = new Set((recycleBinData || []).map(b => b && b.rawItem && b.rawItem.id).filter(Boolean).map(String));
         let deletedCashIds = new Set();
         try { deletedCashIds = new Set(JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]').map(String)); } catch (e) {}
-        cloudCash.forEach(x => { if (x && x.id && !cashBinIds.has(String(x.id)) && !deletedCashIds.has(String(x.id))) byId.set(String(x.id), x); });
+        const staleCloudBatch = isOwner ? fbDb.batch() : null;
+        let staleCloudDeletes = 0;
+        cloudCash.forEach(x => {
+          if (!x || !x.id) return;
+          const xid = String(x.id);
+          if (cashBinIds.has(xid) || deletedCashIds.has(xid)) {
+            if (isOwner && staleCloudBatch && staleCloudDeletes < 400) {
+              staleCloudBatch.delete(cashCol.doc(xid));
+              staleCloudDeletes++;
+            }
+            return;
+          }
+          byId.set(xid, x);
+        });
+        if (isOwner && staleCloudBatch && staleCloudDeletes > 0) {
+          staleCloudBatch.commit().catch(err => console.warn('[CashSync] Stale cloud cleanup failed:', err));
+        }
         cashData = Array.from(byId.values()).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
         merged.cash = cashData;
         try { localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); } catch(e) {}
@@ -2933,7 +3122,7 @@ function bootStore() {
 }
 
 // Owner ka theme cloud (shop meta) mein save hota hai; staff ka UI usi theme ko follow karta hai.
-const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple', 'cyberpunk-neon', 'holographic-glass', 'quantum-matrix', 'royal-obsidian-gold', 'amoled-stealth', 'titanium-frost', 'crimson-carbon', 'solar-flare', 'sakura-velvet', 'arctic-mint'];
+const THEME_IDS = ['ios-glass', 'cyber', 'aurora', 'sunset', 'royal', 'paper', 'transparent', 'amber', 'cyan', 'green', 'purple', 'light', 'midnight-blue', 'emerald-luxe', 'rose-gold', 'midnight-dark', 'emerald-tech', 'royal-blue', 'sunset-amber', 'cyber-purple', 'cyberpunk-neon', 'holographic-glass', 'quantum-matrix', 'royal-obsidian-gold', 'amoled-stealth', 'titanium-frost', 'crimson-carbon', 'solar-flare', 'sakura-velvet', 'arctic-mint', 'daylight-pro', 'velvet-eclipse'];
 let shopTheme = '';            // owner ka chuna hua theme (cloud wala)
 let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
 
@@ -2950,7 +3139,7 @@ function setTheme(theme, opts) {
   try { localStorage.setItem('st_theme_ios_v3', theme); } catch(e) {}
   document.querySelectorAll('#themeGrid .theme-card').forEach(c => c.classList.toggle('active', c.getAttribute('data-theme-id') === theme));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'paper' ? '#f4ecd8' : (theme === 'light' ? '#f3f5f8' : (theme === 'arctic-mint' ? '#ecfdf5' : '#000000')));
+  if (meta) meta.setAttribute('content', theme === 'paper' ? '#f4ecd8' : (theme === 'light' ? '#f3f5f8' : (theme === 'arctic-mint' ? '#ecfdf5' : (theme === 'daylight-pro' ? '#f8fafc' : '#000000'))));
   if (opts.boot && !currentRoleContext.isStaff && !shopTheme) shopTheme = theme;
   if (userClick) {
     shopTheme = theme; shopThemeDirty = true;
@@ -2995,9 +3184,45 @@ function startThemeAutoRotation() {
     startThemeAutoRotation();
   }, delay);
 }
+const DAY_NIGHT_AUTO_KEY = 'st_day_night_auto_v1';
+function isDayNightAutoEnabled() {
+  try { return localStorage.getItem(DAY_NIGHT_AUTO_KEY) === '1'; } catch (e) { return false; }
+}
+function applyDayNightAutoTheme(bootMode) {
+  const chk = document.getElementById('dayNightAutoEnabled');
+  const enabled = isDayNightAutoEnabled();
+  if (chk) chk.checked = enabled;
+  if (!enabled) return false;
+  const hr = new Date().getHours();
+  const targetTheme = (hr >= 6 && hr < 18) ? 'daylight-pro' : 'velvet-eclipse';
+  if (document.body.getAttribute('data-theme') !== targetTheme) {
+    setTheme(targetTheme, bootMode ? { boot: true } : {});
+  }
+  return true;
+}
+function saveDayNightAutoSettings() {
+  const enabled = !!document.getElementById('dayNightAutoEnabled')?.checked;
+  try { localStorage.setItem(DAY_NIGHT_AUTO_KEY, enabled ? '1' : '0'); } catch (e) {}
+  if (enabled) {
+    // Turn off random theme rotation if Day/Night mode is enabled
+    try { localStorage.setItem(THEME_AUTO_KEY, JSON.stringify({ ...getThemeAutoSettings(), enabled: false })); } catch (e) {}
+    if (themeAutoTimer) { clearTimeout(themeAutoTimer); themeAutoTimer = null; }
+    const en = document.getElementById('themeAutoEnabled');
+    if (en) en.checked = false;
+    applyDayNightAutoTheme(false);
+    const hr = new Date().getHours();
+    showToast(hr >= 6 && hr < 18 ? '☀️ Smart Day Mode Active (Daylight Pro)' : '🌙 Smart Night Mode Active (Velvet Eclipse)');
+  } else {
+    showToast('🌗 Smart Day/Night Auto-Theme OFF');
+  }
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') startThemeAutoRotation();
+  if (document.visibilityState === 'visible') {
+    if (!applyDayNightAutoTheme(false)) startThemeAutoRotation();
+  }
 });
+setTimeout(() => { applyDayNightAutoTheme(true); }, 120);
 // ---------- Auto-switch theme pool (Settings > Theme > Edit / Select Themes) ----------
 // Default = sabhi themes except 'transparent' (purana behaviour). Saved per device.
 const THEME_POOL_KEY = 'st_theme_auto_pool_v1';
@@ -3253,8 +3478,19 @@ function isStockItemLow(item) {
 }
 
 function updateStockLowAlertCounter() {
+  const lowCnt = stockData.filter(isStockItemLow).length;
+  const dupCnt = (typeof getStockDuplicateMeta === 'function') ? getStockDuplicateMeta().dupItemCount : 0;
   const badge = document.getElementById('stockLowOptBadge');
-  if (badge) badge.innerText = String(stockData.filter(isStockItemLow).length);
+  if (badge) badge.innerText = String(lowCnt);
+  const dupBadge = document.getElementById('stockDupOptBadge');
+  if (dupBadge) dupBadge.innerText = String(dupCnt);
+  const quickCatSel = document.getElementById('stockQuickCatSelect');
+  if (quickCatSel) {
+    const lowOpt = quickCatSel.querySelector('option[value="LOW_ALERT"]');
+    if (lowOpt) lowOpt.textContent = `⚠️ Low Alert (${lowCnt})`;
+    const dupOpt = quickCatSel.querySelector('option[value="DUPLICATES"]');
+    if (dupOpt) dupOpt.textContent = `👯 Duplicates (${dupCnt})`;
+  }
 }
 
 function selectStockViewOption(optKey) {
@@ -9057,9 +9293,14 @@ function renderStockCards() {
   const canDelete = hasPerm('canDelete');
 
   const isLowAlertTab = (activeStockOption === 'LOW_ALERT');
+  const isDuplicatesTab = (activeStockOption === 'DUPLICATES');
+  const dupMeta = getStockDuplicateMeta();
+
   const scopedItems = isSearching
     ? stockData
-    : stockData.filter(item => isLowAlertTab ? isStockItemLow(item) : (item.cat || 'Others') === activeStockOption);
+    : (isDuplicatesTab
+        ? getDuplicateStockItems()
+        : stockData.filter(item => isLowAlertTab ? isStockItemLow(item) : (item.cat || 'Others') === activeStockOption));
   const filtered = scopedItems.filter(item =>
     !query ||
     (item.name || '').toLowerCase().includes(query) ||
@@ -9067,12 +9308,27 @@ function renderStockCards() {
     (item.barcode || '').toLowerCase().includes(query) ||
     (item.cat || '').toLowerCase().includes(query)
   );
-  filtered.sort(compareStockItems);
+  if (isDuplicatesTab) {
+    filtered.sort((a, b) => {
+      const ia = stockData.indexOf(a), ib = stockData.indexOf(b);
+      const ma = dupMeta.dupByIdx.get(ia), mb = dupMeta.dupByIdx.get(ib);
+      const ga = ma ? ma.groupNo : 99999, gb = mb ? mb.groupNo : 99999;
+      return (ga - gb) || (ia - ib);
+    });
+  } else {
+    filtered.sort(compareStockItems);
+  }
 
   if (headEl && isSearching) {
     headEl.innerText = `🔍 Search Results (${filtered.length} found)`;
   } else if (headEl && !isSearching) {
-    headEl.innerText = isLowAlertTab ? `⚠️ Low Alert Items (${filtered.length} found)` : `📦 ${activeStockOption} (${filtered.length} items)`;
+    if (isDuplicatesTab) {
+      headEl.innerText = `👯 Duplicate Items (${filtered.length} items • ${dupMeta.dupGroupCount} groups)`;
+    } else if (isLowAlertTab) {
+      headEl.innerText = `⚠️ Low Alert Items (${filtered.length} found)`;
+    } else {
+      headEl.innerText = `📦 ${activeStockOption} (${filtered.length} items)`;
+    }
   }
 
   if (filtered.length === 0) {
@@ -9084,25 +9340,35 @@ function renderStockCards() {
     const realIndex = stockData.indexOf(item);
     const threshold = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '') ? Number(item.lowAlertQty) : 5;
     const isLow = isStockItemLow(item);
+    const isOut = (Number(item.qty) || 0) === 0;
+    const statusCls = isOut ? 'stk-card-out' : (isLow ? 'stk-card-low' : 'stk-card-ok');
+    const qtyColor = isOut ? '#f87171' : (isLow ? '#fbbf24' : '#34d399');
     return `
-      <div class="record-card" style="${isLow ? 'border-color:rgba(255,59,48,0.65);' : ''}">
+      <div class="record-card stk-smart-card ${statusCls}">
         ${item.photo ? `<img src="${escapeHtml(safePhotoSrc(item.photo))}" class="record-pic" alt="${escapeHtml(item.name)}" title="Tap to view photo">` : `<div class="record-pic-empty">PART</div>`}
         <div class="record-body">
-          <div class="record-primary" title="${escapeHtml(item.name)}">${escapeHtml(primaryModelTitle(item.name).title)}</div>
-          <div class="record-secondary">Category: <b>${escapeHtml(item.cat)}</b> | Cost: ₹${escapeHtml(item.cost)} | Alert &le; <b>${threshold} pcs</b></div>
-          ${item.compat ? `<div class="badge-compat">Compat: ${escapeHtml(item.compat)}</div>` : ''}
+          <div class="stk-card-top">
+            <div class="record-primary" style="flex:1; min-width:0;" title="${escapeHtml(item.name)}">${escapeHtml(primaryModelTitle(item.name).title)}</div>
+            <span class="stk-qty-pill" id="stockQtyVal_${escapeHtml(String(item.id || realIndex))}" style="color:${qtyColor}; border-color:${qtyColor}40; background:${qtyColor}14;">${escapeHtml(item.qty)} pcs</span>
+          </div>
+          <div class="stk-meta-chips">
+            <span class="stk-chip-tag">📂 ${escapeHtml(item.cat)}</span>
+            <span class="stk-chip-tag">💰 ₹${escapeHtml(item.cost)}</span>
+            <span class="stk-chip-tag">🔔 Alert &lt; <b>${threshold}</b></span>
+            ${isOut ? `<span class="stk-chip-tag stk-tag-danger">🚫 Out of Stock</span>` : (isLow ? `<span class="stk-chip-tag stk-tag-warn">⚠️ Low Stock</span>` : '')}
+            ${(() => { const dm = dupMeta.dupByIdx.get(realIndex); return dm ? `<span class="stk-chip-tag stk-tag-warn">👯 Dup #${dm.groupNo} (${dm.posInGroup}/${dm.totalInGroup})</span>` : ''; })()}
+          </div>
+          ${item.compat ? `<div class="badge-compat" style="margin-top:5px;">📱 ${escapeHtml(item.compat)}</div>` : ''}
           ${stockExtraHtml(item)}
           ${actorLine(item)}
-          <div class="stk-meta">📥 Entry: <b>${escapeHtml(item.addedDate || '—')}</b> ${item.addedTime ? escapeHtml(item.addedTime) : ''}${(() => { const li = stockLastOf(item, 'IN'), lo = stockLastOf(item, 'OUT'); return (li ? `<br>⬆️ Last IN: <b>${escapeHtml(li.date)}</b> ${escapeHtml(li.time || '')} (+${li.qty})` : '') + (lo ? `<br>⬇️ Last OUT: <b>${escapeHtml(lo.date)}</b> ${escapeHtml(lo.time || '')} (-${lo.qty})` : ''); })()}</div>
-          ${isLow ? `<div style="margin-top:5px; font-size:10.5px; font-weight:800; color:#ff6b6b;">⚠️ LOW STOCK: ${escapeHtml(item.qty)} pcs left</div>` : ''}
-          <div class="stepper" style="flex-wrap:wrap; gap:6px;">
-            <span style="font-size:11px; color:var(--text-sub); font-weight:700;">Qty:</span>
-            <span class="step-val" id="stockQtyVal_${escapeHtml(String(item.id || realIndex))}" style="color:${isLow ? '#ff3b30' : '#34c759'}; margin-right:2px;">${escapeHtml(item.qty)} pcs</span>
+          <div class="stk-meta">📥 Entry: <b>${escapeHtml(item.addedDate || '—')}</b> ${item.addedTime ? escapeHtml(item.addedTime) : ''}${(() => { const li = stockLastOf(item, 'IN'), lo = stockLastOf(item, 'OUT'); return (li ? ` &bull; ⬆️ IN: <b>${escapeHtml(li.date)}</b> (+${li.qty})` : '') + (lo ? ` &bull; ⬇️ OUT: <b>${escapeHtml(lo.date)}</b> (-${lo.qty})` : ''); })()}</div>
+          <div class="stepper stk-card-actions">
             <button type="button" class="stk-io-btn stk-io-in" onclick="openStockTxModal(${realIndex}, 'IN')">+ In</button>
             <button type="button" class="stk-io-btn stk-io-out" onclick="openStockTxModal(${realIndex}, 'OUT')">- Out</button>
-            <button type="button" class="btn-slip" style="background:#5856d6; margin-left:auto;" onclick="openStockLog(${realIndex})">📜 Log</button>
-            ${canEdit ? `<button type="button" class="btn-edit" onclick="openEditModal('stock', ${realIndex})">✏️</button>` : ''}
-            ${canDelete ? `<button type="button" class="btn-del" onclick="askDelete('stock', ${realIndex})">🗑️</button>` : ''}
+            ${(() => { const dm = dupMeta.dupByIdx.get(realIndex); return (dm && dm.posInGroup === 1 && canEdit && canDelete) ? `<button type="button" class="btn-slip stk-act-mini" style="background:#d97706; color:#fff;" onclick="mergeDuplicateStockGroup('${escapeHtml(dm.groupKey)}')" title="Merge duplicate quantities into this item">🔗 Merge</button>` : ''; })()}
+            <button type="button" class="btn-slip stk-act-mini" style="background:#5856d6; margin-left:auto;" onclick="openStockLog(${realIndex})">📜 Log</button>
+            ${canEdit ? `<button type="button" class="btn-edit stk-act-mini" onclick="openEditModal('stock', ${realIndex})">✏️</button>` : ''}
+            ${canDelete ? `<button type="button" class="btn-del stk-act-mini" onclick="askDelete('stock', ${realIndex})">🗑️</button>` : ''}
           </div>
         </div>
       </div>
@@ -9478,7 +9744,6 @@ function openEditModal(type, index) {
         <span class="stk-infield-lbl">Cost Price (₹)</span>
         <input type="number" id="ed_sCost" class="input-ctrl" placeholder="Cost (₹)" value="${escapeHtml(item.cost)}">
       </div>
-      ${stockEditExtrasHtml(item)}
     `;
   }
   document.getElementById('editModalView').style.display = 'flex';
@@ -9653,14 +9918,12 @@ function proceedDeleteRecord() {
     stockData.splice(pendingDeleteIndex, 1); safeSave('st_stock_ios_v3', stockData); renderStockCards();
   } else if (pendingDeleteType === 'cash') {
     const item = cashData[pendingDeleteIndex];
-    if (item) moveItemToRecycleBin('Cashbook Entry', 'cash', `${item.type} ₹${item.amt} (${item.mode})`, `${item.date} | ${item.desc || ''}`, item);
-    // Remove from cloud too, otherwise the next sync brings it back
-    if (item && item.id && fbDb && activeShopOwnerUid && !currentRoleContext.isStaff) {
-      fbDb.collection('sumaiya_telecom_shops').doc(activeShopOwnerUid)
-        .collection('cash_entries').doc(String(item.id)).delete()
-        .catch(err => console.warn('Cash cloud delete failed:', err));
+    if (item) {
+      moveItemToRecycleBin('Cashbook Entry', 'cash', `${item.type} ₹${item.amt} (${item.mode})`, `${item.date} | ${item.desc || ''}`, item);
+      // Record in local deleted IDs & delete from Firestore cash_entries immediately so staff devices drop it on sync
+      syncCashEntryToCloud(item, true);
+      calcStockReverseForEntry(item);
     }
-    if (item) calcStockReverseForEntry(item);
     cashData.splice(pendingDeleteIndex, 1); safeSave('st_cash_ios_v3', cashData); renderCashCards();
   }
 
@@ -10024,11 +10287,29 @@ function fmtInr(n) {
   return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 }
 
+let stockDashCatFilter = 'ALL';
+function onStockDashCatChange(val) {
+  stockDashCatFilter = val || 'ALL';
+  renderStockDashboard();
+}
+
 function renderStockDashboard() {
   const box = document.getElementById('stockDashboard');
   if (!box) return;
 
-  const items = Array.isArray(stockData) ? stockData : [];
+  const allItems = Array.isArray(stockData) ? stockData : [];
+  const catSet = new Set(Array.isArray(stockCategoriesConfig) ? stockCategoriesConfig : []);
+  allItems.forEach(it => { if (it && it.cat) catSet.add(String(it.cat).trim()); });
+  const allCats = Array.from(catSet).filter(Boolean);
+
+  if (stockDashCatFilter !== 'ALL' && !allCats.includes(stockDashCatFilter)) {
+    stockDashCatFilter = 'ALL';
+  }
+
+  const items = (stockDashCatFilter === 'ALL')
+    ? allItems
+    : allItems.filter(it => (String(it.cat || 'Others').trim() || 'Others') === stockDashCatFilter);
+
   let totalPcs = 0, totalValue = 0, lowCount = 0, outCount = 0;
   let totalProfit = 0, totalSalesRevenue = 0, soldPcsCount = 0;
 
@@ -10058,29 +10339,43 @@ function renderStockDashboard() {
   const profitSign = totalProfit < 0 ? '-' : '';
   const profitFormatted = `${profitSign}₹${Math.abs(Math.round(totalProfit)).toLocaleString('en-IN')}`;
   const profitTileCls = totalProfit > 0 ? 'good' : (totalProfit < 0 ? 'bad' : '');
+  const scopeLabel = stockDashCatFilter === 'ALL' ? 'All Categories' : stockDashCatFilter;
+
+  const catSelectHtml = `
+    <select id="stockDashCatSelect" class="stk-mini-select stk-dash-cat-sel" onclick="event.stopPropagation()" onchange="onStockDashCatChange(this.value)" title="Select Category to Analyse">
+      <option value="ALL" ${stockDashCatFilter === 'ALL' ? 'selected' : ''}>All Categories (${allItems.length})</option>
+      ${allCats.map(c => {
+        const cnt = allItems.filter(it => (String(it.cat || 'Others').trim() || 'Others') === c).length;
+        return `<option value="${escapeHtml(c)}" ${stockDashCatFilter === c ? 'selected' : ''}>${escapeHtml(c)} (${cnt})</option>`;
+      }).join('')}
+    </select>`;
 
   const head = `
     <div class="stk-dash-head" onclick="toggleStockDashboard()">
-      <div class="stk-dash-title">📊 Stock Dashboard</div>
-      <div class="stk-dash-right"><span class="stk-live">LIVE</span><span class="stk-caret">${stockDashOpen ? '▲' : '▼'}</span></div>
+      <div class="stk-dash-title">📊 Stock Analytics</div>
+      <div class="stk-dash-right" style="gap:6px;">
+        ${catSelectHtml}
+        <span class="stk-live">LIVE</span>
+        <span class="stk-caret">${stockDashOpen ? '▲' : '▼'}</span>
+      </div>
     </div>`;
 
   if (!stockDashOpen) {
-    box.innerHTML = head + `<div class="stk-hero-sub" style="margin-top:6px;">${items.length} items • ${totalPcs.toLocaleString('en-IN')} pcs • ${fmtInr(totalValue)} • Profit: <b>${profitFormatted}</b></div>`;
+    box.innerHTML = head + `<div class="stk-hero-sub" style="margin-top:6px;"><b>${escapeHtml(scopeLabel)}</b>: ${items.length} items • ${totalPcs.toLocaleString('en-IN')} pcs • ${fmtInr(totalValue)} • Profit: <b>${profitFormatted}</b></div>`;
     return;
   }
 
   box.innerHTML = head + `
     <div class="stk-dash-body">
       <div class="stk-hero">
-        <div class="stk-hero-lbl">Total Stock Amount (at cost)</div>
+        <div class="stk-hero-lbl">Stock Valuation — ${escapeHtml(scopeLabel)}</div>
         <div class="stk-digit stk-hero-val">${fmtInr(totalValue)}</div>
-        <div class="stk-hero-sub">Qty × Wholesale Cost, all items</div>
+        <div class="stk-hero-sub">Qty × Wholesale Cost (${items.length} items in ${escapeHtml(scopeLabel)})</div>
       </div>
       <div class="stk-tiles" style="margin-bottom:0;">
-        <div class="stk-tile ${profitTileCls}"><div class="stk-tile-lbl">Total Profit</div><div class="stk-digit stk-tile-val">${profitFormatted}</div><div class="stk-tile-sub">${soldPcsCount > 0 ? `${soldPcsCount} pcs sold (${fmtInr(totalSalesRevenue)})` : 'from Stock Out sales'}</div></div>
-        <div class="stk-tile good"><div class="stk-tile-lbl">Total Pcs</div><div class="stk-digit stk-tile-val">${totalPcs.toLocaleString('en-IN')}</div><div class="stk-tile-sub">pieces in stock</div></div>
-        <div class="stk-tile"><div class="stk-tile-lbl">Total Items</div><div class="stk-digit stk-tile-val">${items.length.toLocaleString('en-IN')}</div><div class="stk-tile-sub">unique spare parts</div></div>
+        <div class="stk-tile ${profitTileCls}"><div class="stk-tile-lbl">Net Profit</div><div class="stk-digit stk-tile-val">${profitFormatted}</div><div class="stk-tile-sub">${soldPcsCount > 0 ? `${soldPcsCount} pcs sold (${fmtInr(totalSalesRevenue)})` : 'from Stock Out sales'}</div></div>
+        <div class="stk-tile good"><div class="stk-tile-lbl">Total Pcs</div><div class="stk-digit stk-tile-val">${totalPcs.toLocaleString('en-IN')}</div><div class="stk-tile-sub">available in stock</div></div>
+        <div class="stk-tile"><div class="stk-tile-lbl">Total Models</div><div class="stk-digit stk-tile-val">${items.length.toLocaleString('en-IN')}</div><div class="stk-tile-sub">${escapeHtml(scopeLabel)}</div></div>
         <button type="button" class="stk-tile ${lowCount ? 'warn' : ''}" onclick="stockDashPickCategory('LOW_ALERT')"><div class="stk-tile-lbl">Low Alert</div><div class="stk-digit stk-tile-val">${lowCount}</div><div class="stk-tile-sub">tap to view</div></button>
         <div class="stk-tile ${outCount ? 'bad' : ''}"><div class="stk-tile-lbl">Out of Stock</div><div class="stk-digit stk-tile-val">${outCount}</div><div class="stk-tile-sub">0 pcs left</div></div>
       </div>

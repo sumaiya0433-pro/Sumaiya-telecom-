@@ -533,13 +533,12 @@
     <div id="stockTopChrome">
     <!-- v109: Compact single horizontal row: Stock | Smart Note | Add | Alerts (Scan & Fast removed) -->
     <div class="stock-action-row stk-trigger-row" id="stockTriggerRow" role="toolbar" aria-label="Stock actions">
-      <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Stock Dashboard" onclick="toggleStockSection('stockDashboard', this)"><span class="stk-row-ico">📊</span><span class="stk-row-txt">Stock</span><span class="stk-caret">▾</span></button>
-      <button type="button" class="stk-row-btn stk-row-primary" title="Smart Reorder List" onclick="openReorderList()"><span class="stk-row-ico">🧾</span><span class="stk-row-txt">Smart Note</span></button>
+      <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Stock Dashboard" onclick="toggleStockSection('stockDashboard', this)"><span class="stk-row-ico">📊</span><span class="stk-row-txt">Dashboard</span><span class="stk-caret">▾</span></button>
+      <button type="button" class="stk-row-btn stk-row-primary" title="Smart Record & Reorder Planner" onclick="openReorderList()"><span class="stk-row-ico">🧠</span><span class="stk-row-txt">Smart Record</span></button>
       <div id="stockCreateCard" class="stk-row-addwrap">
-        <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add</span></button>
+        <button type="button" class="stk-row-btn stk-row-add" title="Add Spare Part / Component" onclick="openAddStockModal()"><span class="stk-row-ico">＋</span><span class="stk-row-txt">Add Part</span></button>
       </div>
       <button type="button" class="stk-row-btn" title="Update Display Combo Qty & Alert Limit from PDF" onclick="openStockPdfSyncModal()"><span class="stk-row-ico">📄</span><span class="stk-row-txt">PDF Sync</span></button>
-      <button type="button" class="stk-row-btn stk-section-toggle" aria-expanded="false" title="Categories &amp; Low Alert" onclick="toggleStockSection('stockCatBody', this)"><span class="stk-row-ico">📂</span><span class="stk-row-txt">Alerts</span><span class="stk-caret">▾</span></button>
     </div>
     <div class="stk-dash stk-collapsed" id="stockDashboard"></div>
     <div id="stockCatBody" class="form-card stk-collapsed" style="padding:12px;">
@@ -550,16 +549,22 @@
       <div id="stockCategoryNav" class="filter-chips" style="margin-bottom:0; flex-wrap:wrap;"></div>
     </div>
     </div>
-    <div id="stockHeaderSortBar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; padding:0 2px; flex-wrap:wrap;">
-      <div id="stockActiveOptionHeader" style="font-size:12px; font-weight:800; color:var(--accent);"></div>
-      <div id="stockSortControls" style="display:inline-flex; align-items:center; gap:5px; margin-left:auto;">
-        <span style="font-size:11px; font-weight:700; color:var(--text-sub);">Sort:</span>
-        <select id="stockSortSelect" class="select-ctrl" style="width:auto; min-height:30px; padding:4px 8px; margin-bottom:0; font-size:11.5px; font-weight:700; border-radius:8px;" onchange="onStockSortChange(this.value)">
-          <option value="DATE_DESC">📅 Date (Newest First)</option>
-          <option value="DATE_ASC">📅 Date (Oldest First)</option>
-          <option value="NAME_ASC">🔤 Name (A → Z)</option>
-          <option value="NAME_DESC">🔤 Name (Z → A)</option>
-        </select>
+    <div id="stockHeaderSortBar" class="stk-header-sort-bar">
+      <div id="stockActiveOptionHeader" class="stk-active-header"></div>
+      <div id="stockSortControls" class="stk-compact-filter-group">
+        <div class="stk-sort-pill-wrap" title="Filter by Category">
+          <span class="stk-sort-lbl">📂</span>
+          <select id="stockQuickCatSelect" class="stk-mini-select stk-mini-cat-sel" onchange="selectStockViewOption(this.value)" title="Select Category"></select>
+        </div>
+        <div class="stk-sort-pill-wrap" title="Sort Stock Items">
+          <span class="stk-sort-lbl">⇅</span>
+          <select id="stockSortSelect" class="stk-mini-select" onchange="onStockSortChange(this.value)" title="Sort Order">
+            <option value="DATE_DESC">Newest</option>
+            <option value="DATE_ASC">Oldest</option>
+            <option value="NAME_ASC">A → Z</option>
+            <option value="NAME_DESC">Z → A</option>
+          </select>
+        </div>
       </div>
     </div>
     <div class="items-container" id="stockItemsList"></div>
@@ -1147,6 +1152,12 @@
         <div class="theme-card" data-theme-id="solar-flare" onclick="setTheme('solar-flare')"><div class="theme-prev" style="background:linear-gradient(135deg,#180c07,#431407,#fb923c);"></div><b>Solar Flare</b><small>Volcanic dark + molten orange</small></div>
         <div class="theme-card" data-theme-id="sakura-velvet" onclick="setTheme('sakura-velvet')"><div class="theme-prev" style="background:linear-gradient(135deg,#1b0d1e,#4a1942,#f472b6);"></div><b>Sakura Velvet</b><small>Velvet plum + cherry blossom</small></div>
         <div class="theme-card" data-theme-id="arctic-mint" onclick="setTheme('arctic-mint')"><div class="theme-prev" style="background:linear-gradient(135deg,#ecfdf5,#a7f3d0,#0d9488);"></div><b>Arctic Mint</b><small>Crisp daylight + mint teal</small></div>
+        <div class="theme-card" data-theme-id="daylight-pro" onclick="setTheme('daylight-pro')"><div class="theme-prev" style="background:linear-gradient(135deg,#f8fafc,#e0f2fe,#0284c7);"></div><b>☀️ Daylight Pro</b><small>Bright counter-friendly day theme</small></div>
+        <div class="theme-card" data-theme-id="velvet-eclipse" onclick="setTheme('velvet-eclipse')"><div class="theme-prev" style="background:linear-gradient(135deg,#070b14,#1e1b4b,#38bdf8);"></div><b>🌙 Velvet Eclipse</b><small>Eye-comfort ultra dark night theme</small></div>
+      </div>
+      <div class="gdrive-box" id="dayNightAutoBox" style="margin-top:12px; border-color:rgba(56,189,248,0.35);">
+        <div class="toggle-row"><span>🌗 Smart Day / Night Auto-Theme</span><input type="checkbox" id="dayNightAutoEnabled" onchange="saveDayNightAutoSettings()"></div>
+        <p style="font-size:11px; color:var(--text-sub); margin:6px 0 0;">Subah <b>6:00 AM – 6:00 PM</b> automatically <b>☀️ Daylight Pro</b> (bright shop view) aur shaam <b>6:00 PM – 6:00 AM</b> automatically <b>🌙 Velvet Eclipse</b> (eye-comfort night view) lag jayega.</p>
       </div>
       <div class="gdrive-box" id="themeAutoBox" style="margin-top:12px;">
         <div class="toggle-row"><span>🔄 Automatically rotate themes</span><input type="checkbox" id="themeAutoEnabled" onchange="saveThemeAutoSettings()"></div>
@@ -1965,6 +1976,17 @@
     <h3 style="margin-bottom:6px;">+ Add Spare Part / Component</h3>
     <input type="text" id="sPartName" class="input-ctrl" placeholder="Part Name (e.g. Realme 5 Display Combo) *">
     <input type="text" id="sCompat" class="input-ctrl" placeholder="Compatible Models (e.g. Realme 5i, 5s, C3, Narzo 10A)">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+      <label class="field-lbl" style="margin-bottom:0;">Category *</label>
+      <div style="display:flex; align-items:center; gap:5px;">
+        <button type="button" class="btn-customize-mini" style="padding:2px 8px; font-size:10.5px;" onclick="toggleInlineAddStockCat()">➕ New Category</button>
+        <button type="button" class="btn-customize-mini" style="padding:2px 8px; font-size:10.5px; color:#f87171; border-color:rgba(248,113,113,0.4);" onclick="deleteSelectedInlineStockCategory()" title="Delete currently selected category">🗑️ Delete</button>
+      </div>
+    </div>
+    <div id="inlineAddStockCatBox" style="display:none; gap:6px; align-items:center; margin-bottom:8px; background:rgba(15,23,42,0.55); border:1px solid var(--border-line); border-radius:8px; padding:6px;">
+      <input type="text" id="inlineNewStockCatInput" class="input-ctrl" style="margin-bottom:0; padding:6px 8px; font-size:12px; flex:1;" placeholder="Enter new category name...">
+      <button type="button" class="btn-save-confirm" style="width:auto; padding:6px 12px; margin:0; font-size:11.5px;" onclick="createInlineStockCategory()">Add</button>
+    </div>
     <div class="row-split">
       <select id="sCat" class="select-ctrl"></select>
       <input type="number" id="sQty" class="input-ctrl" placeholder="Add Stock Qty (e.g. 10)">
@@ -1978,23 +2000,6 @@
         <label class="field-lbl">Wholesale Cost Price (₹)</label>
         <input type="number" id="sCost" class="input-ctrl" placeholder="Cost Price (₹)">
       </div>
-    </div>
-    <div class="row-split">
-      <div>
-        <label class="field-lbl">Barcode / QR (optional)</label>
-        <div style="display:flex; gap:6px;"><input type="text" id="sBarcode" class="input-ctrl" placeholder="Scan or type code"><button type="button" class="btn-customize-mini" onclick="openBarcodeScanner('add')">📷</button></div>
-      </div>
-      <div>
-        <label class="field-lbl">Last Supplier</label>
-        <input type="text" id="sSupplier" class="input-ctrl" placeholder="Supplier name">
-      </div>
-    </div>
-    <div class="row-split">
-      <div>
-        <label class="field-lbl">Last Supplier Rate (₹)</label>
-        <input type="number" id="sSupplierRate" class="input-ctrl" placeholder="Rate per pc">
-      </div>
-      <div></div>
     </div>
     <label class="file-wrapper">
       <span>📷 Attach Spare Part Photo</span>
