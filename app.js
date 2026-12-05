@@ -1563,6 +1563,11 @@ function _applyCloudSnapshotInner(d) {
     autoAttendanceOn = d.autoAttendance;
     try { localStorage.setItem(userKey('st_auto_att_v1'), autoAttendanceOn ? '1' : '0'); } catch (e) {}
   }
+  if (typeof d.uiSwipeSlide === 'boolean') {
+    try { localStorage.setItem(ST_UI_SWIPE_KEY, d.uiSwipeSlide ? '1' : '0'); } catch (e) {}
+    const swipeChk = document.getElementById('chkUiSwipeSlide');
+    if (swipeChk) swipeChk.checked = d.uiSwipeSlide;
+  }
   isApplyingRemoteCloudData = false;
   applyAllLoadedStateToUI();
 }
@@ -1585,7 +1590,7 @@ const SHOP_MODULES = [
   { key: 'recycleBin', field: 'recycleBin', perm: null }   // owner only
 ];
 const SHOP_META_FIELDS = ['clockPrefs', 'navOptionsConfig', 'stockCategoriesConfig', 'upiPrefs', 'upiQrBg', 'upiQrBgAt', 'notesData'];
-const OWNER_META_FIELDS = ['shopTheme', 'autoAttendance'];
+const OWNER_META_FIELDS = ['shopTheme', 'autoAttendance', 'uiSwipeSlide'];
 const SHOP_LEGACY_FIELDS = SHOP_MODULES.filter(m => m.field !== 'orders').map(m => m.field);
 
 function moduleLocalItems(field) {
@@ -2008,6 +2013,7 @@ async function runCloudSync(force) {
     const ownerMeta = {};
     if (isOwner && shopTheme && (shopThemeDirty || metaCloud.shopTheme === undefined)) ownerMeta.shopTheme = shopTheme;
     if (isOwner && (autoAttDirty || (metaCloud.autoAttendance === undefined && autoAttendanceOn))) ownerMeta.autoAttendance = !!autoAttendanceOn;
+    if (isOwner && (uiSwipeSlideDirty || metaCloud.uiSwipeSlide === undefined)) ownerMeta.uiSwipeSlide = isUiSwipeSlideEnabled();
     const metaPatch = {};
     const needsOrdersMetaCleanup = !!(isOwner && metaCloud.notesData && Array.isArray(metaCloud.notesData.orders) && metaCloud.notesData.orders.length && Array.isArray(merged.orders));
     if ((wasDirty || needsOrdersMetaCleanup) && isOwner) {
@@ -2019,6 +2025,7 @@ async function runCloudSync(force) {
         await withSyncTimeout(docRef.set(meta, { merge: true }), 20000, 'meta-write');
         if ('shopTheme' in ownerMeta) shopThemeDirty = false;
         if ('autoAttendance' in ownerMeta) autoAttDirty = false;
+        if ('uiSwipeSlide' in ownerMeta) uiSwipeSlideDirty = false;
       } catch (e) { failed.push('meta'); }
     } else {
       SHOP_META_FIELDS.forEach(f => { if (metaCloud[f] !== undefined) metaPatch[f] = metaCloud[f]; });
@@ -2027,6 +2034,7 @@ async function runCloudSync(force) {
           await withSyncTimeout(docRef.set({ updatedAt: now, ...ownerMeta }, { merge: true }), 20000, 'meta-write');
           if ('shopTheme' in ownerMeta) shopThemeDirty = false;
           if ('autoAttendance' in ownerMeta) autoAttDirty = false;
+          if ('uiSwipeSlide' in ownerMeta) uiSwipeSlideDirty = false;
         } catch (e) { failed.push('meta'); }
       }
     }
@@ -2341,6 +2349,7 @@ function loadDisplayPreferences() {
 }
 
 const ST_UI_SWIPE_KEY = 'st_ui_swipe_slide_v1';
+let uiSwipeSlideDirty = false;
 function isUiSwipeSlideEnabled() {
   try {
     const val = localStorage.getItem(ST_UI_SWIPE_KEY);
@@ -2351,10 +2360,18 @@ function isUiSwipeSlideEnabled() {
 }
 function saveUiSwipeSlideSetting(enabled) {
   const isOn = !!enabled;
+  if (typeof currentRoleContext !== 'undefined' && currentRoleContext.isStaff) {
+    const chk = document.getElementById('chkUiSwipeSlide');
+    if (chk) chk.checked = isUiSwipeSlideEnabled();
+    showToast('🔒 Owner controls Swipe Slide mode for the shop.');
+    return;
+  }
   try { localStorage.setItem(ST_UI_SWIPE_KEY, isOn ? '1' : '0'); } catch (e) {}
   const chk = document.getElementById('chkUiSwipeSlide');
   if (chk) chk.checked = isOn;
-  showToast(isOn ? '👆 Full UI Swipe Slide ON' : '🚫 Full UI Swipe Slide OFF');
+  uiSwipeSlideDirty = true;
+  if (typeof pushShopDataToFirebaseCloud === 'function') pushShopDataToFirebaseCloud();
+  showToast(isOn ? '👆 Full UI Swipe Slide ON (Synced to Staff)' : '🚫 Full UI Swipe Slide OFF (Synced to Staff)');
 }
 
 function applyDisplayPreferences() {
@@ -2395,6 +2412,10 @@ function resetDisplayPreferences() {
   displayPrefs = { mode: 'auto', scale: 100, highContrast: true };
   localStorage.setItem(ST_DISPLAY_PREF_KEY, JSON.stringify(displayPrefs));
   try { localStorage.setItem(ST_UI_SWIPE_KEY, '1'); } catch (e) {}
+  if (typeof currentRoleContext !== 'undefined' && !currentRoleContext.isStaff) {
+    uiSwipeSlideDirty = true;
+    if (typeof pushShopDataToFirebaseCloud === 'function') pushShopDataToFirebaseCloud();
+  }
   applyDisplayPreferences();
   showToast('Display Reset to Auto!');
 }
