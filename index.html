@@ -2491,14 +2491,23 @@
       🔒 <b>Safe Mode Active:</b> Sirf <b>Display Combo</b> category ke items match honge aur unka sirf <b>Quantity (pcs)</b> aur <b>Alert Limit (pcs)</b> update hoga. Part Name, Compatible Models aur Cost Price bilkul change ya delete nahi hoga.
     </div>
 
-    <label class="file-wrapper" style="margin-bottom:8px;">
-      <span>📂 Choose Stock PDF File (.pdf)</span>
-      <input type="file" id="stockPdfFileInput" accept="application/pdf,.pdf" onchange="handleStockPdfUpload(this)">
-    </label>
+    <div style="display:flex; gap:6px; align-items:stretch; margin-bottom:8px;">
+      <label class="file-wrapper" style="margin-bottom:0; flex:1;">
+        <span>📂 Choose Stock PDF File (.pdf)</span>
+        <input type="file" id="stockPdfFileInput" accept="application/pdf,.pdf" onchange="handleStockPdfUpload(this)">
+      </label>
+      <button type="button" class="btn-save-confirm" style="width:auto; margin:0; padding:8px 10px; font-size:11px; background:#0284c7; white-space:nowrap;" onclick="loadBuiltinPdfInventoryPreset()" title="Load your saved 180-item Display Combo PDF directly">⚡ Load Saved PDF</button>
+    </div>
 
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
-      <label style="font-size:11.5px; color:var(--text-sub); font-weight:700;">Default Alert Limit (agar PDF mein na ho):</label>
-      <input type="number" id="pdfSyncDefaultAlert" class="input-ctrl" value="2" min="0" style="width:75px; margin-bottom:0; padding:6px 8px; text-align:center;" oninput="reparseLastStockPdf()">
+    <div style="background:rgba(15,23,42,0.5); border:1px solid var(--border-line); border-radius:8px; padding:7px 9px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px;">
+      <label style="display:flex; align-items:center; gap:7px; font-size:11.5px; color:#f8fafc; font-weight:700; cursor:pointer; margin:0;">
+        <input type="checkbox" id="pdfSyncKeepOldAlert" style="width:auto; margin:0;" onchange="reparseLastStockPdf()">
+        <span>🔒 Pehle wala Low Alert hi rakhein (PDF ka Alert Limit ignore karein)</span>
+      </label>
+      <div id="pdfSyncFallbackRow" style="display:none; align-items:center; justify-content:space-between; gap:8px; padding-top:4px; border-top:1px dashed rgba(148,163,184,0.2);">
+        <label style="font-size:11px; color:var(--text-sub); font-weight:700;">Fallback Alert (sirf agar PDF &amp; Stock dono mein na ho):</label>
+        <input type="number" id="pdfSyncDefaultAlert" class="input-ctrl" value="" placeholder="Keep" min="0" style="width:72px; margin-bottom:0; padding:4px 6px; text-align:center; font-size:11.5px;" oninput="reparseLastStockPdf()">
+      </div>
     </div>
 
     <div id="stockPdfStatusBox" style="font-size:12px; color:var(--text-sub); margin-bottom:8px;"></div>

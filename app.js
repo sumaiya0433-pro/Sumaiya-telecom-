@@ -1488,9 +1488,6 @@ function _applyCloudSnapshotInner(d) {
   if (Array.isArray(d.jobs)) { jobsData = d.jobs; localStorage.setItem(userKey('st_jobs_ios_v3'), JSON.stringify(jobsData)); }
   if (Array.isArray(d.stock)) {
     stockData = d.stock;
-    if (applyV95DisplayComboPatch(stockData) > 0) {
-      setTimeout(() => { try { pushShopDataToFirebaseCloud(); } catch (e) {} }, 600);
-    }
     localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData));
   }
   if (Array.isArray(d.cash)) { cashData = d.cash; localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); }
@@ -3112,10 +3109,8 @@ function bootStore() {
   cleanupDuplicateOrderCashEntries();
   recycleBinData = normalizeBinIds(safeLoad('st_recycle_bin_v1', []));
   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
-  if (applyV95DisplayComboPatch(stockData) > 0) {
-    try { localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData)); } catch (e) {}
-    try { syncLocalDirty = true; } catch (e) {}
-  }
+  // Disabled auto V95 patch on boot so user's existing lowAlertQty & quantities are never overwritten
+  try { localStorage.setItem(userKey(V95_STOCK_PATCH_FLAG), '1'); } catch (e) {}
   setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
   startThemeAutoRotation();
   autoAttendanceOn = localStorage.getItem(userKey('st_auto_att_v1')) === '1';
@@ -11933,7 +11928,8 @@ async function extractLinesFromPdfFile(file) {
       if (!text) return;
       const y = it.transform ? it.transform[5] : 0;
       const x = it.transform ? it.transform[4] : 0;
-      let bucket = rowBuckets.find(b => Math.abs(b.y - y) <= 5.5);
+      // 7pt Y-tolerance so slightly misaligned table cells stay on the exact same row
+      let bucket = rowBuckets.find(b => Math.abs(b.y - y) <= 7);
       if (!bucket) {
         bucket = { y, cells: [] };
         rowBuckets.push(bucket);
@@ -11944,7 +11940,22 @@ async function extractLinesFromPdfFile(file) {
 
     rowBuckets.forEach(b => {
       b.cells.sort((a, c) => a.x - c.x);
-      const lineStr = b.cells.map(c => c.text).join(' | ').trim();
+      // Merge cells that belong to the same column (x-gap < 18pt) with space, separate columns with ' | '
+      const cols = [];
+      b.cells.forEach(c => {
+        if (!cols.length) {
+          cols.push({ x: c.x, endX: c.x + (c.text.length * 4), text: c.text });
+        } else {
+          const prev = cols[cols.length - 1];
+          if ((c.x - prev.endX) < 18) {
+            prev.text += ' ' + c.text;
+            prev.endX = Math.max(prev.endX, c.x + (c.text.length * 4));
+          } else {
+            cols.push({ x: c.x, endX: c.x + (c.text.length * 4), text: c.text });
+          }
+        }
+      });
+      const lineStr = cols.map(c => c.text.trim()).filter(Boolean).join(' | ').trim();
       if (lineStr) allLines.push(lineStr);
     });
   }
@@ -11953,12 +11964,13 @@ async function extractLinesFromPdfFile(file) {
 
 function parsePdfInventoryRows(lines, defaultAlert) {
   const parsedRows = [];
-  const skipHeaderRegex = /^(phone\s*stock\s*inventory|organized\s*by|page\s*\d+|stock\s*\|\s*item|item\s*\/?\s*part\s*name|vivo\/iqoo|infinix\/tecno|moto|samsung|mi\/redmi|oppo\/rlm)/i;
+  const skipHeaderRegex = /^(phone\s*stock\s*inventory|updated\s*phone\s*stock|organized\s*by|category\s*:|page\s*\d+|stock\s*\|\s*item|item\s*\/?\s*part\s*name|vivo\s*\/\s*iqoo|infinix\s*\/\s*tecno|moto|samsung|mi\s*\/\s*redmi|oppo\s*\/\s*rlm)/i;
 
   for (let i = 0; i < lines.length; i++) {
-    const raw = String(lines[i] || '').trim();
+    const raw = String(lines[i] || '').replace(/[$~]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
     if (!raw || skipHeaderRegex.test(raw)) continue;
 
+    // Strip any accidental pipe characters inside numbers or labels
     const pipeParts = raw.split('|').map(s => s.trim()).filter(Boolean);
     let itemCol = '';
     let alert = null;
@@ -11969,14 +11981,16 @@ function parsePdfInventoryRows(lines, defaultAlert) {
       const secondLastCol = pipeParts[pipeParts.length - 2];
       const lastCol = pipeParts[pipeParts.length - 1];
 
+      // Old PDF Format: "S5 | Y29 4G+5G | 3" or "S2 (Over Stock) | X668 | 3" or "SO | Y55 OLD | 1"
       const firstS = firstCol.match(/^S(\d{1,3}|O)(?:\s*\(Over\s*Stock\))?$/i);
       if (firstS) {
         const tok = firstS[1].toUpperCase();
         alert = (tok === 'O') ? 0 : Number(tok);
         itemCol = pipeParts.slice(1, -1).join(' ');
-        const qNum = lastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
+        const qNum = lastCol.match(/(\d{1,4})/);
         if (qNum) qty = Number(qNum[1]);
       } else {
+        // New PDF Format: "Item / Part Name | Alert Limit (pcs) | Quantity (pcs)"
         const aNum = secondLastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
         const qNum = lastCol.match(/^(\d{1,4})(?:\s*pcs?)?$/i);
         if (aNum && qNum) {
@@ -11987,16 +12001,18 @@ function parsePdfInventoryRows(lines, defaultAlert) {
       }
     }
 
-    if (!itemCol) {
-      const oldNoPipe = raw.match(/^S(\d{1,3}|O)(?:\s*\(Over\s*Stock\))?\s+(.+?)\s+(\d{1,4})(?:\s*pcs?)?$/i);
+    // Fallback: extract trailing two standalone numbers from end of line (works for both "Y29 4G+5G 5 3" and "Y29 4G+5G | 5 | 3")
+    if (!itemCol || alert === null || qty === null) {
+      const plain = raw.replace(/\|/g, ' ').replace(/\s{2,}/g, ' ').trim();
+      const oldNoPipe = plain.match(/^S(\d{1,3}|O)(?:\s*\(Over\s*Stock\))?\s+(.+?)\s+(\d{1,4})(?:\s*pcs?)?$/i);
       if (oldNoPipe) {
         const tok = oldNoPipe[1].toUpperCase();
         alert = (tok === 'O') ? 0 : Number(tok);
         itemCol = oldNoPipe[2].trim();
         qty = Number(oldNoPipe[3]);
       } else {
-        const newNoPipe = raw.match(/^(.+?)\s+(\d{1,4})(?:\s*pcs?)?\s+(\d{1,4})(?:\s*pcs?)?$/i);
-        if (newNoPipe && !/^(page|total|stock)/i.test(newNoPipe[1])) {
+        const newNoPipe = plain.match(/^(.+?)\s+(\d{1,4})(?:\s*pcs?)?\s+(\d{1,4})(?:\s*pcs?)?$/i);
+        if (newNoPipe && !/^(page|total|stock|item|alert|quantity)/i.test(newNoPipe[1])) {
           itemCol = newNoPipe[1].trim();
           alert = Number(newNoPipe[2]);
           qty = Number(newNoPipe[3]);
@@ -12072,7 +12088,11 @@ async function handleStockPdfUpload(input) {
 
 function reparseLastStockPdf() {
   if (!_lastParsedPdfLines.length) return;
-  const defaultAlert = Math.max(0, Number((document.getElementById('pdfSyncDefaultAlert') || {}).value) || 0);
+  const keepOldAlert = !!(document.getElementById('pdfSyncKeepOldAlert') || {}).checked;
+  const fallbackWrap = document.getElementById('pdfSyncFallbackRow');
+  if (fallbackWrap) fallbackWrap.style.display = keepOldAlert ? 'none' : 'flex';
+  const rawDef = ((document.getElementById('pdfSyncDefaultAlert') || {}).value || '').trim();
+  const defaultAlert = rawDef !== '' ? Math.max(0, Number(rawDef) || 0) : null;
   const st = document.getElementById('stockPdfStatusBox');
   const wrap = document.getElementById('stockPdfPreviewWrap');
   const listEl = document.getElementById('stockPdfMatchList');
@@ -12113,15 +12133,21 @@ function reparseLastStockPdf() {
     if (bestRowIdx !== -1 && bestScore >= 65) {
       const pRow = pdfRows[bestRowIdx];
       usedPdfRowIndices.add(bestRowIdx);
+      const existingAlert = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '')
+        ? Number(item.lowAlertQty)
+        : 5;
+      const resolvedAlert = keepOldAlert
+        ? existingAlert
+        : ((pRow.alert !== null && pRow.alert !== undefined) ? pRow.alert : existingAlert);
       matched.push({
         stockIdx: idx,
         id: item.id,
         name: item.name || '',
         compat: item.compat || '',
         oldQty: Number(item.qty) || 0,
-        oldAlert: (item.lowAlertQty !== undefined && item.lowAlertQty !== null) ? Number(item.lowAlertQty) : 5,
+        oldAlert: existingAlert,
         newQty: pRow.qty,
-        newAlert: pRow.alert,
+        newAlert: resolvedAlert,
         pdfLine: pRow.rawLine,
         checked: true
       });
@@ -12156,11 +12182,11 @@ function reparseLastStockPdf() {
             <div style="display:flex; gap:8px; margin-top:6px;">
               <div style="flex:1;">
                 <span style="font-size:10px; color:#94a3b8;">Qty (Old: ${m.oldQty})</span>
-                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px;" value="${m.newQty}" min="0" oninput="_pdfSyncMatchedRows[${i}].newQty = Math.max(0, Number(this.value) || 0)">
+                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px; font-weight:800;" value="${m.newQty}" min="0" oninput="_pdfSyncMatchedRows[${i}].newQty = Math.max(0, Number(this.value) || 0)">
               </div>
               <div style="flex:1;">
-                <span style="font-size:10px; color:#94a3b8;">Alert Limit (Old: ${m.oldAlert})</span>
-                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px;" value="${m.newAlert}" min="0" oninput="_pdfSyncMatchedRows[${i}].newAlert = Math.max(0, Number(this.value) || 0)">
+                <span style="font-size:10px; color:${m.newAlert !== m.oldAlert ? '#fbbf24' : '#94a3b8'}; font-weight:700;">Alert Limit (Old: ${m.oldAlert})</span>
+                <input type="number" class="input-ctrl" style="margin-bottom:0; padding:4px 6px; font-size:12px; font-weight:800; ${m.newAlert !== m.oldAlert ? 'border-color:#f59e0b; color:#fbbf24;' : ''}" value="${m.newAlert}" min="0" oninput="_pdfSyncMatchedRows[${i}].newAlert = Math.max(0, Number(this.value) || 0)">
               </div>
             </div>
           </div>
@@ -12217,9 +12243,23 @@ function applyStockPdfSync() {
 
   if (updatedCount > 0) {
     safeSave('st_stock_ios_v3', stockData);
+    renderStockCategoryUI();
     renderStockCards();
     refreshDashboard();
+    if (typeof pushShopDataToFirebaseCloud === 'function') {
+      try { pushShopDataToFirebaseCloud(); } catch (e) {}
+    }
   }
   closeStockPdfSyncModal();
   showToast(`✅ Display Combo ke ${updatedCount} items ka Qty & Alert Limit update ho gaya!`);
+}
+
+
+const BUILTIN_DISPLAY_COMBO_PDF_LINES = ["Y29 4G+5G | 5 | 3", "V9 | 2 | 2", "Y19 4G | 2 | 2", "Y12 | 5 | 4", "Z1 PRO | 2 | 2", "Y04 | 2 | 1", "Y91 | 10 | 7", "V7 | 2 | 2", "V15 | 1 | 1", "Y03 | 4 | 3", "Y20 | 20 | 18", "V11 PRO | 1 | 1", "Y02 | 2 | 2", "V11 | 2 | 0", "Y27 | 2 | 2", "Y55 OLD | 0 | 1", "Y30 | 2 | 1", "Y71 | 0 | 1", "Y81 | 3 | 3", "Y69 | 0 | 2", "S1 | 2 | 2", "Y100 | 2 | 2", "V25 | 2 | 2", "Y200 | 2 | 2", "V20 | 2 | 2", "X662 | 2 | 2", "X665 | 2 | 2", "X655 | 2 | 2", "NOTE-30 5G X6831 | 1 | 1", "X668 | 2 | 3", "X650 | 2 | 2", "688 | 2 | 2", "X675 | 2 | 1", "X680 | 2 | 2", "X6511 | 4 | 5", "X6525 | 2 | 2", "X6812 | 4 | 5", "X6517 | 3 | 1", "X6811 | 2 | 1", "CAMON-19 | 1 | 2", "X666 | 2 | 2", "KE5 | 2 | 2", "VISION-1 | 2 | 3", "X6817 | 2 | 2", "SP 6 AIR - KE6 | 2 | 2", "BB4K | 2 | 2", "X663 | 1 | 1", "X682 | 2 | 2", "VISION-2 | 2 | 2", "KG5K | 0 | 4", "KC1 | 1 | 1", "A48 | 2 | 2", "X689 | 2 | 2", "KF8 | 2 | 2", "CAMON-20 | 1 | 1", "X6720 | 2 | 3", "G-35 | 1 | 1", "G-13 | 2 | 2", "G-31 | 2 | 2", "G-(32-G14) | 2 | 1", "G-04 | 1 | 1", "G 52 | 1 | 1", "G-10 | 2 | 4", "E13 | 2 | 0", "A05 | 2 | 2", "A52 5G | 2 | 2", "A32 4G | 1 | 1", "A23 5G | 3 | 3", "A03 CORE | 1 | 1", "A10S | 2 | 2", "A06 5G | 1 | 1", "A06 4G | 2 | 2", "A14 5G | 2 | 3", "A14 4G | 1 | 1", "A10 | 2 | 1", "J7 MAX | 1 | 1", "J4+ | 1 | 2", "J5 PRIME | 1 | 2", "J7 | 1 | 1", "J7 PRIME | 1 | 2", "J6 PRIME | 1 | 1", "J4 | 1 | 1", "A05S | 2 | 2", "A21S | 2 | 2", "A04 | 2 | 2", "A22 5G | 1 | 1", "A12 | 4 | 1", "A11 | 2 | 2", "M01 | 1 | 1", "A54 | 2 | 1", "M52 | 2 | 2", "A31 | 1 | 1", "A15 | 2 | 2", "M30 | 2 | 0", "A34 5G | 2 | 1", "A20 | 2 | 2", "A20S | 2 | 2", "M20 | 2 | 2", "A51 | 1 | 1", "A30 | 2 | 2", "A25 | 2 | 0", "A30S | 2 | 1", "A02S | 3 | 3", "A71 | 1 | 3", "A16 | 3 | 1", "A22 4G | 1 | 1", "A70 | 1 | 1", "NT-8 PRO | 2 | 2", "NT-8 | 2 | 2", "NT-12 4G+5G | 1 | 1", "NT-9 4G | 2 | 2", "NT-9 PRO | 2 | 2", "Y3 | 1 | 1", "NT-5 | 1 | 2", "NT-5 PRO | 1 | 1", "NT-13 PRO | 1 | 1", "POCO-X2 | 2 | 2", "8A | 2 | 3", "6A | 1 | 2", "4A | 1 | 2", "A7 PRO NEW 4G+5G | 1 | 1", "NT-10 + NT-11 | 2 | 2", "NT-7 | 2 | 2", "9A | 2 | 0", "MI-15C | 1 | 2", "REDMI-12 4G+5G | 2 | 2", "A2 NEW | 2 | 2", "13C | 2 | 1", "POCO-C71 | 1 | 1", "POCO-X3 | 1 | 1", "MI-10 PRIME | 2 | 2", "MI-A3 NEW | 2 | 2", "NT-6 PRO | 2 | 2", "MI-6 PRO | 1 | 1", "14C | 2 | 2", "NT-11E | 2 | 2", "MI-10C | 2 | 2", "M3 | 3 | 2", "NT-10T | 2 | 2", "M2 | 2 | 1", "NT-13 5G | 1 | 1", "MI-11X | 1 | 1", "NT 14 5G | 1 | 1", "NT-11 PRO | 2 | 4", "RLM-C3 | 5 | 4", "F7 | 2 | 2", "F11 | 2 | 2", "RLM-C30 | 2 | 2", "A74 5G + A52 | 2 | 4", "RLM-15X 5G | 2 | 2", "RLM-C31 | 2 | 2", "F11 PRO | 1 | 1", "F1S | 1 | 1", "RLM-5 PRO | 2 | 2", "RLM-3 PRO | 2 | 2", "RLM-6 4G | 3 | 3", "C21Y | 2 | 2", "A57 NEW + UNI | 5 | 1", "F25 PRO | 1 | 1", "F9 | 2 | 3", "RLM-9i 5G | 1 | 2", "C20-C11 | 3 | 3", "A3S | 4 | 3", "C2 | 2 | 3", "A37 OLD | 0 | 1", "A53 + 8i-UNI | 5 | 3", "RLM-12 5G + C55 | 10 | 6", "C61 | 2 | 2", "A76 | 2 | 2", "1+ NORD-2 5G | 1 | 2", "RLM-9 4G | 4 | 4", "F15 | 1 | 1", "F27 | 2 | 2", "K3 | 1 | 1", "RLM-X2 | 1 | 2", "F19 | 2 | 2", "C53 | 2 | 2", "RLM-C71 | 1 | 1", "RLM-1 | 1 | 1", "RLM-3 + A5S | 5 | 4"];
+function loadBuiltinPdfInventoryPreset() {
+  _lastParsedPdfLines = BUILTIN_DISPLAY_COMBO_PDF_LINES.slice();
+  const chk = document.getElementById('pdfSyncKeepOldAlert');
+  if (chk) chk.checked = false;
+  reparseLastStockPdf();
+  showToast('📋 Saved 180-item PDF table loaded! Verify & click Apply.');
 }
