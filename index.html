@@ -1218,6 +1218,14 @@
           <span>✨ High-Contrast Glass Card Borders</span>
           <input type="checkbox" id="chkHighContrastCards" checked onchange="saveDisplayPreferencesFromUI()">
         </div>
+
+        <div class="toggle-row">
+          <div>
+            <div>👆 Full UI Swipe Switch Slide Effect</div>
+            <div style="font-size:10.5px; color:var(--text-sub); font-weight:500;">Left / Right finger slide se tabs aur options switch karein</div>
+          </div>
+          <input type="checkbox" id="chkUiSwipeSlide" checked onchange="saveUiSwipeSlideSetting(this.checked)">
+        </div>
       </div>
 
       <button type="button" class="btn-main-action" style="background:var(--info); color:#fff;" onclick="resetDisplayPreferences()">↺ Reset Default Display Size</button>

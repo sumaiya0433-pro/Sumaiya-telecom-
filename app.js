@@ -2340,6 +2340,23 @@ function loadDisplayPreferences() {
   applyDisplayPreferences();
 }
 
+const ST_UI_SWIPE_KEY = 'st_ui_swipe_slide_v1';
+function isUiSwipeSlideEnabled() {
+  try {
+    const val = localStorage.getItem(ST_UI_SWIPE_KEY);
+    return val === null ? true : val === '1';
+  } catch (e) {
+    return true;
+  }
+}
+function saveUiSwipeSlideSetting(enabled) {
+  const isOn = !!enabled;
+  try { localStorage.setItem(ST_UI_SWIPE_KEY, isOn ? '1' : '0'); } catch (e) {}
+  const chk = document.getElementById('chkUiSwipeSlide');
+  if (chk) chk.checked = isOn;
+  showToast(isOn ? '👆 Full UI Swipe Slide ON' : '🚫 Full UI Swipe Slide OFF');
+}
+
 function applyDisplayPreferences() {
   document.body.classList.remove('layout-desktop', 'layout-mobile');
   if (displayPrefs.mode === 'desktop') document.body.classList.add('layout-desktop');
@@ -2356,6 +2373,8 @@ function applyDisplayPreferences() {
   if (rng) rng.value = scale;
   if (lbl) lbl.innerText = String(scale);
   if (chk) chk.checked = displayPrefs.highContrast !== false;
+  const swipeChk = document.getElementById('chkUiSwipeSlide');
+  if (swipeChk) swipeChk.checked = isUiSwipeSlideEnabled();
 }
 
 function saveDisplayPreferencesFromUI() {
@@ -2375,6 +2394,7 @@ function saveDisplayPreferencesFromUI() {
 function resetDisplayPreferences() {
   displayPrefs = { mode: 'auto', scale: 100, highContrast: true };
   localStorage.setItem(ST_DISPLAY_PREF_KEY, JSON.stringify(displayPrefs));
+  try { localStorage.setItem(ST_UI_SWIPE_KEY, '1'); } catch (e) {}
   applyDisplayPreferences();
   showToast('Display Reset to Auto!');
 }
@@ -10851,6 +10871,7 @@ document.addEventListener('click', function(ev) {
   }
 
   function navSwipeBlocked() {
+    if (!isUiSwipeSlideEnabled()) return true;
     const shell = document.getElementById('mainAppShell');
     if (!shell || shell.style.display === 'none') return true;
     return Array.from(document.querySelectorAll('.modal-curtain'))
