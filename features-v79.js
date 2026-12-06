@@ -28,6 +28,7 @@
     try {
       orderPhotoDraft = await compressOrderImage(file);
       if (typeof pendingOrderPhoto !== 'undefined') pendingOrderPhoto = orderPhotoDraft;
+      if (typeof noteFormPhoto !== 'undefined') noteFormPhoto = orderPhotoDraft;
       const img = byId('orderPhotoPreview');
       const wrap = byId('orderPhotoPreviewWrap');
       if (img) img.src = orderPhotoDraft;
@@ -39,6 +40,7 @@
   window.removeOrderPhoto = function () {
     orderPhotoDraft = '';
     if (typeof pendingOrderPhoto !== 'undefined') pendingOrderPhoto = '';
+    if (typeof noteFormPhoto !== 'undefined') noteFormPhoto = '';
     if (byId('orderPhotoPreviewWrap')) byId('orderPhotoPreviewWrap').style.display = 'none';
     if (byId('orderPhotoPreview')) byId('orderPhotoPreview').removeAttribute('src');
   };

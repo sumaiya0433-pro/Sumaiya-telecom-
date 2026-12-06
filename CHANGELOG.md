@@ -1,3 +1,22 @@
+## v147 (2026-12-07)
+- **Staff Stock Out Permission Lock (`index.html`, `app.js`, `features-v73.js`, `sw.js`):**
+  - Added a dedicated **📤 Can Stock Out (- Out)** permission toggle in **Staff → Add / Edit Staff** (default **OFF** for all staff, including Full Access staff unless explicitly enabled by the Owner).
+  - Without Owner permission, staff accounts cannot see or trigger **- Out / - Stock Out** buttons on stock cards, item details, or barcode scan dialogs, and cannot reduce stock quantity in **Edit Stock**.
+
+## v146 (2026-12-07)
+- **Note Section `+ Add Note` & Accidental Delete Protection (`app.js`, `features-v76.js`, `sw.js`):**
+  - Fixed a bug where background sync (`applyAllLoadedStateToUI()`) silently switched `noteSubTab` to `'ORDERS'` while viewing **📝 Note**, causing **➕ Add Note** to open/save in Order mode instead of Note mode.
+  - Separated the **🗑️ Delete** button to the far right of Note cards (away from **Copy** and **Edit**) to prevent accidental touch deletion, and routed deleted Notes to **♻️ Settings → 3. Bin (Recycle Bin)** so any deleted note can be restored anytime.
+
+## v145 (2026-12-07)
+- **Stock In Unit Price Keypad & Focus Fix (`app.js`, `sw.js`):** Fixed the issue where tapping **Unit Price (₹)** after typing **Quantity (pcs)** inside **Stock In** (`#stockTxPrice`) hid the mobile keypad because the field was locked `readOnly = true`. **Unit Price (₹)** is now editable during **+ Stock In** (and updates the item's wholesale cost price when saved) while remaining locked during **- Stock Out**, and visual opacity feedback was added for read-only split payment fields.
+
+## v144 (2026-12-07)
+- **Order Photo Attachment & Live Camera Fix (`features-v76.js`, `features-v79.js`, `app.js`, `index.html`, `sw.js`):** Fixed a bug where attaching a photo during **+ Add Order** was wiped on save (`features-v76.js` was overwriting `rec.photo` with an empty `noteFormPhoto`), hid the duplicate Note photo row inside Order modals, and connected **📸 Take Live Photo** in Order to the in-app live camera modal (`openLiveCamera('order')`) to match all other sections.
+
+## v143 (2026-12-07)
+- **Cashbook Split Payment (`Cash + Online`) for IN & OUT (`index.html`, `app.js`, `styles.css`, `sw.js`):** Added a **Split** option next to **Cash** and **Online** inside the Cashbook entry modal for both **+ IN** and **- OUT** entries, with auto-balancing Cash and Online amount fields, exact breakdown pills in transaction history, and split Cash/UPI balance updates.
+
 ## v142 (2026-12-06)
 - **Order Top 4-Button Bar (`index.html`, `app.js`):** Replaced the top `+ Category` button in **📦 Order** with **↩️ Return** and **🚚 Delivery** buttons so **📂 Category**, **➕ Add Order**, **↩️ Return**, and **🚚 Delivery** sit together in a single horizontal line (category creation/deletion remains accessible inside the **📂 Category** drawer).
 - **Order Book-Only Category Filter (`app.js`):** Category filter chips and counts now filter **📘 Order Book** exclusively without filtering Collect, Complete, Cancel, Return, or Delivery tabs.

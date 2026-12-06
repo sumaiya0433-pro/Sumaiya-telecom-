@@ -243,6 +243,12 @@ function hasPerm(permKey) {
   return p[permKey] === true;
 }
 function isAttendanceOnlyStaff() { return !!(currentRoleContext && currentRoleContext.isStaff); }
+function canStockOut() {
+  if (!currentRoleContext || !currentRoleContext.isStaff) return true;
+  if (!hasPerm('stock')) return false;
+  const p = currentRoleContext.permissions || {};
+  return p.stockOut === true;
+}
 
 // =========================================================
 // CLOCK ENGINE
@@ -1284,7 +1290,13 @@ function applyAllLoadedStateToUI() {
   renderStaffList();
   renderStockCards();
   renderCashCards();
-  if (hasPerm('orders')) { noteSubTab = 'ORDERS'; renderNotePane(); }
+  if (activeTabId === 'note') {
+    noteSubTab = 'NOTES';
+    renderNotePane();
+  } else if (hasPerm('orders')) {
+    noteSubTab = 'ORDERS';
+    renderNotePane();
+  }
   renderRecycleBinList();
   refreshDashboard();
 }
@@ -2578,6 +2590,11 @@ function restoreFromRecycleBin(idx) {
     phoneDealsData.unshift(bin.rawItem);
     safeSave('st_phonedeals_v1', phoneDealsData);
     renderPhoneDealCards();
+  } else if (bin.itemType === 'note') {
+    if (!notesData || !Array.isArray(notesData.notes)) notesData = { categories: ['General'], notes: [], orders: [] };
+    notesData.notes.unshift(bin.rawItem);
+    saveNotesData();
+    if (activeTabId === 'note') { noteSubTab = 'NOTES'; renderNotePane(); }
   } else if (bin.itemType === 'staff') {
     staffData.unshift(bin.rawItem);
     safeSave('st_staff_ios_v3', staffData);
@@ -3622,8 +3639,12 @@ function renderStaffPermGrid(current) {
   grid.innerHTML = shown.length
     ? shown.map(o => `<label class="perm-chk-item"><input type="checkbox" id="perm_${o.id}" ${cur[o.id] ? 'checked' : ''}> ${STAFF_PERM_MODULE_LABELS[o.id]}</label>`).join('')
     : `<div style="font-size:11px; color:#ff9f0a;">The owner has not enabled any modules yet.</div>`;
-  // v87: extra staff permissions (saved through the same grid reader)
-  const extraPerms = [['selectStock', '📦 Select Stock in Cashbook (also needs Can Edit)'], ['logout', '🚪 Logout on their phone']];
+  // v87 + v147: extra staff permissions (saved through the same grid reader)
+  const extraPerms = [
+    ['stockOut', '📤 Can Stock Out (- Out)'],
+    ['selectStock', '📦 Select Stock in Cashbook (also needs Can Edit)'],
+    ['logout', '🚪 Logout on their phone']
+  ];
   grid.insertAdjacentHTML('beforeend', extraPerms.map(([k, l]) =>
     `<label class="perm-chk-item"><input type="checkbox" id="perm_${k}" ${cur[k] ? 'checked' : ''}> ${l}</label>`).join(''));
 }
@@ -3637,6 +3658,10 @@ function readStaffPermGrid(base) {
     const el = document.getElementById('perm_' + k);
     perms[k] = !!(el && el.checked);
   });
+  if (selectedAccessMode === 'FULL') {
+    const fullSo = document.getElementById('perm_stockOut_full');
+    if (fullSo) perms.stockOut = !!fullSo.checked;
+  }
   perms.canDelete = false;
   return perms;
 }
@@ -4258,7 +4283,11 @@ function togglePaySplitUi(modeId, wrapId, advId) {
   const split = m.value === 'SPLIT';
   wrap.style.display = split ? 'flex' : 'none';
   const adv = advId ? document.getElementById(advId) : null;
-  if (adv) { adv.readOnly = split; if (split) syncSplitAdv(advId, wrapId); }
+  if (adv) {
+    adv.readOnly = split;
+    adv.style.opacity = split ? '0.75' : '1';
+    if (split) syncSplitAdv(advId, wrapId);
+  }
 }
 function syncSplitAdv(advId, wrapId) {
   const adv = document.getElementById(advId), wrap = document.getElementById(wrapId);
@@ -4531,10 +4560,12 @@ function renderNotePane() {
         </div>
         ${n.details ? `<div class="note-card-body">${escapeHtml(n.details)}</div>` : ''}
         <div class="note-card-meta">📅 ${escapeHtml(n.date || '—')} ${n.time ? '&bull; 🕒 ' + escapeHtml(n.time) : ''}</div>
-        <div class="note-card-actions">
-          ${n.details ? `<button type="button" class="note-act-btn copy" title="Copy note" onclick="copyNoteText('${n.id}')">📋<span>Copy</span></button>` : ''}
-          <button type="button" class="note-act-btn edit" title="Edit note" onclick="openNoteForm('${n.id}')">✎<span>Edit</span></button>
-          <button type="button" class="note-act-btn del" title="Delete note" onclick="deleteNoteItem('${n.id}')">🗑<span>Delete</span></button>
+        <div class="note-card-actions" style="justify-content:space-between;">
+          <div style="display:flex; gap:8px;">
+            ${n.details ? `<button type="button" class="note-act-btn copy" title="Copy note" onclick="copyNoteText('${n.id}')">📋<span>Copy</span></button>` : ''}
+            <button type="button" class="note-act-btn edit" title="Edit note" onclick="openNoteForm('${n.id}')">✎<span>Edit</span></button>
+          </div>
+          <button type="button" class="note-act-btn del" title="Delete note" style="margin-left:auto; opacity:0.8;" onclick="deleteNoteItem('${n.id}', event)">🗑<span>Delete</span></button>
         </div>
       </div>`;
   }).join('');
@@ -4629,6 +4660,8 @@ function deleteActiveNoteCategory() {
 }
 
 function openNoteForm(id) {
+  if (activeTabId === 'note') noteSubTab = 'NOTES';
+  else if (activeTabId === 'orders') noteSubTab = 'ORDERS';
   const isOrder = (noteSubTab === 'ORDERS');
   if (isOrder) {
     if (!hasPerm('orders')) return showToast('Order access is not enabled for your account.');
@@ -4715,6 +4748,8 @@ function closeNoteForm() {
   activeNoteId = null;
 }
 function saveNoteForm() {
+  if (activeTabId === 'note') noteSubTab = 'NOTES';
+  else if (activeTabId === 'orders') noteSubTab = 'ORDERS';
   if (noteSubTab === 'ORDERS') {
     if (!hasPerm('orders')) return showToast('Order access is not enabled.');
     if (activeNoteId ? !hasPerm('canEdit') : !hasPerm('canAdd')) return showToast('Your account does not have permission for this action.');
@@ -4829,25 +4864,31 @@ function saveNoteForm() {
   closeNoteForm();
   renderNotePane();
 }
-function deleteNoteItem(id) {
+function deleteNoteItem(id, ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  if (activeTabId === 'note') noteSubTab = 'NOTES';
+  else if (activeTabId === 'orders') noteSubTab = 'ORDERS';
   const isOrderAction = noteSubTab === 'ORDERS';
   if (isOrderAction ? (!hasPerm('orders') || !hasPerm('canDelete')) : (currentRoleContext && currentRoleContext.isStaff)) return showToast('Your account does not have Delete permission.');
   const arr = (noteSubTab === 'ORDERS') ? notesData.orders : notesData.notes;
   const n = arr.find(x => x.id === id);
   if (!n) return;
   const label = noteSubTab === 'ORDERS' ? (n.custName || n.items || 'Order') : (n.title || 'Note');
-  if (!window.confirm(`Delete "${label}"?`)) return;
+  if (!window.confirm(`⚠️ Delete "${label}"?\n\nKya aap waqai is ${isOrderAction ? 'Order' : 'Note'} ko delete karna chahte hain?`)) return;
   if (noteSubTab === 'ORDERS') {
     if (n.cashTxId) removeCashEntry(n.cashTxId);
     if (n.dueCashTxId) removeCashEntry(n.dueCashTxId);
     if (n.cashTxId || n.dueCashTxId) { safeSave('st_cash_ios_v3', cashData); renderCashCards(); }
     notesData.orders = notesData.orders.filter(x => x.id !== id);
   } else {
+    if (typeof moveItemToRecycleBin === 'function') {
+      moveItemToRecycleBin('Note', 'note', n.title || 'Note', (n.details || '').slice(0, 120), { ...n });
+    }
     notesData.notes = notesData.notes.filter(x => x.id !== id);
   }
   saveNotesData();
   renderNotePane();
-  showToast('Deleted!');
+  showToast(isOrderAction ? 'Order Deleted!' : '♻️ Note moved to Recycle Bin!');
 }
 
 function toggleOrderSplitUi() {
@@ -5610,7 +5651,7 @@ function renderCashCards() {
   box.innerHTML = dayItems.map(tx => {
     const realIndex = cashData.indexOf(tx);
     const isIn = tx.type === 'IN';
-    const modeTag = tx.mode === 'ONLINE' ? `<span class="cb-mode-pill">Online</span>` : (tx.mode === 'SPLIT' ? `<span class="cb-mode-pill">Cash + Online</span>` : '');
+    const modeTag = tx.mode === 'ONLINE' ? `<span class="cb-mode-pill">Online</span>` : (tx.mode === 'SPLIT' ? `<span class="cb-mode-pill">Cash ₹${Number(tx.cashAmt || 0).toLocaleString('en-IN')} + Online ₹${Number(tx.onlineAmt || 0).toLocaleString('en-IN')}</span>` : `<span class="cb-mode-pill">Cash</span>`);
     const billTag = tx.billPhoto ? `<a href="#" data-src="${escapeHtml(tx.billPhoto)}" data-title="${escapeHtml('Bill - ₹' + tx.amt)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title')); return false;" style="font-size:10px; color:var(--info); font-weight:800; text-decoration:none;">📎 Bill</a>` : '';
 
     return `
@@ -5641,6 +5682,10 @@ function openCashbookCalcModal(type) {
   document.getElementById('calcDateInput').value = document.getElementById('cashFilterDate').value || getTodayString();
   document.getElementById('calcBillPreviewRow').style.display = 'none';
   document.getElementById('calcBillFile').value = '';
+  const sc = document.getElementById('calcSplitCashInput');
+  const so = document.getElementById('calcSplitOnlineInput');
+  if (sc) sc.value = '';
+  if (so) so.value = '';
   setCalcPayMode('CASH');
   updateCalcHeaderAndDisplay();
   document.getElementById('cashCalcModal').style.display = 'flex';
@@ -5662,6 +5707,10 @@ function openEditCashbookCalc(realIndex) {
   } else {
     document.getElementById('calcBillPreviewRow').style.display = 'none';
   }
+  const sc = document.getElementById('calcSplitCashInput');
+  const so = document.getElementById('calcSplitOnlineInput');
+  if (sc) sc.value = tx.mode === 'SPLIT' ? (tx.cashAmt ?? '') : '';
+  if (so) so.value = tx.mode === 'SPLIT' ? (tx.onlineAmt ?? '') : '';
   setCalcPayMode(tx.mode || 'CASH');
   updateCalcHeaderAndDisplay();
   document.getElementById('cashCalcModal').style.display = 'flex';
@@ -5674,6 +5723,70 @@ function setCalcPayMode(mode) {
   const activeClass = calcTxType === 'IN' ? 'active-in' : 'active-out';
   document.getElementById('pillModeCash').className = 'calc-pill' + (mode === 'CASH' ? ' ' + activeClass : '');
   document.getElementById('pillModeOnline').className = 'calc-pill' + (mode === 'ONLINE' ? ' ' + activeClass : '');
+  const splitPill = document.getElementById('pillModeSplit');
+  if (splitPill) splitPill.className = 'calc-pill' + (mode === 'SPLIT' ? ' ' + activeClass : '');
+
+  const splitWrap = document.getElementById('calcSplitWrap');
+  if (splitWrap) {
+    splitWrap.style.display = mode === 'SPLIT' ? 'block' : 'none';
+    if (mode === 'SPLIT') {
+      const total = safeEvalArithmetic(calcExpr);
+      const sc = document.getElementById('calcSplitCashInput');
+      const so = document.getElementById('calcSplitOnlineInput');
+      const cVal = Number(sc.value) || 0;
+      const oVal = Number(so.value) || 0;
+      if (total > 0 && cVal === 0 && oVal === 0) {
+        sc.value = String(total);
+        so.value = '0';
+      }
+      syncCalcSplitStatus();
+    }
+  }
+}
+
+function onCalcSplitInput(changedSide) {
+  const sc = document.getElementById('calcSplitCashInput');
+  const so = document.getElementById('calcSplitOnlineInput');
+  if (!sc || !so) return;
+
+  const total = safeEvalArithmetic(calcExpr);
+  const cVal = Math.max(0, Number(sc.value) || 0);
+  const oVal = Math.max(0, Number(so.value) || 0);
+
+  if (total > 0) {
+    if (changedSide === 'CASH' && cVal <= total) {
+      so.value = String(Math.round((total - cVal) * 100) / 100);
+    } else if (changedSide === 'ONLINE' && oVal <= total) {
+      sc.value = String(Math.round((total - oVal) * 100) / 100);
+    } else {
+      const sum = Math.round((cVal + oVal) * 100) / 100;
+      calcExpr = sum > 0 ? String(sum) : '';
+      updateCalcHeaderAndDisplay(true);
+    }
+  } else {
+    const sum = Math.round((cVal + oVal) * 100) / 100;
+    calcExpr = sum > 0 ? String(sum) : '';
+    updateCalcHeaderAndDisplay(true);
+  }
+  syncCalcSplitStatus();
+}
+
+function syncCalcSplitStatus() {
+  const statusEl = document.getElementById('calcSplitStatus');
+  if (!statusEl) return;
+  const total = safeEvalArithmetic(calcExpr);
+  const cVal = Math.max(0, Number((document.getElementById('calcSplitCashInput') || {}).value) || 0);
+  const oVal = Math.max(0, Number((document.getElementById('calcSplitOnlineInput') || {}).value) || 0);
+  const splitSum = Math.round((cVal + oVal) * 100) / 100;
+  const diff = Math.round((total - splitSum) * 100) / 100;
+
+  if (total > 0 && diff !== 0) {
+    statusEl.style.color = '#dc2626';
+    statusEl.innerText = `Split: ₹${splitSum.toLocaleString('en-IN')} / ₹${total.toLocaleString('en-IN')} (Diff: ₹${diff.toLocaleString('en-IN')})`;
+  } else {
+    statusEl.style.color = '#15803d';
+    statusEl.innerText = `Matched: Cash ₹${cVal.toLocaleString('en-IN')} + Online ₹${oVal.toLocaleString('en-IN')} = ₹${splitSum.toLocaleString('en-IN')}`;
+  }
 }
 
 function safeEvalArithmetic(expr) {
@@ -5688,7 +5801,7 @@ function safeEvalArithmetic(expr) {
   return 0;
 }
 
-function updateCalcHeaderAndDisplay() {
+function updateCalcHeaderAndDisplay(skipSplitRebalance) {
   const isIn = calcTxType === 'IN';
   const val = safeEvalArithmetic(calcExpr);
   document.getElementById('calcModalHeader').className = 'calc-header ' + (isIn ? 'in-mode' : 'out-mode');
@@ -5704,6 +5817,21 @@ function updateCalcHeaderAndDisplay() {
     disp.innerText = `₹ ${val.toLocaleString('en-IN')}`;
     disp.style.opacity = '1';
     document.getElementById('calcExprHint').innerText = /[+\-*/]/.test(calcExpr) ? calcExpr : '';
+  }
+
+  if (calcPayMode === 'SPLIT' && !skipSplitRebalance) {
+    const sc = document.getElementById('calcSplitCashInput');
+    const so = document.getElementById('calcSplitOnlineInput');
+    if (sc && so) {
+      const cVal = Math.max(0, Number(sc.value) || 0);
+      if (val >= cVal) {
+        so.value = String(Math.round((val - cVal) * 100) / 100);
+      } else {
+        sc.value = String(val);
+        so.value = '0';
+      }
+      syncCalcSplitStatus();
+    }
   }
 }
 
@@ -5753,22 +5881,43 @@ function removeCalcBillPhoto() { calcBillPhoto = ''; document.getElementById('ca
 function saveCashbookCalcEntry() {
   const editRequested = document.getElementById('cbCalcEditId').value !== '';
   if (currentRoleContext.isStaff && editRequested) return showToast('Staff cannot edit old entries.');
-  const amt = safeEvalArithmetic(calcExpr);
-  if (amt <= 0) return showToast('Enter a valid amount!');
+
+  let amt = safeEvalArithmetic(calcExpr);
+  let cashAmt = 0;
+  let onlineAmt = 0;
+
+  if (calcPayMode === 'SPLIT') {
+    cashAmt = Math.max(0, Number((document.getElementById('calcSplitCashInput') || {}).value) || 0);
+    onlineAmt = Math.max(0, Number((document.getElementById('calcSplitOnlineInput') || {}).value) || 0);
+    const splitSum = Math.round((cashAmt + onlineAmt) * 100) / 100;
+    if (splitSum <= 0) return showToast('Enter Cash and/or Online amount!');
+    if (amt <= 0) amt = splitSum;
+    if (Math.abs(splitSum - amt) > 0.01) {
+      return showToast(`Cash + Online (₹${splitSum}) must equal Total (₹${amt})!`);
+    }
+  } else {
+    if (amt <= 0) return showToast('Enter a valid amount!');
+  }
+
   const stockErr = calcStockPreSave(document.getElementById('cbCalcEditId').value);
   if (stockErr) return showToast(stockErr);
   const editIdxStr = document.getElementById('cbCalcEditId').value;
   const date = document.getElementById('calcDateInput').value || getTodayString();
   const desc = (document.getElementById('calcNoteInput').value || '').trim();
+  const splitFields = calcPayMode === 'SPLIT' ? { cashAmt, onlineAmt } : {};
 
   if (editIdxStr !== '') {
     const idx = Number(editIdxStr);
     if (cashData[idx]) {
-      cashData[idx] = stampEditActor({ ...cashData[idx], date, type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto });
+      const updated = { ...cashData[idx], date, type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto };
+      delete updated.cashAmt;
+      delete updated.onlineAmt;
+      Object.assign(updated, splitFields);
+      cashData[idx] = stampEditActor(updated);
     }
     showToast('Cashbook Entry Updated!');
   } else {
-    const newEntry = { ...(currentRoleContext.isStaff ? {} : currentActorStamp()), id: genId('TX'), date, time: getCurrentTime12H(), type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto };
+    const newEntry = { ...(currentRoleContext.isStaff ? {} : currentActorStamp()), id: genId('TX'), date, time: getCurrentTime12H(), type: calcTxType, mode: calcPayMode, amt, ...splitFields, desc, billPhoto: calcBillPhoto };
     if (currentRoleContext.isStaff) {
       if (!hasPerm('cash') || !hasPerm('canAdd')) return showToast('Cashbook add permission denied.');
       newEntry.ownerUid = activeShopOwnerUid;
@@ -5788,7 +5937,10 @@ function saveCashbookCalcEntry() {
   }
   calcStockPostSave(editIdxStr, editIdxStr !== '' ? cashData[Number(editIdxStr)] : cashData[0]);
   if (!currentRoleContext.isStaff && editIdxStr !== '') safeSave('st_cash_ios_v3', cashData);
-  if (editIdxStr === '' && calcTxType === 'IN' && calcPayMode === 'ONLINE') { try { announcePaymentReceived(amt); } catch (e) {} }
+  if (editIdxStr === '' && calcTxType === 'IN') {
+    const onlineReceived = calcPayMode === 'ONLINE' ? amt : (calcPayMode === 'SPLIT' ? onlineAmt : 0);
+    if (onlineReceived > 0) { try { announcePaymentReceived(onlineReceived); } catch (e) {} }
+  }
   document.getElementById('cashFilterDate').value = date;
   closeCashbookCalcModal();
   renderCashCards();
@@ -6298,6 +6450,13 @@ function selectStaffAccessMode(mode) {
   document.getElementById('accModeFullCard').className = 'sal-type-card' + (mode === 'FULL' ? ' active' : '');
   document.getElementById('accModeLimitedCard').className = 'sal-type-card' + (mode === 'LIMITED' ? ' active' : '');
   document.getElementById('manualPermCheckboxesBox').style.display = (mode === 'LIMITED') ? 'block' : 'none';
+  const fullBox = document.getElementById('fullAccessStockOutBox');
+  if (fullBox) {
+    fullBox.style.display = (mode === 'FULL') ? 'block' : 'none';
+    const limChk = document.getElementById('perm_stockOut');
+    const fullChk = document.getElementById('perm_stockOut_full');
+    if (limChk && fullChk) fullChk.checked = !!limChk.checked;
+  }
 }
 
 function openAddStaffModal() {
@@ -6316,6 +6475,8 @@ function openAddStaffModal() {
   renderStaffPermGrid({ jobs: true, stock: true });
   ['canAdd', 'canEdit'].forEach(k => { document.getElementById('perm_' + k).checked = true; });
   document.getElementById('perm_canPayAdv').checked = false;
+  if (document.getElementById('perm_stockOut')) document.getElementById('perm_stockOut').checked = false;
+  if (document.getElementById('perm_stockOut_full')) document.getElementById('perm_stockOut_full').checked = false;
   document.getElementById('staffFormModal').style.display = 'flex';
 }
 
@@ -6337,6 +6498,8 @@ function openEditActiveStaff() {
   const p = st.permissions || {};
   renderStaffPermGrid(p);
   ['canAdd', 'canEdit', 'canPayAdv'].forEach(k => { document.getElementById('perm_' + k).checked = !!p[k]; });
+  if (document.getElementById('perm_stockOut')) document.getElementById('perm_stockOut').checked = !!p.stockOut;
+  if (document.getElementById('perm_stockOut_full')) document.getElementById('perm_stockOut_full').checked = !!p.stockOut;
   document.getElementById('staffFormModal').style.display = 'flex';
 }
 
@@ -7231,7 +7394,7 @@ function openStockDetailModal(stockIdx) {
 
   document.getElementById('quickDetailActions').innerHTML = `
     ${canEdit ? `<button type="button" class="btn-save-confirm" style="background:#16a34a;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'IN')">+ Stock In</button>` : ''}
-    ${canEdit ? `<button type="button" class="btn-save-confirm" style="background:#dc2626;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'OUT')">- Stock Out</button>` : ''}
+    ${canStockOut() ? `<button type="button" class="btn-save-confirm" style="background:#dc2626;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'OUT')">- Stock Out</button>` : ''}
     <button type="button" class="btn-slip" style="background:#5856d6;" onclick="closeQuickDetailModal(); openStockLog(${stockIdx})">📜 History Log</button>
     ${canEdit ? `<button type="button" class="btn-edit" onclick="closeQuickDetailModal(); openEditModal('stock', ${stockIdx})">✏️ Edit</button>` : ''}
     <button type="button" class="btn-cancel-close" onclick="closeQuickDetailModal()">Close</button>
@@ -9540,8 +9703,8 @@ function renderStockCards() {
           ${actorLine(item)}
           <div class="stk-meta">📥 Entry: <b>${escapeHtml(item.addedDate || '—')}</b> ${item.addedTime ? escapeHtml(item.addedTime) : ''}${(() => { const li = stockLastOf(item, 'IN'), lo = stockLastOf(item, 'OUT'); return (li ? ` &bull; ⬆️ IN: <b>${escapeHtml(li.date)}</b> (+${li.qty})` : '') + (lo ? ` &bull; ⬇️ OUT: <b>${escapeHtml(lo.date)}</b> (-${lo.qty})` : ''); })()}</div>
           <div class="stepper stk-card-actions">
-            <button type="button" class="stk-io-btn stk-io-in" onclick="openStockTxModal(${realIndex}, 'IN')">+ In</button>
-            <button type="button" class="stk-io-btn stk-io-out" onclick="openStockTxModal(${realIndex}, 'OUT')">- Out</button>
+            ${canEdit ? `<button type="button" class="stk-io-btn stk-io-in" onclick="openStockTxModal(${realIndex}, 'IN')">+ In</button>` : ''}
+            ${canStockOut() ? `<button type="button" class="stk-io-btn stk-io-out" onclick="openStockTxModal(${realIndex}, 'OUT')">- Out</button>` : ''}
             ${(() => { const dm = dupMeta.dupByIdx.get(realIndex); return (dm && dm.posInGroup === 1 && canEdit && canDelete) ? `<button type="button" class="btn-slip stk-act-mini" style="background:#d97706; color:#fff;" onclick="mergeDuplicateStockGroup('${escapeHtml(dm.groupKey)}')" title="Merge duplicate quantities into this item">🔗 Merge</button>` : ''; })()}
             <button type="button" class="btn-slip stk-act-mini" style="background:#5856d6; margin-left:auto;" onclick="openStockLog(${realIndex})">📜 Log</button>
             ${canEdit ? `<button type="button" class="btn-edit stk-act-mini" onclick="openEditModal('stock', ${realIndex})">✏️</button>` : ''}
@@ -9575,10 +9738,13 @@ function updateStockTxProfitPreview() {
 }
 
 function openStockTxModal(index, mode) {
-  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  const txType = (mode === 'OUT') ? 'OUT' : 'IN';
+  if (txType === 'OUT' && !canStockOut()) {
+    return showToast('🔒 Stock Out ke liye Owner ki permission zaroori hai.');
+  }
+  if (txType === 'IN' && !hasPerm('canEdit')) return showToast('Permission denied.');
   const it = stockData[index];
   if (!it) return showToast('Item not found.');
-  const txType = (mode === 'OUT') ? 'OUT' : 'IN';
   const currentQty = Number(it.qty) || 0;
   if (txType === 'OUT' && currentQty <= 0) {
     return showToast('Stock is already 0 pcs.');
@@ -9604,7 +9770,8 @@ function openStockTxModal(index, mode) {
   qtyInput.removeAttribute('max');
   if (!isIn) qtyInput.setAttribute('max', String(currentQty));
   priceInput.value = (it.cost !== undefined && it.cost !== null && it.cost !== '') ? it.cost : '';
-  priceInput.readOnly = true; // original cost price is fixed; Sell/Cashbook flows never change it
+  priceInput.readOnly = !isIn; // Editable in Stock IN; fixed original cost in Stock OUT
+  priceInput.style.opacity = isIn ? '1' : '0.75';
   if (sellWrap) sellWrap.style.display = isIn ? 'none' : 'block';
   if (sellInput) sellInput.value = '';
   dateInput.value = getTodayString();
@@ -9626,9 +9793,13 @@ function closeStockTxModal() {
 
 function submitStockTxModal(event) {
   if (event) event.preventDefault();
-  if (!hasPerm('canEdit')) return showToast('Permission denied.');
   const tx = _activeStockTx;
   if (!tx) return;
+  if (tx.type === 'OUT' && !canStockOut()) {
+    closeStockTxModal();
+    return showToast('🔒 Stock Out ke liye Owner ki permission zaroori hai.');
+  }
+  if (tx.type === 'IN' && !hasPerm('canEdit')) return showToast('Permission denied.');
 
   let idx = tx.index;
   if (!stockData[idx] || (tx.id && stockData[idx].id !== tx.id)) {
@@ -9675,6 +9846,9 @@ function submitStockTxModal(event) {
   }
 
   item.qty = newQty;
+  if (tx.type === 'IN' && priceRaw !== '' && !Number.isNaN(price) && price >= 0) {
+    item.cost = price;
+  }
   const defaultNote = tx.type === 'IN' ? 'Stock In' : 'Stock Out';
   stockLogPush(item, tx.type, qty, notesVal || defaultNote, priceRaw === '' ? null : price, dateVal, sellPrice);
 
@@ -10036,8 +10210,12 @@ function submitEditForm() {
     if (document.getElementById('ed_sCat')) t.cat = document.getElementById('ed_sCat').value;
     t.compat = document.getElementById('ed_sCompat').value.trim();
     const oldQ = Number(t.qty) || 0;
-    t.qty = Math.max(0, Number(document.getElementById('ed_sQty').value) || 0);
-    if (t.qty !== oldQ) stockLogPush(t, t.qty > oldQ ? 'IN' : 'OUT', t.qty - oldQ, 'Edited');
+    const reqQ = Math.max(0, Number(document.getElementById('ed_sQty').value) || 0);
+    if (reqQ < oldQ && !canStockOut()) {
+      return showToast('🔒 Stock kam (OUT) karne ke liye Owner ki permission zaroori hai.');
+    }
+    t.qty = reqQ;
+    if (t.qty !== oldQ) stockLogPush(t, t.qty > oldQ ? 'IN' : 'OUT', Math.abs(t.qty - oldQ), 'Edited');
     t.lowAlertQty = Math.max(0, Number(document.getElementById('ed_sLowAlert').value) || 0);
     t.cost = Math.max(0, Number(document.getElementById('ed_sCost').value) || 0);
     stampEditActor(t);
@@ -10580,6 +10758,7 @@ const CAM_HANDLERS = {
   tc:        f => handleImageFile(f, 'tc'),
   stock:     f => handleImageFile(f, 'stock'),
   phonedeal: f => handleImageFile(f, 'phonedeal'),
+  order:     f => handleOrderPhotoFile(f),
   ledger:    f => handleLedgerEntryPhoto(f),
   calc:      f => handleCalcBillPhoto(f),
   clockbg:   f => handleClockBgImageUpload(f),
@@ -10592,6 +10771,7 @@ const CAM_TITLES = {
   tc: '📸 Tc Service Phone Photo',
   stock: '📸 Spare Part Photo',
   phonedeal: '📸 Phone / ID / Bill Photo',
+  order: '📸 Order Photo',
   ledger: '📸 Bill / Receipt Photo',
   calc: '📸 Bill Photo',
   clockbg: '📸 Clock Background Photo',

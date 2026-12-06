@@ -4032,3 +4032,42 @@ body[data-theme="velvet-eclipse"] .stk-dash {
   background: rgba(255, 59, 48, 0.14) !important;
   font-weight: 800 !important;
 }
+
+/* v143: Cashbook Split Payment (Cash + Online) UI */
+.calc-split-box {
+  background: var(--input-bg, #f8fafc);
+  border: 1px solid var(--border-line, #cbd5e1);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.calc-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.calc-split-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-sub, #475569);
+  margin-bottom: 4px;
+}
+.calc-split-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-line, #cbd5e1);
+  background: var(--card-bg, #ffffff);
+  color: var(--text-main, #0f172a);
+  font-size: 14px;
+  font-weight: 800;
+}
+.calc-split-status {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub, #475569);
+  text-align: right;
+}

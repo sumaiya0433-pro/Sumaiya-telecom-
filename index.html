@@ -1291,8 +1291,23 @@
         <span style="font-size:12px; font-weight:700; color:#475569;">Payment Mode</span>
         <div class="calc-pills">
           <button type="button" id="pillModeCash" class="calc-pill active-in" onclick="setCalcPayMode('CASH')">Cash</button>
-          <button type="button" id="pillModeOnline" class="calc-pill" onclick="setCalcPayMode('ONLINE')">UPI</button>
+          <button type="button" id="pillModeOnline" class="calc-pill" onclick="setCalcPayMode('ONLINE')">Online</button>
+          <button type="button" id="pillModeSplit" class="calc-pill" onclick="setCalcPayMode('SPLIT')">Split</button>
         </div>
+      </div>
+
+      <div id="calcSplitWrap" class="calc-split-box" style="display:none;">
+        <div class="calc-split-grid">
+          <div class="calc-split-field">
+            <label for="calcSplitCashInput">💵 Cash Amount (₹)</label>
+            <input type="number" id="calcSplitCashInput" inputmode="decimal" min="0" step="any" placeholder="0" oninput="onCalcSplitInput('CASH')">
+          </div>
+          <div class="calc-split-field">
+            <label for="calcSplitOnlineInput">📱 Online / UPI (₹)</label>
+            <input type="number" id="calcSplitOnlineInput" inputmode="decimal" min="0" step="any" placeholder="0" oninput="onCalcSplitInput('ONLINE')">
+          </div>
+        </div>
+        <div id="calcSplitStatus" class="calc-split-status">Total: ₹0 (Cash ₹0 + Online ₹0)</div>
       </div>
 
       <input type="text" id="calcNoteInput" class="calc-note-input" placeholder="Enter details (items, bill no., quantity, etc.)">
@@ -1645,6 +1660,9 @@
         <label class="perm-chk-item"><input type="checkbox" id="perm_canEdit"> ✏️ Can Edit Entries</label>
         <label class="perm-chk-item"><input type="checkbox" id="perm_canPayAdv"> 💳 Advance, Split &amp; Adjustable Payments</label>
       </div>
+    </div>
+    <div id="fullAccessStockOutBox" style="display:none; background:var(--input-bg); border:1px solid var(--border-line); border-radius:12px; padding:10px; margin-bottom:10px;">
+      <label class="perm-chk-item"><input type="checkbox" id="perm_stockOut_full" onchange="var el=document.getElementById('perm_stockOut'); if(el) el.checked=this.checked;"> 📤 Allow Staff to Stock Out (- Out)</label>
     </div>
 
     <div class="modal-btn-row">
@@ -2184,7 +2202,7 @@
       <label class="field-lbl">Order Photo</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <button type="button" class="btn-customize-mini" onclick="document.getElementById('orderGalleryPhoto').click()">🖼️ Attach Photo from Gallery</button>
-        <button type="button" class="btn-customize-mini" onclick="document.getElementById('orderCameraPhoto').click()">📸 Take Live Photo</button>
+        <button type="button" class="btn-customize-mini" onclick="openLiveCamera('order')">📸 Take Live Photo</button>
       </div>
       <input type="file" id="orderGalleryPhoto" accept="image/*" style="display:none" onchange="handleOrderPhotoFile(this)">
       <input type="file" id="orderCameraPhoto" accept="image/*" capture="environment" style="display:none" onchange="handleOrderPhotoFile(this)">

@@ -281,16 +281,25 @@ function ensureNoteFormPhotoRow() {
     return r;
   });
   wrap('openNoteForm', orig => function (id) {
+    if (typeof activeTabId !== 'undefined') {
+      if (activeTabId === 'note') noteSubTab = 'NOTES';
+      else if (activeTabId === 'orders') noteSubTab = 'ORDERS';
+    }
     const r = orig.apply(this, arguments);
     const isOrder = noteSubTab === 'ORDERS';
     const arr = isOrder ? notesData.orders : notesData.notes;
     const n = activeNoteId ? arr.find(x => x.id === activeNoteId) : null;
     noteFormPhoto = (n && n.photo) || '';
+    const extraPhotoRow = document.getElementById('noteFormPhotoRow');
+    if (extraPhotoRow) extraPhotoRow.style.display = isOrder ? 'none' : 'block';
     renderNoteFormPhoto();
-    // orderSupplier removed from Order Status
     return r;
   });
   wrap('saveNoteForm', orig => function () {
+    if (typeof activeTabId !== 'undefined') {
+      if (activeTabId === 'note') noteSubTab = 'NOTES';
+      else if (activeTabId === 'orders') noteSubTab = 'ORDERS';
+    }
     const isOrder = noteSubTab === 'ORDERS';
     if (isOrder && (!hasPerm('orders') || (activeNoteId ? !hasPerm('canEdit') : !hasPerm('canAdd')))) return;
     if (!isOrder && currentRoleContext && currentRoleContext.isStaff) return;
@@ -305,7 +314,10 @@ function ensureNoteFormPhotoRow() {
     if (closed) {
       const rec = editingId ? arr.find(x => x.id === editingId) : arr.find(x => !beforeIds.has(x.id));
       if (rec) {
-        if (noteFormPhoto) rec.photo = noteFormPhoto; else delete rec.photo;
+        const finalPhoto = isOrder
+          ? (typeof pendingOrderPhoto !== 'undefined' && pendingOrderPhoto !== null ? pendingOrderPhoto : (rec.photo || ''))
+          : noteFormPhoto;
+        if (finalPhoto) rec.photo = finalPhoto; else delete rec.photo;
         if (isOrder) {
           const sup = supplierId ? (partiesData || []).find(p => p.id === supplierId && p.type === 'SUPPLIER') : null;
           if (sup) { rec.supplierId = sup.id; rec.supplierName = sup.name || 'Supplier'; }

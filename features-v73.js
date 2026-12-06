@@ -364,8 +364,8 @@ function openStockActModal(idx) {
   document.getElementById('featStockActBody').innerHTML = `
     <div style="margin-bottom:8px;">Current stock: <b>${escapeHtml(it.qty)} pcs</b> &bull; Cost: ₹${escapeHtml(it.cost || 0)}${sell ? ' &bull; Last sell: ₹' + escapeHtml(sell.sellPrice) : ''}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button type="button" class="stk-io-btn stk-io-in" onclick="actStockDo(${idx}, 'IN')">+ Stock In</button>
-      <button type="button" class="stk-io-btn stk-io-out" onclick="actStockDo(${idx}, 'OUT')">- Stock Out</button>
+      ${hasPerm('canEdit') ? `<button type="button" class="stk-io-btn stk-io-in" onclick="actStockDo(${idx}, 'IN')">+ Stock In</button>` : ''}
+      ${(typeof canStockOut === 'function' ? canStockOut() : !currentRoleContext.isStaff) ? `<button type="button" class="stk-io-btn stk-io-out" onclick="actStockDo(${idx}, 'OUT')">- Stock Out</button>` : ''}
       <button type="button" class="btn-slip" style="background:#5856d6;" onclick="actStockDo(${idx}, 'LOG')">📜 History</button>
     </div>`;
   document.getElementById('featStockActModal').style.display = 'flex';
