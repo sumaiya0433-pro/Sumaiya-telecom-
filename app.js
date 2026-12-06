@@ -602,9 +602,9 @@ function loadCustomOptionsPreferences() {
 function renderMainNavBar() {
   const navBar = document.getElementById('mainNavTabBar');
   if (!navBar) return;
-  // v87: staff with the Logout permission get a visible Logout button even without Settings access
+  // v139: hide standalone logout button above bar; render it at the very end of section options instead
   const lb = document.getElementById('staffLogoutBtn');
-  if (lb) lb.style.display = (currentRoleContext && currentRoleContext.isStaff && hasPerm('logout')) ? 'flex' : 'none';
+  if (lb) lb.style.display = 'none';
 
   const permittedTabs = navOptionsConfig.filter(opt => opt.visible !== false && hasPerm(opt.id));
   const listToRender = permittedTabs.length > 0 ? permittedTabs : navOptionsConfig.filter(opt => hasPerm(opt.id));
@@ -633,7 +633,9 @@ function renderMainNavBar() {
       ? `<span class="tab-btn-inner">${stockBoxSvg}<span>${escapeHtml(lblText)}</span></span>`
       : escapeHtml(lblText);
     return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${innerHtml}</button>`;
-  }).join('');
+  }).join('') + ((currentRoleContext && currentRoleContext.isStaff && hasPerm('logout'))
+    ? `<button type="button" class="tab-btn staff-nav-logout-end" id="tabStaffLogoutEndBtn" onclick="logoutUser()">🚪 Logout</button>`
+    : '');
 
   switchTab(activeTabId, true);
 }
@@ -3646,6 +3648,12 @@ function readStaffPermGrid(base) {
 // =========================================================
 let notesData = { categories: ['General'], notes: [], orders: [], finance: [], investments: [], expenses: [] };
 let notesActiveCat = 'ALL';
+let ordersActiveStatus = 'Order Book'; // 'Order Book' | 'Collect Order' | 'Complete Order' | 'Cancel Order' | 'ALL'
+
+function selectOrderStatusFilter(st) {
+  ordersActiveStatus = st || 'Order Book';
+  renderNotePane();
+}
 let noteSubTab = 'NOTES'; // 'NOTES' | 'ORDERS'
 let orderCategoryMenuOpen = false; // explicit state for the Order Category drawer
 let financeSubTab = 'LOANS'; // 'LOANS' | 'INVESTMENTS' | 'EXPENSES'
@@ -4382,18 +4390,47 @@ function renderNotePane() {
   const catManageRow = document.getElementById('orderCategoryManageRow');
   if (catManageRow) catManageRow.style.display = (isOrders && !currentRoleContext.isStaff) ? 'flex' : 'none';
 
+  const statusBar = document.getElementById('orderStatusBar');
   if (isOrders) {
+    const validStatuses = ['Order Book', 'Collect Order', 'Complete Order', 'Cancel Order', 'ALL'];
+    if (!validStatuses.includes(ordersActiveStatus)) ordersActiveStatus = 'Order Book';
+
+    const catFiltered = sourceArr.filter(n => notesActiveCat === 'ALL' || n.cat === notesActiveCat);
+    const statusTabs = [
+      { key: 'Order Book', label: '📘 Order Book' },
+      { key: 'Collect Order', label: '📦 Collect Order' },
+      { key: 'Complete Order', label: '✅ Complete Order' },
+      { key: 'Cancel Order', label: '❌ Cancel Order' },
+      { key: 'ALL', label: 'All' }
+    ];
+    if (statusBar) {
+      statusBar.style.display = 'flex';
+      statusBar.innerHTML = statusTabs.map(st => {
+        const cnt = st.key === 'ALL'
+          ? catFiltered.length
+          : catFiltered.filter(o => (o.status || 'Order Book') === st.key).length;
+        const active = (ordersActiveStatus === st.key);
+        let extraStyle = '';
+        if (active && st.key === 'Cancel Order') extraStyle = 'background:#dc2626; border-color:#dc2626; color:#fff;';
+        else if (active && st.key === 'Complete Order') extraStyle = 'background:#16a34a; border-color:#16a34a; color:#fff;';
+        else if (active && st.key === 'Collect Order') extraStyle = 'background:#d97706; border-color:#d97706; color:#fff;';
+        return `<button type="button" class="chip-btn${active ? ' active' : ''}" style="${extraStyle}" onclick="selectOrderStatusFilter('${st.key}')">${st.label} (${cnt})</button>`;
+      }).join('');
+    }
+
     catBar.innerHTML = `<button type="button" class="chip-btn${notesActiveCat === 'ALL' ? ' active' : ''}" onclick="selectNoteCat('ALL')">All (${sourceArr.length})</button>` +
       cats.map(c => {
         const cnt = sourceArr.filter(n => n.cat === c).length;
         return `<button type="button" class="chip-btn${notesActiveCat === c ? ' active' : ''}" data-cat="${escapeHtml(c)}" onclick="selectNoteCat(this.dataset.cat)">${escapeHtml(c)} (${cnt})</button>`;
       }).join('');
-  } else if (catBar) {
-    catBar.innerHTML = '';
+  } else {
+    if (catBar) catBar.innerHTML = '';
+    if (statusBar) statusBar.style.display = 'none';
   }
 
   const rows = sourceArr
     .filter(n => !isOrders || notesActiveCat === 'ALL' || n.cat === notesActiveCat)
+    .filter(n => !isOrders || ordersActiveStatus === 'ALL' || (n.status || 'Order Book') === ordersActiveStatus)
     .slice()
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
@@ -5787,7 +5824,7 @@ function applyCbrDurationPreset() {
     startIso = `${py}-${pm}-01`;
     endIso = `${py}-${pm}-${String(new Date(py, prev.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
   } else if (preset === 'ALL' && cashData.length > 0) {
-    const sorted = cashData.map(x => x.date).sort();
+    const sorted = cashData.map(x => chronoDateKey(x.date)).filter(Boolean).sort();
     startIso = sorted[0]; endIso = sorted[sorted.length - 1];
   }
   document.getElementById('cbrStartDate').value = startIso;
@@ -5798,14 +5835,20 @@ function applyCbrDurationPreset() {
 function onCbrCustomDateChange() { document.getElementById('cbrDurationSelect').value = 'CUSTOM'; renderCashbookReportRows(); }
 
 function computeCashbookReportDataset(startIso, endIso) {
-  const allSorted = cashData.slice().sort((a, b) => a.date.localeCompare(b.date));
+  // Normalise every transaction date to YYYY-MM-DD first. Older records can be stored as dd/mm/yyyy;
+  // comparing those raw strings put them in the wrong range or dropped them from the report.
+  const allSorted = cashData
+    .map(tx => ({ tx, key: chronoDateKey(tx && tx.date) }))
+    .filter(x => x.tx && x.key)
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map(x => ({ ...x.tx, date: x.key }));
   let openingBalBeforeRange = 0, runningTotalBal = 0;
   const dailyMap = {};
 
   const cur = new Date(startIso + 'T00:00:00'), end = new Date(endIso + 'T00:00:00');
   if (!isNaN(cur) && !isNaN(end) && cur <= end) {
     let guard = 0;
-    while (cur <= end && guard < 400) {
+    while (cur <= end && guard < 4000) {
       const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
       dailyMap[iso] = { date: iso, inTotal: 0, outTotal: 0, cashIn: 0, cashOut: 0, onlineIn: 0, onlineOut: 0, dailyNet: 0, closingBal: 0, entries: [] };
       cur.setDate(cur.getDate() + 1);
@@ -8955,9 +8998,23 @@ function renderJobCards() {
   renderJobListInto('tcTicketsList', true);
 }
 
-// Category state: Job Sheets -> Pickup / Delivery, Tc Service -> Submit / Collect
+// Category state: Job Sheets -> Pickup / Delivery / Dashboard, Tc Service -> Submit / Collect
 let jobCatView = 'PICKUP';
 let tcCatView = 'SUBMIT';
+let svcDashMonth = ''; // '' = All Time, 'YYYY-MM' = specific month
+
+function setSvcDashMonth(val) {
+  svcDashMonth = String(val || '').trim();
+  renderJobListInto('jobTicketsList', false);
+}
+
+function shiftSvcDashMonth(delta) {
+  const base = /^\d{4}-\d{2}$/.test(svcDashMonth) ? svcDashMonth : getTodayString().slice(0, 7);
+  const [y, m] = base.split('-').map(Number);
+  const dt = new Date(y, (m - 1) + delta, 1);
+  svcDashMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  renderJobListInto('jobTicketsList', false);
+}
 
 function jobCatKeyOf(job, tc) {
   if (tc) return job.svc === 'COLLECT' ? 'COLLECT' : 'SUBMIT';
@@ -8965,7 +9022,14 @@ function jobCatKeyOf(job, tc) {
 }
 
 function setJobCatView(cat, tc) {
-  if (tc) tcCatView = cat; else jobCatView = cat;
+  if (tc) {
+    tcCatView = cat;
+  } else {
+    jobCatView = cat;
+    if (cat === 'DASHBOARD' && !svcDashMonth) {
+      svcDashMonth = getTodayString().slice(0, 7);
+    }
+  }
   renderJobListInto(tc ? 'tcTicketsList' : 'jobTicketsList', tc);
 }
 
@@ -8997,9 +9061,86 @@ function renderJobListInto(boxId, tc) {
   rows.sort((a, b) => chronoCompareDesc(a.job, b.job));
 
   if (bar) {
+    const dashChip = !tc
+      ? `<button type="button" class="chip-btn${activeCat === 'DASHBOARD' ? ' active' : ''}" onclick="setJobCatView('DASHBOARD', false)">📊 Dashboard</button>`
+      : '';
     bar.innerHTML = cats.map(c =>
       `<button type="button" class="chip-btn${c.key === activeCat ? ' active' : ''}" onclick="setJobCatView('${c.key}', ${tc ? 'true' : 'false'})">${c.label} (${counts[c.key] || 0})</button>`
-    ).join('') + (tc ? '' : jobQuickChipsHtml());
+    ).join('') + dashChip + (tc ? '' : jobQuickChipsHtml());
+  }
+
+  if (!tc && activeCat === 'DASHBOARD') {
+    const allSvcJobs = jobsData.filter(j => !isTcJob(j));
+    const isAllMonths = !svcDashMonth;
+    const svcJobs = isAllMonths
+      ? allSvcJobs
+      : allSvcJobs.filter(j => chronoDateKey(j.date).startsWith(svcDashMonth));
+
+    let totalDue = 0;
+    let totalProfit = 0;
+    let totalCollected = 0;
+    let deliveredCount = 0;
+    let failedReturnCount = 0;
+    let activeCount = 0;
+
+    svcJobs.forEach(j => {
+      const cost = Math.max(0, Number(j.cost) || 0);
+      const due = Math.max(0, Number(jobDue(j)) || 0);
+      const st = String(j.serviceStatus || j.status || '').toUpperCase();
+      const isFailed = ['FAILED', 'FAIL', 'RETURN', 'RETURNED', 'CANCEL', 'CANCELLED', 'NOT_REPAIRED'].some(k => st.includes(k));
+      const isDelivered = !isFailed && (j.svc === 'DELIVERY' || ['DELIVERED', 'COMPLETED', 'COMPLETE', 'DONE'].some(k => st.includes(k)));
+
+      if (isFailed) {
+        failedReturnCount++;
+      } else {
+        totalDue += due;
+        totalProfit += cost;
+        totalCollected += Math.max(0, cost - due);
+        if (isDelivered) deliveredCount++;
+        else activeCount++;
+      }
+    });
+
+    const curMonth = getTodayString().slice(0, 7);
+    const monthLabel = isAllMonths ? 'All Time' : (() => {
+      const [yy, mm] = svcDashMonth.split('-').map(Number);
+      const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${names[(mm || 1) - 1]} ${yy}`;
+    })();
+
+    box.innerHTML = `
+      <div style="grid-column: 1 / -1; display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:var(--card-bg); border:1px solid var(--border-line); border-radius:12px; padding:8px 10px; margin-bottom:2px;">
+        <button type="button" class="chip-btn" style="padding:5px 9px;" onclick="shiftSvcDashMonth(-1)" title="Previous Month">◀</button>
+        <input type="month" value="${escapeHtml(svcDashMonth)}" onchange="setSvcDashMonth(this.value)" aria-label="Filter Service Dashboard Month"
+          style="flex:1; min-width:130px; padding:6px 8px; border-radius:8px; border:1px solid var(--border-line); background:var(--input-bg, rgba(15,23,42,0.45)); color:var(--text-main); font-size:12.5px; font-weight:700;">
+        <button type="button" class="chip-btn" style="padding:5px 9px;" onclick="shiftSvcDashMonth(1)" title="Next Month">▶</button>
+        <button type="button" class="chip-btn${svcDashMonth === curMonth ? ' active' : ''}" style="padding:5px 9px;" onclick="setSvcDashMonth('${curMonth}')">This Month</button>
+        <button type="button" class="chip-btn${isAllMonths ? ' active' : ''}" style="padding:5px 9px;" onclick="setSvcDashMonth('')">All Time</button>
+      </div>
+      <div class="svc-analytics-grid" style="grid-column: 1 / -1;">
+        <div class="svc-stat-card" style="border-left: 4px solid #f59e0b;">
+          <div class="svc-stat-lbl">💰 Total Due (${monthLabel})</div>
+          <div class="svc-stat-val" style="color: #f59e0b;">₹${totalDue.toLocaleString('en-IN')}</div>
+          <div class="svc-stat-sub">Pending balance to collect</div>
+        </div>
+        <div class="svc-stat-card" style="border-left: 4px solid var(--success);">
+          <div class="svc-stat-lbl">📈 Service Bill (${monthLabel})</div>
+          <div class="svc-stat-val" style="color: var(--success);">₹${totalProfit.toLocaleString('en-IN')}</div>
+          <div class="svc-stat-sub">Collected: ₹${totalCollected.toLocaleString('en-IN')} • ${svcJobs.length - failedReturnCount} valid job(s)</div>
+        </div>
+        <div class="svc-stat-card" style="border-left: 4px solid var(--accent);">
+          <div class="svc-stat-lbl">🚚 Delivered Items</div>
+          <div class="svc-stat-val" style="color: var(--accent);">${deliveredCount}</div>
+          <div class="svc-stat-sub">${activeCount} in pickup / processing</div>
+        </div>
+        <div class="svc-stat-card" style="border-left: 4px solid var(--danger);">
+          <div class="svc-stat-lbl">↩️ Failed / Return</div>
+          <div class="svc-stat-val" style="color: var(--danger);">${failedReturnCount}</div>
+          <div class="svc-stat-sub">Returned / not repaired</div>
+        </div>
+      </div>
+    `;
+    return;
   }
 
   if (rows.length === 0) {
@@ -10910,7 +11051,7 @@ document.addEventListener('click', function(ev) {
   // Hierarchical inner-option descriptor for each top-level section
   function getSectionInnerSpec(tab) {
     if (tab === 'jobs') {
-      const items = ['PICKUP', 'DELIVERY'];
+      const items = ['PICKUP', 'DELIVERY', 'DASHBOARD'];
       const cur = (typeof jobCatView !== 'undefined' && items.includes(jobCatView)) ? jobCatView : 'PICKUP';
       return {
         items,

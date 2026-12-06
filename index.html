@@ -588,6 +588,7 @@
         <button type="button" class="note-gloss-btn primary" id="btnAddOrder" onclick="openNoteForm(null)">➕ Add Order</button>
         <button type="button" class="note-gloss-btn" id="btnAddOrderCat" onclick="toggleOrderCategoryAdder()" aria-expanded="false" aria-controls="orderCatDrawer">🗂️ + Category</button>
       </div>
+      <div id="orderStatusBar" class="filter-chips" style="margin-bottom:8px; overflow-x:auto;"></div>
       <div id="orderCatDrawer" class="note-cat-drawer" style="display:none;">
         <div id="orderCatBar" class="filter-chips" style="margin-bottom:8px; flex-wrap:wrap;"></div>
         <div id="orderCategoryManageRow" style="display:flex; gap:6px; align-items:center;">
@@ -1355,6 +1356,7 @@
       <button type="button" onclick="closeCashbookReportModal()" style="background:none; border:none; color:#ffffff; font-size:24px; font-weight:bold; cursor:pointer;">&times;</button>
     </div>
 
+    <div class="cbr-scroll-page">
     <div class="cbr-filters">
       <div class="cbr-date-grid">
         <div>
@@ -1388,6 +1390,7 @@
     </div>
 
     <div id="cbrRowsContainer" class="cbr-list-scroll"></div>
+    </div>
 
     <div class="cbr-footer-bar">
       <button type="button" class="btn-cbr-download" onclick="openCashbookPdfTypeModal()">

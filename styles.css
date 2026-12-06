@@ -3946,3 +3946,84 @@ body[data-theme="velvet-eclipse"] .stk-dash {
   border: 1px solid rgba(56, 189, 248, 0.22);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
+
+/* v139: Cashbook Report — full page scrolling inside report sheet + Service Dashboard styles */
+#cashbookReportModal.modal-curtain {
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+}
+#cashbookReportModal .cbr-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 540px;
+  height: 92dvh;
+  max-height: 92dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+#cashbookReportModal .cbr-top-blue,
+#cashbookReportModal .cbr-footer-bar {
+  flex: 0 0 auto;
+}
+#cashbookReportModal .cbr-scroll-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#cashbookReportModal .cbr-filters,
+#cashbookReportModal .cbr-col-head {
+  flex: 0 0 auto;
+}
+#cashbookReportModal #dailyProfitDash {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+}
+#cashbookReportModal #cbrRowsContainer.cbr-list-scroll {
+  flex: 0 0 auto;
+  min-height: 140px;
+  overflow: visible;
+}
+.svc-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+.svc-stat-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-line);
+  border-radius: 14px;
+  padding: 13px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.svc-stat-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.svc-stat-val {
+  font-size: 20px;
+  font-weight: 900;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.svc-stat-sub {
+  font-size: 10.5px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.staff-nav-logout-end {
+  color: #ff6b6b !important;
+  border: 1px solid rgba(255, 107, 107, 0.45) !important;
+  background: rgba(255, 59, 48, 0.14) !important;
+  font-weight: 800 !important;
+}

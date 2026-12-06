@@ -1,3 +1,23 @@
+## v141 (2026-12-06)
+- **Order Section Status-Wise Separate Tabs (`index.html`, `app.js`, `sw.js`):** Added dedicated status filter tabs inside **📦 Order** (**📘 Order Book**, **📦 Collect Order**, **✅ Complete Order**, **❌ Cancel Order**, plus **All**) with live counts so each order stage displays separately without mixing.
+
+## v140 (2026-12-06)
+- **Service Section Month-Wise Dashboard (`app.js`, `sw.js`):** Added a month filter toolbar (`◀` / `▶` month switcher, native `<input type="month">` picker, **This Month**, and **All Time** toggle) inside the Service **📊 Dashboard** view so monthly Total Due, Service Bill & Collected totals, Delivered items, and Failed/Return counts can be checked instantly.
+
+## v139 (2026-12-06)
+- **Cashbook Report full scrolling (`index.html`, `styles.css`):** Wrapped the report filters, Daily Profit Dashboard, and date list inside a dedicated `.cbr-scroll-page` container so the entire report scrolls smoothly on mobile screens.
+- **Service Section Analytics Dashboard (`app.js`, `styles.css`):** Added a **📊 Dashboard** option button next to **🚚 Delivery** showing Total Due Amount, Service Profit/Total, Delivered Items count, and Failed/Return Items count.
+- **Staff Logout Option Placement (`app.js`, `styles.css`):** Moved the staff **🚪 Logout** button (when Logout permission is enabled) to the very end of the main section tab bar.
+
+## v138 (2026-12-05)
+- **Cashbook Report scroll fix (`styles.css`):** The report sheet is now a bounded flex column: the header, filters and footer stay fixed, the daily profit dashboard scrolls within its own area, and the day list scrolls properly. The top of the report can be scrolled into view on mobile again.
+
+## v137 (2026-12-05)
+- **Cashbook Report fix (`app.js`):** Transactions saved with `dd/mm/yyyy` dates were compared as raw text, so they landed in the wrong period (counted as opening balance) or disappeared, making totals, closing balance and the PDF wrong. All dates are now normalised before filtering. The "All" range and long ranges (over 400 days) also work fully.
+
+## v136 (2026-12-05)
+- **Supplier dropdown crash fix (`features-v76.js`):** `supplierOptionsHtml` now skips empty/invalid party entries and handles a non-array `partiesData`, so a bad record can no longer break the Add/Edit forms.
+
 ## v110 (2026-12-05)
 - **Stock Section Sorting:** Added a Sort dropdown (`Date: Newest First`, `Date: Oldest First`, `Name: A → Z`, `Name: Z → A`) right above the stock list (works in category views, Low Alert view, and live search).
 - **Edit Stock Inside Placeholder Labels:** Added compact inside-input labels (`Part / Model Name`, `Category`, `Compatible Models`, `Quantity (pcs)`, `Alert Limit (pcs)`, `Cost Price (₹)`, `Barcode / QR`, `Last Supplier`, `Supplier Rate (₹)`) inside every input box of the Edit Stock modal so the UI stays clean and self-explanatory even when values are pre-filled.

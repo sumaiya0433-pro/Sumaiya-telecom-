@@ -17,7 +17,8 @@ let noteFormPhoto = '';
 
 /* ---------- supplier select ---------- */
 function supplierOptionsHtml(selectedId) {
-  const sups = (partiesData || []).filter(p => p.type === 'SUPPLIER')
+  const list = Array.isArray(partiesData) ? partiesData : [];
+  const sups = list.filter(p => p && p.type === 'SUPPLIER')
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   return '<option value="">🏭 No supplier</option>' + sups.map(p =>
     `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name || 'Supplier')}</option>`
