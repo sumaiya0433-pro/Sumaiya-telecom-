@@ -1,3 +1,13 @@
+## v149 (2026-12-07)
+- **Khata Card Cleanup & Direct Attached PDF Share Inside Open Khata (`index.html`, `app.js`, `sw.js`):**
+  - Removed the outer **📲 Send PDF** button from Khata list cards (Suppliers & Customers) so outer cards stay clean with **📖 Open Khata**, **✏️ Edit**, and **🗑️**.
+  - Inside **📖 Open Khata** (Ledger view), enabled **📲 Send PDF** to generate the original `.pdf` statement and open the native share sheet with the **PDF file directly attached** for WhatsApp (with automatic PDF download + direct `wa.me` chat fallback on desktop browsers).
+
+## v148 (2026-12-07)
+- **Staff Stock-Sale Auto Cashbook IN + Stock OUT Across Sections (`index.html`, `app.js`, `features-v74.js`, `sw.js`):**
+  - Enabled **📦 + Select Stock** for Staff (when permitted by Owner) inside **Cashbook (+ IN)**, **🔧 Service (+ Add Service)**, **📦 Order (+ Add Order)**, and **👥 Customer Khata**.
+  - When Staff selects a spare part (e.g., *Vivo Y20 LCD*) and collects payment (e.g., `₹1000`), saving automatically registers the payment in **Cashbook (+ IN)** and deducts the sold quantity from **Stock (- OUT)** with profit tracking, while keeping manual direct **- Out** locked unless the Owner enables **📤 Direct Stock Out**.
+
 ## v147 (2026-12-07)
 - **Staff Stock Out Permission Lock (`index.html`, `app.js`, `features-v73.js`, `sw.js`):**
   - Added a dedicated **📤 Can Stock Out (- Out)** permission toggle in **Staff → Add / Edit Staff** (default **OFF** for all staff, including Full Access staff unless explicitly enabled by the Owner).

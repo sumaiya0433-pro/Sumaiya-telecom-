@@ -249,6 +249,12 @@ function canStockOut() {
   const p = currentRoleContext.permissions || {};
   return p.stockOut === true;
 }
+function canSelectStockForSale() {
+  if (!currentRoleContext || !currentRoleContext.isStaff) return true;
+  if (currentRoleContext.accessMode === 'FULL') return true;
+  const p = currentRoleContext.permissions || {};
+  return !!(p.selectStock || (p.stock && p.canEdit));
+}
 
 // =========================================================
 // CLOCK ENGINE
@@ -1640,6 +1646,7 @@ function canWriteModule(mod) {
   if (mod.key === 'staff' || mod.key === 'cash') return false;
   if (currentRoleContext.accessMode === 'FULL') return true;
   const p = currentRoleContext.permissions || {};
+  if (mod.key === 'stock' && canSelectStockForSale()) return true;
   // Staff who may ADD (or edit / delete) must be able to save to the cloud so the owner sees it
   return !!(p.canAdd || p.canEdit); // v86: delete is not a staff permission
 }
@@ -3641,8 +3648,8 @@ function renderStaffPermGrid(current) {
     : `<div style="font-size:11px; color:#ff9f0a;">The owner has not enabled any modules yet.</div>`;
   // v87 + v147: extra staff permissions (saved through the same grid reader)
   const extraPerms = [
-    ['stockOut', '📤 Can Stock Out (- Out)'],
-    ['selectStock', '📦 Select Stock in Cashbook (also needs Can Edit)'],
+    ['stockOut', '📤 Direct Stock Out (- Out in Stock Tab)'],
+    ['selectStock', '📦 Select Stock on Sale (Cashbook / Service / Order / Khata)'],
     ['logout', '🚪 Logout on their phone']
   ];
   grid.insertAdjacentHTML('beforeend', extraPerms.map(([k, l]) =>
@@ -5918,6 +5925,9 @@ function saveCashbookCalcEntry() {
     showToast('Cashbook Entry Updated!');
   } else {
     const newEntry = { ...(currentRoleContext.isStaff ? {} : currentActorStamp()), id: genId('TX'), date, time: getCurrentTime12H(), type: calcTxType, mode: calcPayMode, amt, ...splitFields, desc, billPhoto: calcBillPhoto };
+    if (typeof calcStockLines !== 'undefined' && calcTxType === 'IN' && Array.isArray(calcStockLines) && calcStockLines.length > 0) {
+      newEntry.stockLines = calcStockLines.map(l => ({ ...l }));
+    }
     if (currentRoleContext.isStaff) {
       if (!hasPerm('cash') || !hasPerm('canAdd')) return showToast('Cashbook add permission denied.');
       newEntry.ownerUid = activeShopOwnerUid;
@@ -5925,17 +5935,24 @@ function saveCashbookCalcEntry() {
       newEntry.staffEmail = (currentUser.email || '').toLowerCase();
       newEntry.staffName = currentRoleContext.staffName || currentUser.name || 'Staff';
       newEntry.createdAt = new Date().toISOString();
+      cashData.unshift(newEntry);
+      try { localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); } catch (e) {}
+      calcStockPostSave('', newEntry);
       fbDb.collection('sumaiya_telecom_shops').doc(activeShopOwnerUid)
         .collection('cash_entries').doc(newEntry.id).set(cleanForCloud(newEntry))
-        .then(() => showToast(`${calcTxType} Entry Saved!`))
+        .then(() => showToast(newEntry.stockLines && newEntry.stockLines.length ? `✅ Cash IN + ${newEntry.stockLines.length} Stock Item(s) Out Saved!` : `${calcTxType} Entry Saved!`))
         .catch(err => { console.error('cash_entries write failed', err); showToast('Cash entry save failed (' + ((err && err.code) || 'unknown') + '). Owner: check cash_entries rules.'); });
     } else {
       cashData.unshift(newEntry);
+      calcStockPostSave('', newEntry);
       safeSave('st_cash_ios_v3', cashData);
-      showToast(`${calcTxType} Entry Saved!`);
+      showToast(newEntry.stockLines && newEntry.stockLines.length ? `✅ Cash IN + ${newEntry.stockLines.length} Stock Item(s) Out Saved!` : `${calcTxType} Entry Saved!`);
     }
   }
-  calcStockPostSave(editIdxStr, editIdxStr !== '' ? cashData[Number(editIdxStr)] : cashData[0]);
+  if (editIdxStr !== '') {
+    calcStockPostSave(editIdxStr, cashData[Number(editIdxStr)]);
+    if (!currentRoleContext.isStaff) safeSave('st_cash_ios_v3', cashData);
+  }
   if (!currentRoleContext.isStaff && editIdxStr !== '') safeSave('st_cash_ios_v3', cashData);
   if (editIdxStr === '' && calcTxType === 'IN') {
     const onlineReceived = calcPayMode === 'ONLINE' ? amt : (calcPayMode === 'SPLIT' ? onlineAmt : 0);
@@ -7011,7 +7028,6 @@ function renderKhataCards() {
           ${party.date ? `<div class="stk-meta">📅 Added: <b>${escapeHtml(party.date)}</b> ${escapeHtml(party.time || '')}</div>` : ''}
           <div class="btn-bar" style="justify-content:flex-end; margin-top:6px;" onclick="event.stopPropagation()">
             ${partyDueBtnHtml(party)}
-            <button class="btn-slip" style="background:#128C7E;" onclick="sendPartyPdfToWhatsAppNumber('${party.id}')">📲 Send PDF</button>
             <button class="btn-slip" style="background:#34c759;" onclick="openPartyLedger('${party.id}')">📖 Open Khata</button>
             ${canEdit ? `<button class="btn-edit" onclick="openEditModal('party', ${realIdx})">✏️ Edit</button>` : ''}
             ${canDelete ? `<button class="btn-del" onclick="askDelete('party', ${realIdx})">🗑️</button>` : ''}
@@ -7103,29 +7119,23 @@ async function shareGeneratedPdfDirectly(built, opts) {
   const targetLabel = opts.recipientName ? `"${opts.recipientName}"` : 'target chat';
   const waNum = normalizeWaNumber(opts.phone || '');
 
-  // Direct WhatsApp chat with attached PDF support:
-  // If directChatWithAttachment is true (e.g. Supplier/Customer Send PDF), open the direct WhatsApp chat page
-  // alongside saving/sharing the PDF so the user lands directly on the supplier's WhatsApp chat without contact picker.
-  if (opts.directChatWithAttachment && waNum) {
-    built.doc.save(fileName);
-    const msg = encodeURIComponent(`Hello ${opts.recipientName || ''}, please find attached Khatabook Statement (${fileName}).`);
-    showToast(`📄 PDF saved ("${fileName}"). Opening ${targetLabel} WhatsApp chat — tap 📎 to attach & send!`);
-    setTimeout(() => {
-      window.open(`https://wa.me/${waNum}?text=${msg}`, '_blank');
-    }, 350);
-    return true;
-  }
-
-  if (!waNum && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+  // Mobile / Android / iOS: Native Share Sheet with REAL attached PDF file
+  if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
     try {
-      showToast(`Choose WhatsApp, then send the original PDF to ${targetLabel}.`);
+      if (waNum && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(waNum.replace(/^91/, '')).catch(() => {});
+      }
+      showToast(waNum
+        ? `📄 PDF attached! WhatsApp select karke ${targetLabel} (${opts.phone}) ko send karein.`
+        : `📄 PDF attached! WhatsApp select karke ${targetLabel} ko send karein.`);
       await navigator.share({
         files: [pdfFile],
-        title: fileName
+        title: fileName,
+        text: opts.recipientName ? `Khatabook Statement - ${opts.recipientName}` : fileName
       });
       return true;
     } catch (err) {
-      if (err && err.name === 'AbortError') return false; // User cancelled share sheet cleanly
+      if (err && err.name === 'AbortError') return false; // User cancelled share sheet
     }
   }
 
@@ -7144,16 +7154,12 @@ async function shareGeneratedPdfDirectly(built, opts) {
 // ---- Any party (supplier/customer): Original PDF -> WhatsApp ----
 async function sendPartyPdfToWhatsAppNumber(partyId) {
   const party = partiesData.find(p => p.id === (partyId || activePartyId));
-  if (!party) return;
+  if (!party) return showToast('Khata account nahi mila.');
   const built = buildPartyKhatabookPdf(party);
-  const waNum = normalizeWaNumber(party.phone || '');
-  if (!waNum) {
-    showToast('⚠️ Supplier/Customer ka valid WhatsApp number save nahi hai. Pehle number add karein.');
-  }
+  if (!built) return showToast('PDF generate nahi ho paya. Internet connection check karein.');
   await shareGeneratedPdfDirectly(built, {
     recipientName: party.name,
-    phone: party.phone,
-    directChatWithAttachment: true
+    phone: party.phone || ''
   });
 }
 
