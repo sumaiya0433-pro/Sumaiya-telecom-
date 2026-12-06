@@ -2591,14 +2591,19 @@ body[data-theme="cyber-purple"] { --bg-base:#0a0214; --card-bg:rgba(32,12,60,.92
 }
 .order-status-btn-row, .order-card-status-strip {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-top: 6px;
 }
-@media (min-width: 520px) {
-  .order-status-btn-row, .order-card-status-strip {
-    grid-template-columns: repeat(4, 1fr);
-  }
+.order-status-btn[data-status="Return Order"].active {
+  background: rgba(251, 146, 60, 0.22);
+  border-color: #fb923c;
+  color: #fb923c;
+}
+.order-status-btn[data-status="Delivery Order"].active {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: #c084fc;
+  color: #c084fc;
 }
 .order-status-btn, .order-mini-st-btn {
   padding: 8px 6px;

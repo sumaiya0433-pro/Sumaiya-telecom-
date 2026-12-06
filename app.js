@@ -4597,7 +4597,7 @@ async function shareOrderSlipPdfWhatsApp(orderId) {
   await shareGeneratedPdfDirectly(built, { recipientName: order.custName || 'Customer', phone: order.custPhone });
 }
 
-function selectNoteCat(cat) { notesActiveCat = cat; renderNotePane(); }
+function selectNoteCat(cat) { notesActiveCat = cat; if (noteSubTab === 'ORDERS') ordersActiveStatus = 'Order Book'; renderNotePane(); }
 
 function addNoteCategory() {
   if (currentRoleContext && currentRoleContext.isStaff) return showToast('Only the owner can manage Order categories.');
@@ -4930,7 +4930,7 @@ function syncCustomerOrderToCashbook(order) {
     if (cashData.some(x => x && x.id === lid)) removeCashEntry(lid);
   });
 
-  if (order.supplierId || order.status === 'Cancel Order') {
+  if (order.supplierId || order.status === 'Cancel Order' || order.status === 'Return Order') {
     if (order.cashTxId) { removeCashEntry(order.cashTxId); order.cashTxId = ''; }
     if (order.dueCashTxId) { removeCashEntry(order.dueCashTxId); order.dueCashTxId = ''; }
     safeSave('st_cash_ios_v3', cashData);

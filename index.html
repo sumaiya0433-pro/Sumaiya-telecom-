@@ -583,10 +583,11 @@
   <!-- TAB: ORDERS (categories and Add Order live only here) -->
   <main id="paneOrders" style="display: none;">
     <div class="note-compact-shell">
-      <div class="note-gloss-bar">
-        <button type="button" class="note-gloss-btn active" id="btnOrderTabCat" onclick="toggleNoteCatDrawer()">📂 Category</button>
-        <button type="button" class="note-gloss-btn primary" id="btnAddOrder" onclick="openNoteForm(null)">➕ Add Order</button>
-        <button type="button" class="note-gloss-btn" id="btnAddOrderCat" onclick="toggleOrderCategoryAdder()" aria-expanded="false" aria-controls="orderCatDrawer">🗂️ + Category</button>
+      <div class="note-gloss-bar" style="grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;">
+        <button type="button" class="note-gloss-btn active" id="btnOrderTabCat" style="padding:7px 4px; font-size:10.5px;" onclick="toggleNoteCatDrawer()">📂 Category</button>
+        <button type="button" class="note-gloss-btn primary" id="btnAddOrder" style="padding:7px 4px; font-size:10.5px;" onclick="openNoteForm(null)">➕ Add Order</button>
+        <button type="button" class="note-gloss-btn" id="btnOrderTopReturn" style="padding:7px 4px; font-size:10.5px;" onclick="selectOrderStatusFilter('Return Order')">↩️ Return</button>
+        <button type="button" class="note-gloss-btn" id="btnOrderTopDelivery" style="padding:7px 4px; font-size:10.5px;" onclick="selectOrderStatusFilter('Delivery Order')">🚚 Delivery</button>
       </div>
       <div id="orderStatusBar" class="filter-chips" style="margin-bottom:8px; overflow-x:auto;"></div>
       <div id="orderCatDrawer" class="note-cat-drawer" style="display:none;">
@@ -2195,11 +2196,13 @@
 
       <label class="field-lbl">Order Status</label>
       <input type="hidden" id="orderStatusInput" value="Order Book">
-      <div id="orderStatusEditOnly" class="order-status-btn-row">
+      <div id="orderStatusEditOnly" class="order-status-btn-row" style="grid-template-columns: repeat(3, 1fr);">
         <button type="button" class="order-status-btn active" data-status="Order Book" onclick="selectOrderStatus('Order Book')">📘 Order Book</button>
         <button type="button" class="order-status-btn" data-status="Collect Order" onclick="selectOrderStatus('Collect Order')">📦 Collect Order</button>
-        <button type="button" class="order-status-btn" data-status="Cancel Order" onclick="selectOrderStatus('Cancel Order')">❌ Cancel Order</button>
         <button type="button" class="order-status-btn" data-status="Complete Order" onclick="selectOrderStatus('Complete Order')">✅ Complete Order</button>
+        <button type="button" class="order-status-btn" data-status="Cancel Order" onclick="selectOrderStatus('Cancel Order')">❌ Cancel Order</button>
+        <button type="button" class="order-status-btn" data-status="Return Order" onclick="selectOrderStatus('Return Order')">↩️ Return</button>
+        <button type="button" class="order-status-btn" data-status="Delivery Order" onclick="selectOrderStatus('Delivery Order')">🚚 Delivery</button>
       </div>
 
       <div class="modal-btn-row" style="margin-top:12px;">

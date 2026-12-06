@@ -1,3 +1,8 @@
+## v142 (2026-12-06)
+- **Order Top 4-Button Bar (`index.html`, `app.js`):** Replaced the top `+ Category` button in **📦 Order** with **↩️ Return** and **🚚 Delivery** buttons so **📂 Category**, **➕ Add Order**, **↩️ Return**, and **🚚 Delivery** sit together in a single horizontal line (category creation/deletion remains accessible inside the **📂 Category** drawer).
+- **Order Book-Only Category Filter (`app.js`):** Category filter chips and counts now filter **📘 Order Book** exclusively without filtering Collect, Complete, Cancel, Return, or Delivery tabs.
+- **Return & Delivery Status inside Edit Order (`index.html`, `app.js`, `styles.css`):** Added **↩️ Return** and **🚚 Delivery** status options inside **✏️ Edit Order** so changing an order's status moves it directly into the matching Return or Delivery section.
+
 ## v141 (2026-12-06)
 - **Order Section Status-Wise Separate Tabs (`index.html`, `app.js`, `sw.js`):** Added dedicated status filter tabs inside **📦 Order** (**📘 Order Book**, **📦 Collect Order**, **✅ Complete Order**, **❌ Cancel Order**, plus **All**) with live counts so each order stage displays separately without mixing.
 
