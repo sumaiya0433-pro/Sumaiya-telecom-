@@ -1,3 +1,12 @@
+## v151 (2026-12-07)
+- **Category-Specific Low Alert & Duplicates Filter + Instant Stock Search Clear (`index.html`, `app.js`, `features-v74.js`, `styles.css`, `sw.js`):**
+  - Separated **⚠️ Low Alert** and **👯 Duplicates** into a dedicated filter dropdown (`#stockQuickStatusSelect`) right next to the **📂 Category** dropdown (`#stockQuickCatSelect`), so selecting a category (e.g. *Display Combo*) with **⚠️ Low Alert** shows low-stock items exclusively within that category (or across all categories when *All Categories* is selected).
+  - Ranked live search results by exact and prefix model match first, and ensured deleting/backspacing all characters in `#stockSearchInput` immediately restores all Stock options and category items without needing to navigate back.
+
+## v150 (2026-12-07)
+- **Stock Dashboard Category Dropdown Sync (`app.js`, `sw.js`):**
+  - Fixed `renderStockDashboard()` so the **📊 Stock Analytics** category dropdown shows **only** your configured categories (`stockCategoriesConfig`, e.g. up to `Data/charger`) instead of pulling extra/unwanted legacy item categories (`Headphone & Earphone`, `Charger & Cable`, `Power Bank & OTG`, etc.).
+
 ## v149 (2026-12-07)
 - **Khata Card Cleanup & Direct Attached PDF Share Inside Open Khata (`index.html`, `app.js`, `sw.js`):**
   - Removed the outer **📲 Send PDF** button from Khata list cards (Suppliers & Customers) so outer cards stay clean with **📖 Open Khata**, **✏️ Edit**, and **🗑️**.

@@ -3735,9 +3735,23 @@ body[data-theme="arctic-mint"] .fin-dark-card div {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
   margin-bottom: 8px;
   padding: 2px 2px;
+}
+.stk-compact-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.stk-mini-cat-sel {
+  max-width: 112px;
+}
+.stk-mini-status-sel {
+  max-width: 108px;
 }
 .stk-active-header {
   font-size: 12px;

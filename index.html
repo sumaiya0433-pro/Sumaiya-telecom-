@@ -526,8 +526,8 @@
     <!-- Search bar is always visible on entry -->
     <div class="form-card" style="padding:12px;">
       <div class="search-clear-wrap">
-        <input type="text" id="stockSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search spare parts, models, categories..." oninput="renderStockCards(); syncClearBtn(this)">
-        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('stockSearchInput', renderStockCards)">✕</button>
+        <input type="text" id="stockSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search spare parts, models, categories..." oninput="onStockSearchChanged(this)" onkeyup="onStockSearchChanged(this)" onsearch="onStockSearchChanged(this)" onchange="onStockSearchChanged(this)">
+        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('stockSearchInput', onStockSearchChanged)">✕</button>
       </div>
     </div>
 
@@ -553,9 +553,16 @@
     <div id="stockHeaderSortBar" class="stk-header-sort-bar">
       <div id="stockActiveOptionHeader" class="stk-active-header"></div>
       <div id="stockSortControls" class="stk-compact-filter-group">
-        <div class="stk-sort-pill-wrap" title="Filter by Category">
+        <div class="stk-sort-pill-wrap" title="Select Category">
           <span class="stk-sort-lbl">📂</span>
-          <select id="stockQuickCatSelect" class="stk-mini-select stk-mini-cat-sel" onchange="selectStockViewOption(this.value)" title="Select Category"></select>
+          <select id="stockQuickCatSelect" class="stk-mini-select stk-mini-cat-sel" onchange="onStockQuickCatChange(this.value)" title="Select Category"></select>
+        </div>
+        <div class="stk-sort-pill-wrap" title="Filter All / Low Alert / Duplicates">
+          <select id="stockQuickStatusSelect" class="stk-mini-select stk-mini-status-sel" onchange="onStockQuickStatusChange(this.value)" title="Low Alert / Duplicates Filter">
+            <option value="ALL">All Items</option>
+            <option value="LOW_ALERT">⚠️ Low Alert (0)</option>
+            <option value="DUPLICATES">👯 Duplicates (0)</option>
+          </select>
         </div>
         <div class="stk-sort-pill-wrap" title="Sort Stock Items">
           <span class="stk-sort-lbl">⇅</span>

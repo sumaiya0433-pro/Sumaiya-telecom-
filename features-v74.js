@@ -237,20 +237,32 @@ function calcStockReapplyForRestore(entry) {
 let _stockWasSearching = false;
 function syncStockSearchMode() {
   if (typeof document === 'undefined') return;
-  const q = ((document.getElementById('stockSearchInput') || {}).value || '').trim();
+  const inp = document.getElementById('stockSearchInput');
+  if (inp && !inp.__stInstantSearchBound) {
+    inp.__stInstantSearchBound = true;
+    ['input', 'keyup', 'search', 'change'].forEach(evt => {
+      inp.addEventListener(evt, () => {
+        if (typeof syncClearBtn === 'function') syncClearBtn(inp);
+        if (typeof renderStockCards === 'function' && !inp.__stRendering) {
+          inp.__stRendering = true;
+          try { renderStockCards(); } finally { inp.__stRendering = false; }
+        }
+      });
+    });
+  }
+  const q = ((inp || {}).value || '').trim();
   const searching = q.length > 0;
   const chrome = document.getElementById('stockTopChrome');
   const header = document.getElementById('stockActiveOptionHeader');
   if (chrome) chrome.style.display = searching ? 'none' : '';
-  if (header) header.style.display = searching ? 'none' : '';
+  if (header) header.style.display = '';
   const sortBar = document.getElementById('stockHeaderSortBar');
   if (sortBar) sortBar.style.display = 'flex';
   // Starting a search: if the user had scrolled down, bring the results block to the top at once
   if (searching && !_stockWasSearching) {
     const pane = document.getElementById('paneStock');
-    const search = document.getElementById('stockSearchInput');
-    if (pane && search && search.getBoundingClientRect().top < 0) {
-      search.scrollIntoView({ block: 'start', behavior: 'auto' });
+    if (pane && inp && inp.getBoundingClientRect().top < 0) {
+      inp.scrollIntoView({ block: 'start', behavior: 'auto' });
     }
   }
   _stockWasSearching = searching;

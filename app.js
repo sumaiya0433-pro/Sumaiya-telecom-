@@ -122,6 +122,7 @@ let activeTabId = 'jobs';
 let tempNavEditList = [];
 let tempStockCatEditList = [];
 let activeStockOption = 'Display Combo';
+let stockStatusFilter = 'ALL';
 
 let staffFilterMode = 'ALL';
 let activeStaffId = null;
@@ -1017,19 +1018,34 @@ function renderStockCategoryUI() {
     if (stockCategoriesConfig.includes(prevVal)) sCatSelect.value = prevVal;
   }
 
-  if (activeStockOption !== 'LOW_ALERT' && activeStockOption !== 'DUPLICATES' && !stockCategoriesConfig.includes(activeStockOption)) {
-    activeStockOption = stockCategoriesConfig[0] || 'LOW_ALERT';
+  if (activeStockOption === 'LOW_ALERT' || activeStockOption === 'DUPLICATES') {
+    stockStatusFilter = activeStockOption;
+    activeStockOption = 'ALL_CATS';
+  }
+  if (activeStockOption !== 'ALL_CATS' && !stockCategoriesConfig.includes(activeStockOption)) {
+    activeStockOption = stockCategoriesConfig[0] || 'ALL_CATS';
   }
 
-  const lowCount = stockData.filter(isStockItemLow).length;
-  const dupCount = getStockDuplicateMeta().dupItemCount;
+  const catScopedList = (activeStockOption === 'ALL_CATS')
+    ? stockData
+    : stockData.filter(item => (item.cat || 'Others') === activeStockOption);
+  const lowCount = catScopedList.filter(isStockItemLow).length;
+  const dupMetaForCat = getStockDuplicateMeta();
+  const dupCount = catScopedList.filter(item => dupMetaForCat.dupByIdx.has(stockData.indexOf(item))).length;
 
   const quickCatSel = document.getElementById('stockQuickCatSelect');
   if (quickCatSel) {
     quickCatSel.innerHTML =
       stockCategoriesConfig.map(cat => `<option value="${escapeHtml(cat)}" ${activeStockOption === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('') +
-      `<option value="LOW_ALERT" ${activeStockOption === 'LOW_ALERT' ? 'selected' : ''}>⚠️ Low Alert (${lowCount})</option>` +
-      `<option value="DUPLICATES" ${activeStockOption === 'DUPLICATES' ? 'selected' : ''}>👯 Duplicates (${dupCount})</option>`;
+      `<option value="ALL_CATS" ${activeStockOption === 'ALL_CATS' ? 'selected' : ''}>All Categories</option>`;
+  }
+
+  const quickStatusSel = document.getElementById('stockQuickStatusSelect');
+  if (quickStatusSel) {
+    quickStatusSel.innerHTML =
+      `<option value="ALL" ${stockStatusFilter === 'ALL' ? 'selected' : ''}>All (${catScopedList.length})</option>` +
+      `<option value="LOW_ALERT" ${stockStatusFilter === 'LOW_ALERT' ? 'selected' : ''}>⚠️ Low Alert (${lowCount})</option>` +
+      `<option value="DUPLICATES" ${stockStatusFilter === 'DUPLICATES' ? 'selected' : ''}>👯 Duplicates (${dupCount})</option>`;
   }
 
   const navBox = document.getElementById('stockCategoryNav');
@@ -3540,23 +3556,49 @@ function isStockItemLow(item) {
 }
 
 function updateStockLowAlertCounter() {
-  const lowCnt = stockData.filter(isStockItemLow).length;
-  const dupCnt = (typeof getStockDuplicateMeta === 'function') ? getStockDuplicateMeta().dupItemCount : 0;
+  const globalLowCnt = stockData.filter(isStockItemLow).length;
+  const dupMeta = (typeof getStockDuplicateMeta === 'function') ? getStockDuplicateMeta() : { dupByIdx: new Map(), dupItemCount: 0 };
+  const globalDupCnt = dupMeta.dupItemCount;
   const badge = document.getElementById('stockLowOptBadge');
-  if (badge) badge.innerText = String(lowCnt);
+  if (badge) badge.innerText = String(globalLowCnt);
   const dupBadge = document.getElementById('stockDupOptBadge');
-  if (dupBadge) dupBadge.innerText = String(dupCnt);
-  const quickCatSel = document.getElementById('stockQuickCatSelect');
-  if (quickCatSel) {
-    const lowOpt = quickCatSel.querySelector('option[value="LOW_ALERT"]');
-    if (lowOpt) lowOpt.textContent = `⚠️ Low Alert (${lowCnt})`;
-    const dupOpt = quickCatSel.querySelector('option[value="DUPLICATES"]');
-    if (dupOpt) dupOpt.textContent = `👯 Duplicates (${dupCnt})`;
+  if (dupBadge) dupBadge.innerText = String(globalDupCnt);
+
+  const catScoped = (activeStockOption === 'ALL_CATS')
+    ? stockData
+    : stockData.filter(item => (item.cat || 'Others') === activeStockOption);
+  const scopedLowCnt = catScoped.filter(isStockItemLow).length;
+  const scopedDupCnt = catScoped.filter(item => dupMeta.dupByIdx.has(stockData.indexOf(item))).length;
+
+  const quickStatusSel = document.getElementById('stockQuickStatusSelect');
+  if (quickStatusSel) {
+    const allOpt = quickStatusSel.querySelector('option[value="ALL"]');
+    if (allOpt) allOpt.textContent = `All (${catScoped.length})`;
+    const lowOpt = quickStatusSel.querySelector('option[value="LOW_ALERT"]');
+    if (lowOpt) lowOpt.textContent = `⚠️ Low Alert (${scopedLowCnt})`;
+    const dupOpt = quickStatusSel.querySelector('option[value="DUPLICATES"]');
+    if (dupOpt) dupOpt.textContent = `👯 Duplicates (${scopedDupCnt})`;
   }
 }
 
+function onStockQuickCatChange(catVal) {
+  activeStockOption = catVal || (stockCategoriesConfig[0] || 'ALL_CATS');
+  renderStockCategoryUI();
+  renderStockCards();
+}
+
+function onStockQuickStatusChange(statusVal) {
+  stockStatusFilter = statusVal || 'ALL';
+  renderStockCategoryUI();
+  renderStockCards();
+}
+
 function selectStockViewOption(optKey) {
-  activeStockOption = optKey;
+  if (optKey === 'LOW_ALERT' || optKey === 'DUPLICATES') {
+    stockStatusFilter = (stockStatusFilter === optKey) ? 'ALL' : optKey;
+  } else {
+    activeStockOption = optKey;
+  }
   renderStockCategoryUI();
   renderStockCards();
 }
@@ -9599,6 +9641,28 @@ function compareStockItems(a, b) {
   return chronoCompareDesc(a, b);
 }
 
+function onStockSearchChanged(el) {
+  const stkInp = el || document.getElementById('stockSearchInput');
+  if (stkInp) syncClearBtn(stkInp);
+  renderStockCards();
+  if (typeof syncStockSearchMode === 'function') syncStockSearchMode();
+}
+
+function stockSearchRelevanceScore(item, query) {
+  const name = String(item.name || '').toLowerCase().trim();
+  const primary = (typeof primaryModelTitle === 'function' ? primaryModelTitle(item.name).title : name).toLowerCase().trim();
+  const compat = String(item.compat || '').toLowerCase();
+  const cat = String(item.cat || '').toLowerCase();
+  if (primary === query || name === query) return 0;
+  if (primary.startsWith(query) || name.startsWith(query)) return 1;
+  const words = primary.split(/[\s\-\/\(\)]+/);
+  if (words.some(w => w.startsWith(query))) return 2;
+  if (primary.includes(query) || name.includes(query)) return 3;
+  if (compat.includes(query)) return 4;
+  if (cat.includes(query)) return 5;
+  return 6;
+}
+
 function renderStockCards() {
   updateStockLowAlertCounter();
   const stkInp = document.getElementById('stockSearchInput');
@@ -9606,6 +9670,7 @@ function renderStockCards() {
   const query = ((stkInp && stkInp.value) || '').toLowerCase().trim();
   const isSearching = query.length > 0;
 
+  const topChromeEl = document.getElementById('stockTopChrome');
   const triggerRow = document.getElementById('stockTriggerRow');
   const dashEl = document.getElementById('stockDashboard');
   const catBodyEl = document.getElementById('stockCatBody');
@@ -9617,6 +9682,7 @@ function renderStockCards() {
   if (sortBarEl) sortBarEl.style.display = 'flex';
 
   if (isSearching) {
+    if (topChromeEl) topChromeEl.style.display = 'none';
     if (triggerRow) triggerRow.style.display = 'none';
     if (dashEl) dashEl.style.display = 'none';
     if (catBodyEl) catBodyEl.style.display = 'none';
@@ -9625,6 +9691,7 @@ function renderStockCards() {
       headEl.innerText = '🔍 Search Results';
     }
   } else {
+    if (topChromeEl) topChromeEl.style.display = '';
     if (triggerRow) triggerRow.style.display = '';
     if (dashEl) {
       dashEl.style.display = '';
@@ -9638,15 +9705,24 @@ function renderStockCards() {
   const canEdit = hasPerm('canEdit');
   const canDelete = hasPerm('canDelete');
 
-  const isLowAlertTab = (activeStockOption === 'LOW_ALERT');
-  const isDuplicatesTab = (activeStockOption === 'DUPLICATES');
+  const isLowAlertFilter = (stockStatusFilter === 'LOW_ALERT');
+  const isDuplicatesFilter = (stockStatusFilter === 'DUPLICATES');
   const dupMeta = getStockDuplicateMeta();
 
-  const scopedItems = isSearching
+  let scopedItems = isSearching
     ? stockData
-    : (isDuplicatesTab
-        ? getDuplicateStockItems()
-        : stockData.filter(item => isLowAlertTab ? isStockItemLow(item) : (item.cat || 'Others') === activeStockOption));
+    : (activeStockOption === 'ALL_CATS'
+        ? stockData
+        : stockData.filter(item => (item.cat || 'Others') === activeStockOption));
+
+  if (!isSearching) {
+    if (isLowAlertFilter) {
+      scopedItems = scopedItems.filter(isStockItemLow);
+    } else if (isDuplicatesFilter) {
+      scopedItems = scopedItems.filter(item => dupMeta.dupByIdx.has(stockData.indexOf(item)));
+    }
+  }
+
   const filtered = scopedItems.filter(item =>
     !query ||
     (item.name || '').toLowerCase().includes(query) ||
@@ -9654,7 +9730,14 @@ function renderStockCards() {
     (item.barcode || '').toLowerCase().includes(query) ||
     (item.cat || '').toLowerCase().includes(query)
   );
-  if (isDuplicatesTab) {
+  if (isSearching) {
+    filtered.sort((a, b) => {
+      const sa = stockSearchRelevanceScore(a, query);
+      const sb = stockSearchRelevanceScore(b, query);
+      if (sa !== sb) return sa - sb;
+      return compareStockItems(a, b);
+    });
+  } else if (isDuplicatesFilter) {
     filtered.sort((a, b) => {
       const ia = stockData.indexOf(a), ib = stockData.indexOf(b);
       const ma = dupMeta.dupByIdx.get(ia), mb = dupMeta.dupByIdx.get(ib);
@@ -9665,15 +9748,16 @@ function renderStockCards() {
     filtered.sort(compareStockItems);
   }
 
+  const catLabel = (activeStockOption === 'ALL_CATS') ? 'All Categories' : activeStockOption;
   if (headEl && isSearching) {
-    headEl.innerText = `🔍 Search Results (${filtered.length} found)`;
+    headEl.innerText = `🔍 Search (${filtered.length})`;
   } else if (headEl && !isSearching) {
-    if (isDuplicatesTab) {
-      headEl.innerText = `👯 Duplicate Items (${filtered.length} items • ${dupMeta.dupGroupCount} groups)`;
-    } else if (isLowAlertTab) {
-      headEl.innerText = `⚠️ Low Alert Items (${filtered.length} found)`;
+    if (isDuplicatesFilter) {
+      headEl.innerText = `👯 ${catLabel} • Dup (${filtered.length})`;
+    } else if (isLowAlertFilter) {
+      headEl.innerText = `⚠️ ${catLabel} • Low (${filtered.length})`;
     } else {
-      headEl.innerText = `📦 ${activeStockOption} (${filtered.length} items)`;
+      headEl.innerText = `📦 ${catLabel} (${filtered.length})`;
     }
   }
 
@@ -10659,9 +10743,8 @@ function renderStockDashboard() {
   if (!box) return;
 
   const allItems = Array.isArray(stockData) ? stockData : [];
-  const catSet = new Set(Array.isArray(stockCategoriesConfig) ? stockCategoriesConfig : []);
-  allItems.forEach(it => { if (it && it.cat) catSet.add(String(it.cat).trim()); });
-  const allCats = Array.from(catSet).filter(Boolean);
+  const configuredCats = Array.isArray(stockCategoriesConfig) ? stockCategoriesConfig.map(c => String(c || '').trim()).filter(Boolean) : [];
+  const allCats = Array.from(new Set(configuredCats));
 
   if (stockDashCatFilter !== 'ALL' && !allCats.includes(stockDashCatFilter)) {
     stockDashCatFilter = 'ALL';
