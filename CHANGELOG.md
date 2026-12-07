@@ -1,3 +1,18 @@
+## v153 (2026-12-07)
+- **Firestore Offline Persistence Logging (`app.js`, `sw.js`):**
+  - Confirmed `enablePersistence({ synchronizeTabs: true })` runs right after `firebase.firestore()` so offline entries stay saved locally and sync when back online.
+  - Replaced the silent `.catch(() => {})` with a console warning that shows the error code, so a failed persistence setup (multiple tabs, unsupported browser) is no longer hidden.
+
+## v152 (2026-12-07)
+- **Easy Section Bar Slide Scrolling (`styles.css`, `app.js`):**
+  - Removed sticky `scroll-snap` resistance on `#mainNavTabBar`, added smooth momentum horizontal touch scrolling + pointer drag scrolling, and tuned page swipe thresholds for effortless one-thumb sliding across sections.
+- **Hide All Dashboards from Staff Unless Owner Permits (`index.html`, `app.js`):**
+  - Added **📊 View Dashboards & Totals** (`perm_dashboards`, default **OFF**) in **Staff → Add / Edit Staff**. Unless explicitly enabled by the Owner, all dashboards (**Khata Totals**, **Stock Analytics**, **Service Dashboard**, **Cashbook Hero & Profit Report**, **Staff Summary**, and **Finance Dashboards**) remain hidden on Staff logins.
+- **Permanent Order Deletion (`app.js`):**
+  - Added persistent deleted-order ID tracking (`st_deleted_order_ids_v1`) + sync-base tombstones so deleted Order Book records are purged from cloud sync and never reappear.
+- **Staff & Owner Photo Persistence Across All Sections (`app.js`, `features-v76.js`, `features-v79.js`, `features-v96.js`):**
+  - Fixed photo retention in `mergeRecords()` / `mergeChildren()` and `features-v76.js` so attached photos across **Order**, **Service**, **Tc Service**, **Khata**, **Stock**, **Cashbook**, **Phone Bill**, and **Staff** are never wiped by background cloud sync or overwritten after saving, and standardized lightweight HD compression (`540px`) so cloud sync never drops photos.
+
 ## v151 (2026-12-07)
 - **Category-Specific Low Alert & Duplicates Filter + Instant Stock Search Clear (`index.html`, `app.js`, `features-v74.js`, `styles.css`, `sw.js`):**
   - Separated **⚠️ Low Alert** and **👯 Duplicates** into a dedicated filter dropdown (`#stockQuickStatusSelect`) right next to the **📂 Category** dropdown (`#stockQuickCatSelect`), so selecting a category (e.g. *Display Combo*) with **⚠️ Low Alert** shows low-stock items exclusively within that category (or across all categories when *All Categories* is selected).

@@ -29,6 +29,8 @@
   </script>
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192x192.png">
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1670,6 +1672,7 @@
       </div>
     </div>
     <div id="fullAccessStockOutBox" style="display:none; background:var(--input-bg); border:1px solid var(--border-line); border-radius:12px; padding:10px; margin-bottom:10px;">
+      <label class="perm-chk-item" style="margin-bottom:6px;"><input type="checkbox" id="perm_dashboards_full" onchange="var el=document.getElementById('perm_dashboards'); if(el) el.checked=this.checked;"> 📊 View Dashboards &amp; Totals</label>
       <label class="perm-chk-item"><input type="checkbox" id="perm_stockOut_full" onchange="var el=document.getElementById('perm_stockOut'); if(el) el.checked=this.checked;"> 📤 Allow Staff to Stock Out (- Out)</label>
     </div>
 

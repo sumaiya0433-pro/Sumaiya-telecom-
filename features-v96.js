@@ -601,7 +601,7 @@
       });
     }
     // 2. Heavy photos in jobs
-    const heavyJobs = (jobsData || []).filter(j => typeof j.photo === 'string' && j.photo.length > 140000);
+    const heavyJobs = (jobsData || []).filter(j => typeof j.photo === 'string' && j.photo.length > 350000);
     if (heavyJobs.length > 0) {
       issues.push({
         sev: 'warn',
@@ -737,7 +737,7 @@
     // 3. Compress heavy photos (>140KB) in jobsData to free LocalStorage
     for (let i = 0; i < (jobsData || []).length; i++) {
       const j = jobsData[i];
-      if (j && typeof j.photo === 'string' && j.photo.startsWith('data:image/') && j.photo.length > 140000) {
+      if (j && typeof j.photo === 'string' && j.photo.startsWith('data:image/') && j.photo.length > 350000) {
         const smaller = await compressDataUrl(j.photo, 420, 0.55);
         if (smaller.length < j.photo.length) {
           j.photo = smaller;

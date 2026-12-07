@@ -659,23 +659,30 @@
 
 body { -webkit-tap-highlight-color: transparent; }
 
-/* Tabs: horizontal swipe with snapping, no clipped labels */
+/* Tabs: smooth, effortless horizontal slide scrolling without sticky snap resistance */
 .tab-bar {
   display: flex;
+  flex-wrap: nowrap;
   overflow-x: auto;
-  scroll-snap-type: x proximity;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
-  gap: 4px;
-  padding: 4px;
+  gap: 6px;
+  padding: 5px 6px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
+.tab-bar:active { cursor: grabbing; }
 .tab-bar::-webkit-scrollbar { display: none; }
 .tab-btn {
-  min-height: var(--tap-min);
-  min-width: 96px;
+  min-height: 40px;
+  min-width: 78px;
+  padding: 7px 11px;
   flex: 0 0 auto;
-  scroll-snap-align: start;
-  font-size: 13px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 

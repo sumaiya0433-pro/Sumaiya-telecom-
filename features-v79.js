@@ -10,12 +10,12 @@
         const img = new Image();
         img.onerror = reject;
         img.onload = () => {
-          const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+          const scale = Math.min(1, 540 / Math.max(img.width, img.height));
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.7));
+          resolve(canvas.toDataURL('image/jpeg', 0.62));
         };
         img.src = reader.result;
       };

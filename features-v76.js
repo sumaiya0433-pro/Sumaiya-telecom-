@@ -316,8 +316,14 @@ function ensureNoteFormPhotoRow() {
       if (rec) {
         const finalPhoto = isOrder
           ? (typeof pendingOrderPhoto !== 'undefined' && pendingOrderPhoto !== null ? pendingOrderPhoto : (rec.photo || ''))
-          : noteFormPhoto;
-        if (finalPhoto) rec.photo = finalPhoto; else delete rec.photo;
+          : (noteFormPhoto || rec.photo || '');
+        if (finalPhoto) {
+          rec.photo = finalPhoto;
+          delete rec.photoRemoved;
+        } else if ((isOrder && pendingOrderPhoto === '') || (!isOrder && noteFormPhoto === '' && rec.photoRemoved)) {
+          delete rec.photo;
+          rec.photoRemoved = true;
+        }
         if (isOrder) {
           const sup = supplierId ? (partiesData || []).find(p => p.id === supplierId && p.type === 'SUPPLIER') : null;
           if (sup) { rec.supplierId = sup.id; rec.supplierName = sup.name || 'Supplier'; }
@@ -325,6 +331,7 @@ function ensureNoteFormPhotoRow() {
         }
         saveNotesData();
         if (isOrder) { syncSupplierCollect(rec, 'ORDER'); sweepSupplierCollects(); }
+        if (typeof renderNotePane === 'function') renderNotePane();
       }
     }
     return r;

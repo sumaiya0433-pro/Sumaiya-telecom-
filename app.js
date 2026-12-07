@@ -25,7 +25,11 @@ try {
   // keep the user signed in across tab close / browser back / reopen
   try { fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {}); } catch (e) {}
   fbDb = firebase.firestore();
-  fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  // Offline persistence: offline ki gayi entries local cache mein save rahengi aur online aane par sync hongi.
+  // failed-precondition = multiple tabs (synchronizeTabs ke bawajood), unimplemented = browser support nahi.
+  fbDb.enablePersistence({ synchronizeTabs: true }).catch((e) => {
+    console.warn('Firestore offline persistence not enabled:', e && e.code, e && e.message);
+  });
 } catch (err) {
   console.error("Firebase init error:", err);
 }
@@ -255,6 +259,38 @@ function canSelectStockForSale() {
   if (currentRoleContext.accessMode === 'FULL') return true;
   const p = currentRoleContext.permissions || {};
   return !!(p.selectStock || (p.stock && p.canEdit));
+}
+function canViewDashboards() {
+  if (!currentRoleContext || !currentRoleContext.isStaff) return true;
+  const p = currentRoleContext.permissions || {};
+  return p.dashboards === true;
+}
+function applyDashboardVisibility() {
+  const showDash = canViewDashboards();
+  const khDash = document.getElementById('khataTopDashboard');
+  if (khDash) khDash.style.display = showDash ? '' : 'none';
+
+  const stkDash = document.getElementById('stockDashboard');
+  if (stkDash && !showDash) stkDash.style.display = 'none';
+  const stkDashBtn = document.querySelector('#stockTriggerRow .stk-section-toggle');
+  if (stkDashBtn) stkDashBtn.style.display = showDash ? '' : 'none';
+
+  const cbHero = document.querySelector('#paneCash .cb-hero-wrapper');
+  if (cbHero) cbHero.style.display = showDash ? '' : 'none';
+  const cbProfit = document.getElementById('dailyProfitDash');
+  if (cbProfit && !showDash) cbProfit.style.display = 'none';
+
+  const stfHero = document.querySelector('#paneStaff .staff-summary-hero');
+  if (stfHero) stfHero.style.display = showDash ? '' : 'none';
+
+  ['financeLoanDash', 'financeInvestDash', 'financeExpenseDash'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = showDash ? '' : 'none';
+  });
+
+  if (!showDash && typeof jobCatView !== 'undefined' && jobCatView === 'DASHBOARD') {
+    jobCatView = 'PICKUP';
+  }
 }
 
 // =========================================================
@@ -1297,6 +1333,7 @@ function applyRolePermissionsToUI() {
   const filter=document.querySelector('#paneStaff .filter-chips'); if(filter) filter.style.display=attOnly?'none':'';
   const addRow=document.getElementById('btnAddStaffMain'); if(addRow && addRow.parentElement) addRow.parentElement.style.display=attOnly?'none':'flex';
 
+  applyDashboardVisibility();
   renderMainNavBar();
 }
 
@@ -1321,6 +1358,7 @@ function applyAllLoadedStateToUI() {
   }
   renderRecycleBinList();
   refreshDashboard();
+  applyDashboardVisibility();
 }
 
 const SNAPSHOT_ARRAY_KEYS = ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'orders', 'staff', 'recycleBin'];
@@ -1529,7 +1567,12 @@ function _applyCloudSnapshotInner(d) {
   if (Array.isArray(d.cash)) { cashData = d.cash; localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); }
   if (Array.isArray(d.parties)) { partiesData = d.parties; localStorage.setItem(userKey('st_parties_ios_v3'), JSON.stringify(partiesData)); }
   if (Array.isArray(d.phoneDeals)) { phoneDealsData = d.phoneDeals; localStorage.setItem(userKey('st_phonedeals_v1'), JSON.stringify(phoneDealsData)); }
-  if (Array.isArray(d.orders)) { notesData.orders = d.orders.filter(o => o && o.id); localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData)); }
+  if (Array.isArray(d.orders)) {
+    let delOrd = new Set();
+    try { delOrd = new Set(JSON.parse(localStorage.getItem(userKey('st_deleted_order_ids_v1')) || '[]').map(String)); } catch (e) {}
+    notesData.orders = d.orders.filter(o => o && o.id && !delOrd.has(String(o.id)));
+    localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
+  }
   if (Array.isArray(d.staff)) {
     staffData = d.staff;
     localStorage.setItem(userKey('st_staff_ios_v3'), JSON.stringify(staffData));
@@ -1768,7 +1811,12 @@ function mergeChildren(cc, lc, bc, me) {
     if (!validRec(c)) { out.push(c); return; }
     const l = lById.get(c.id);
     if (!l) { if (bc[c.id]) return; out.push(c); return; }            // deleted on this device -> drop
-    out.push((bc[c.id] && hashStr(stableStr(l)) !== bc[c.id]) ? l : c); // edited here -> local wins
+    const chosenChild = (bc[c.id] && hashStr(stableStr(l)) !== bc[c.id]) ? { ...l } : { ...c };
+    if (!chosenChild.photo && !chosenChild.photoRemoved) {
+      if (l.photo) chosenChild.photo = l.photo;
+      else if (c.photo) chosenChild.photo = c.photo;
+    }
+    out.push(chosenChild);
   });
   lc.forEach(l => { if (!validRec(l) || cById.has(l.id) || bc[l.id]) return; out.push(stampNew(l, me)); }); // brand-new here
   return out;
@@ -1785,6 +1833,14 @@ function mergeRecords(field, base, local, cloud, me) {
     if (!l) { if (b) return; out.push(c); return; }                   // deleted on this device -> drop
     const localChanged = !!b && hashItem(l, childField) !== b.h;
     const res = localChanged ? { ...l } : { ...c };
+    if (!res.photo && !res.photoRemoved) {
+      if (l.photo) res.photo = l.photo;
+      else if (c.photo) res.photo = c.photo;
+    }
+    if (!res.billPhoto && !res.photoRemoved) {
+      if (l.billPhoto) res.billPhoto = l.billPhoto;
+      else if (c.billPhoto) res.billPhoto = c.billPhoto;
+    }
     if (childField) res[childField] = mergeChildren(Array.isArray(c[childField]) ? c[childField] : [], Array.isArray(l[childField]) ? l[childField] : [], b && b.c, me);
     out.push(res);
   });
@@ -1925,6 +1981,17 @@ async function runCloudSync(force) {
               const pSet = new Set(purgeIds);
               if (Array.isArray(cloud)) cloud = cloud.filter(x => !(x && pSet.has(x.id)));
               local = (local || []).filter(x => !(x && pSet.has(x.id)));
+            }
+            let delOrderSet = null;
+            if (mod.field === 'orders') {
+              try {
+                const rawDel = JSON.parse(localStorage.getItem(userKey('st_deleted_order_ids_v1')) || '[]');
+                if (Array.isArray(rawDel) && rawDel.length) delOrderSet = new Set(rawDel.map(String));
+              } catch (e) {}
+              if (delOrderSet) {
+                if (Array.isArray(cloud)) cloud = cloud.filter(x => !(x && delOrderSet.has(String(x.id))));
+                local = (local || []).filter(x => !(x && delOrderSet.has(String(x.id))));
+              }
             }
             let m;
             if (cloud === null) m = local.slice();                    // first save of this module
@@ -3688,8 +3755,9 @@ function renderStaffPermGrid(current) {
   grid.innerHTML = shown.length
     ? shown.map(o => `<label class="perm-chk-item"><input type="checkbox" id="perm_${o.id}" ${cur[o.id] ? 'checked' : ''}> ${STAFF_PERM_MODULE_LABELS[o.id]}</label>`).join('')
     : `<div style="font-size:11px; color:#ff9f0a;">The owner has not enabled any modules yet.</div>`;
-  // v87 + v147: extra staff permissions (saved through the same grid reader)
+  // v87 + v147 + v152: extra staff permissions (saved through the same grid reader)
   const extraPerms = [
+    ['dashboards', '📊 View Dashboards & Totals'],
     ['stockOut', '📤 Direct Stock Out (- Out in Stock Tab)'],
     ['selectStock', '📦 Select Stock on Sale (Cashbook / Service / Order / Khata)'],
     ['logout', '🚪 Logout on their phone']
@@ -3708,6 +3776,8 @@ function readStaffPermGrid(base) {
     perms[k] = !!(el && el.checked);
   });
   if (selectedAccessMode === 'FULL') {
+    const fullDash = document.getElementById('perm_dashboards_full');
+    if (fullDash) perms.dashboards = !!fullDash.checked;
     const fullSo = document.getElementById('perm_stockOut_full');
     if (fullSo) perms.stockOut = !!fullSo.checked;
   }
@@ -4629,7 +4699,7 @@ async function handleOrderPhotoFile(input) {
   try {
     const raw = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
     const img = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = raw; });
-    const scale = Math.min(1, 1100 / Math.max(img.width, img.height));
+    const scale = Math.min(1, 540 / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
     const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     pendingOrderPhoto = canvas.toDataURL('image/jpeg', 0.76);
@@ -4861,7 +4931,7 @@ function saveNoteForm() {
       offlineAmount: paymentMode === 'SPLIT' ? offlineAmount : 0,
       status,
       cat,
-      ...(pendingOrderPhoto !== null ? { photo: pendingOrderPhoto || '' } : {})
+      ...(pendingOrderPhoto !== null ? { photo: pendingOrderPhoto || '', photoRemoved: !pendingOrderPhoto } : {})
     };
 
     let savedOrder = null;
@@ -4925,6 +4995,20 @@ function deleteNoteItem(id, ev) {
   const label = noteSubTab === 'ORDERS' ? (n.custName || n.items || 'Order') : (n.title || 'Note');
   if (!window.confirm(`⚠️ Delete "${label}"?\n\nKya aap waqai is ${isOrderAction ? 'Order' : 'Note'} ko delete karna chahte hain?`)) return;
   if (noteSubTab === 'ORDERS') {
+    try {
+      const delKey = userKey('st_deleted_order_ids_v1');
+      const prevDel = JSON.parse(localStorage.getItem(delKey) || '[]');
+      const nextDel = Array.from(new Set([...(Array.isArray(prevDel) ? prevDel : []), String(id)])).slice(-2000);
+      localStorage.setItem(delKey, JSON.stringify(nextDel));
+    } catch (e) {}
+    try {
+      const ordMod = SHOP_MODULES.find(m => m.field === 'orders');
+      if (ordMod) {
+        const b = loadSyncBase(ordMod) || {};
+        if (!b[id]) b[id] = { h: 'deleted', c: {} };
+        saveSyncBase(ordMod, b);
+      }
+    } catch (e) {}
     if (n.cashTxId) removeCashEntry(n.cashTxId);
     if (n.dueCashTxId) removeCashEntry(n.dueCashTxId);
     if (n.cashTxId || n.dueCashTxId) { safeSave('st_cash_ios_v3', cashData); renderCashCards(); }
@@ -5911,13 +5995,13 @@ function handleCalcBillPhoto(input) {
     img.src = e.target.result;
     img.onload = function() {
       const canvas = document.createElement('canvas');
-      const maxDim = 650;
+      const maxDim = 540;
       let width = img.width, height = img.height;
       if (width > height && width > maxDim) { height = Math.round((height * maxDim) / width); width = maxDim; }
       else if (height > maxDim) { width = Math.round((width * maxDim) / height); height = maxDim; }
       canvas.width = width; canvas.height = height;
       canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-      calcBillPhoto = canvas.toDataURL('image/jpeg', 0.65);
+      calcBillPhoto = canvas.toDataURL('image/jpeg', 0.62);
       document.getElementById('calcBillThumb').src = calcBillPhoto;
       document.getElementById('calcBillPreviewRow').style.display = 'flex';
     };
@@ -6512,6 +6596,9 @@ function selectStaffAccessMode(mode) {
   const fullBox = document.getElementById('fullAccessStockOutBox');
   if (fullBox) {
     fullBox.style.display = (mode === 'FULL') ? 'block' : 'none';
+    const limDash = document.getElementById('perm_dashboards');
+    const fullDash = document.getElementById('perm_dashboards_full');
+    if (limDash && fullDash) fullDash.checked = !!limDash.checked;
     const limChk = document.getElementById('perm_stockOut');
     const fullChk = document.getElementById('perm_stockOut_full');
     if (limChk && fullChk) fullChk.checked = !!limChk.checked;
@@ -6534,6 +6621,8 @@ function openAddStaffModal() {
   renderStaffPermGrid({ jobs: true, stock: true });
   ['canAdd', 'canEdit'].forEach(k => { document.getElementById('perm_' + k).checked = true; });
   document.getElementById('perm_canPayAdv').checked = false;
+  if (document.getElementById('perm_dashboards')) document.getElementById('perm_dashboards').checked = false;
+  if (document.getElementById('perm_dashboards_full')) document.getElementById('perm_dashboards_full').checked = false;
   if (document.getElementById('perm_stockOut')) document.getElementById('perm_stockOut').checked = false;
   if (document.getElementById('perm_stockOut_full')) document.getElementById('perm_stockOut_full').checked = false;
   document.getElementById('staffFormModal').style.display = 'flex';
@@ -6557,6 +6646,8 @@ function openEditActiveStaff() {
   const p = st.permissions || {};
   renderStaffPermGrid(p);
   ['canAdd', 'canEdit', 'canPayAdv'].forEach(k => { document.getElementById('perm_' + k).checked = !!p[k]; });
+  if (document.getElementById('perm_dashboards')) document.getElementById('perm_dashboards').checked = !!p.dashboards;
+  if (document.getElementById('perm_dashboards_full')) document.getElementById('perm_dashboards_full').checked = !!p.dashboards;
   if (document.getElementById('perm_stockOut')) document.getElementById('perm_stockOut').checked = !!p.stockOut;
   if (document.getElementById('perm_stockOut_full')) document.getElementById('perm_stockOut_full').checked = !!p.stockOut;
   document.getElementById('staffFormModal').style.display = 'flex';
@@ -7685,13 +7776,13 @@ function handleLedgerEntryPhoto(input) {
     img.src = e.target.result;
     img.onload = function() {
       const canvas = document.createElement('canvas');
-      const maxDim = 650;
+      const maxDim = 540;
       let width = img.width, height = img.height;
       if (width > height && width > maxDim) { height = Math.round((height * maxDim) / width); width = maxDim; }
       else if (height > maxDim) { width = Math.round((width * maxDim) / height); height = maxDim; }
       canvas.width = width; canvas.height = height;
       canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-      pendingLedgerEntryPhoto = canvas.toDataURL('image/jpeg', 0.65);
+      pendingLedgerEntryPhoto = canvas.toDataURL('image/jpeg', 0.62);
       document.getElementById('entPhotoThumb').src = pendingLedgerEntryPhoto;
       document.getElementById('entPhotoPreviewRow').style.display = 'flex';
     };
@@ -9272,7 +9363,7 @@ function renderJobListInto(boxId, tc) {
   rows.sort((a, b) => chronoCompareDesc(a.job, b.job));
 
   if (bar) {
-    const dashChip = !tc
+    const dashChip = (!tc && canViewDashboards())
       ? `<button type="button" class="chip-btn${activeCat === 'DASHBOARD' ? ' active' : ''}" onclick="setJobCatView('DASHBOARD', false)">📊 Dashboard</button>`
       : '';
     bar.innerHTML = cats.map(c =>
@@ -9280,7 +9371,7 @@ function renderJobListInto(boxId, tc) {
     ).join('') + dashChip + (tc ? '' : jobQuickChipsHtml());
   }
 
-  if (!tc && activeCat === 'DASHBOARD') {
+  if (!tc && activeCat === 'DASHBOARD' && canViewDashboards()) {
     const allSvcJobs = jobsData.filter(j => !isTcJob(j));
     const isAllMonths = !svcDashMonth;
     const svcJobs = isAllMonths
@@ -9963,13 +10054,13 @@ function handleImageFile(input, context) {
     img.src = e.target.result;
     img.onload = function() {
       const canvas = document.createElement('canvas');
-      const maxDim = 600;
+      const maxDim = 540;
       let width = img.width, height = img.height;
       if (width > height && width > maxDim) { height = Math.round((height * maxDim) / width); width = maxDim; }
       else if (height > maxDim) { width = Math.round((width * maxDim) / height); height = maxDim; }
       canvas.width = width; canvas.height = height;
       canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-      const res = canvas.toDataURL('image/jpeg', 0.65);
+      const res = canvas.toDataURL('image/jpeg', 0.62);
       if (context === 'tc') { pendingTcPhoto = res; const p = document.getElementById('tcPreviewImg'); p.src = res; p.style.display = 'block'; }
       else if (context === 'editJob') { pendingEditJobPhoto = res; const p = document.getElementById('ed_jPhotoPreview'); if (p) { p.src = res; p.style.display = 'block'; } }
       else if (context === 'job') { pendingJobPhoto = res; const p = document.getElementById('jPreviewImg'); p.src = res; p.style.display = 'block'; }
@@ -10619,8 +10710,11 @@ function genId(prefix) {
 }
 function isSafeId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(id); }
 function safePhotoSrc(src) {
-  const s = String(src || '');
-  return (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+\/=]+$/i.test(s) || /^https:\/\//i.test(s) || /^blob:/i.test(s)) ? s : '';
+  const s = String(src || '').trim();
+  if (!s) return '';
+  if (/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+\/=\s]+$/i.test(s)) return s.replace(/\s+/g, '');
+  if (/^https?:\/\//i.test(s) || /^blob:/i.test(s)) return s;
+  return '';
 }
 // Make every record id safe for inline handlers & unique (protects against tampered backups / cloud data)
 function sanitizeRecordIds(arr) {
@@ -10741,6 +10835,11 @@ function onStockDashCatChange(val) {
 function renderStockDashboard() {
   const box = document.getElementById('stockDashboard');
   if (!box) return;
+  if (!canViewDashboards()) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
 
   const allItems = Array.isArray(stockData) ? stockData : [];
   const configuredCats = Array.isArray(stockCategoriesConfig) ? stockCategoriesConfig.map(c => String(c || '').trim()).filter(Boolean) : [];
@@ -11272,13 +11371,13 @@ document.addEventListener('click', function(ev) {
      scrollers, open popups, touches starting within 24px of an edge.
 ============================================================ */
 (function setupNavSwipe() {
-  const SWIPE_MIN_X = 48;     // snappy flick distance for mobile screens (OnePlus 15)
-  const SWIPE_MAX_Y = 95;     // forgiving vertical drift while sliding with one thumb
-  const SWIPE_MAX_MS = 850;
-  const EDGE_ZONE = 26;       // preserve OxygenOS / Android system edge-back gesture
-  const WHEEL_MIN_X = 40;
-  const WHEEL_COOLDOWN = 650;
-  const DRAG_START_PX = 7;
+  const SWIPE_MIN_X = 36;     // easy, effortless horizontal flick distance
+  const SWIPE_MAX_Y = 110;    // forgiving vertical drift while sliding with one thumb
+  const SWIPE_MAX_MS = 950;
+  const EDGE_ZONE = 22;       // preserve Android system edge-back gesture
+  const WHEEL_MIN_X = 30;
+  const WHEEL_COOLDOWN = 500;
+  const DRAG_START_PX = 5;
   const DRAG_MAX_PX = 128;
   const SPRING_EASE = 'cubic-bezier(.22,1,.36,1)';
 
@@ -11603,6 +11702,31 @@ function navLabelFor(opt) {
   const p = plain(opt.label);
   return (p === plain(def.label) || p === 'job sheets') ? def.label : opt.label;
 }
+
+// Enable effortless drag-to-slide scrolling on #mainNavTabBar
+(function enableNavBarDragScroll() {
+  if (typeof document === 'undefined') return;
+  let down = false, startX = 0, startScroll = 0, dragged = false;
+  document.addEventListener('mousedown', e => {
+    const bar = e.target && e.target.closest ? e.target.closest('#mainNavTabBar') : null;
+    if (!bar) return;
+    down = true; dragged = false; startX = e.pageX; startScroll = bar.scrollLeft;
+  });
+  document.addEventListener('mousemove', e => {
+    if (!down) return;
+    const bar = document.getElementById('mainNavTabBar');
+    if (!bar) return;
+    const dx = e.pageX - startX;
+    if (Math.abs(dx) > 4) dragged = true;
+    if (dragged) bar.scrollLeft = startScroll - dx;
+  });
+  document.addEventListener('mouseup', () => { down = false; });
+  document.addEventListener('click', e => {
+    if (dragged && e.target && e.target.closest && e.target.closest('#mainNavTabBar')) {
+      e.preventDefault(); e.stopPropagation(); dragged = false;
+    }
+  }, true);
+})();
 
 // Auto-scroll the nav bar horizontally so the active tab is always visible
 function scrollNavTabIntoView(tabId) {
