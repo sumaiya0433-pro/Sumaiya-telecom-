@@ -1518,12 +1518,22 @@ function buildMergedSnapshot(d) {
 function applyCloudSnapshotData(d, mode) {
   const err = validateSnapshot(d);
   if (err) { showToast('❌ Restore failed: ' + err); return false; }
-  // Keep a copy of the current data before changing anything, so a restore can be undone
+  // Keep a copy of the current data before changing anything, so a restore can be undone.
+  // The old copy is removed first so its space is free for the new one (browser storage is small).
   try {
-    localStorage.setItem(userKey('st_pre_restore_backup_v1'), JSON.stringify(buildFullDataSnapshot()));
+    const snapText = JSON.stringify(buildFullDataSnapshot());
+    try { localStorage.removeItem(userKey('st_pre_restore_backup_v1')); } catch (e) {}
+    localStorage.setItem(userKey('st_pre_restore_backup_v1'), snapText);
   } catch (e) {
-    showToast('❌ Restore was stopped because a backup of the current data could not be created.');
-    return false;
+    // Browser storage is full: save a downloadable copy instead, and continue only if the owner confirms.
+    try { _bkDownload(JSON.stringify(buildFullDataSnapshot(), null, 2), _bkFileName()); } catch (e2) {}
+    const proceed = window.confirm(
+      'The automatic restore point could not be saved in browser storage (storage is full).\n\n' +
+      'A backup file of your current data has been downloaded.\n\nContinue with the restore?'
+    );
+    if (!proceed) { showToast('Restore cancelled. Your current data is unchanged.'); return false; }
+    try { localStorage.removeItem(userKey('st_pre_restore_backup_v1')); } catch (e3) {}
+    lastRestoreSummary = lastRestoreSummary || '';
   }
   if (mode === 'replace') {
     lastRestoreSummary = 'Previous data restored.';

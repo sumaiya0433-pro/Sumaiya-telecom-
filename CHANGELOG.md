@@ -1,3 +1,6 @@
+## v158 (2026-12-07)
+- **Restore Fix (`app.js`):** Restore was blocked with "a backup of the current data could not be created" when browser storage was full (the app stores photos inside local storage). The old restore point is now removed before the new one is saved, which frees space. If storage is still full, a backup file of the current data is downloaded and the owner is asked to confirm before the restore continues. Cancelling leaves current data unchanged.
+
 ## v157 (2026-12-07)
 - **Staff Edit Fix (`features-v79.js`):** Clicking ⚙️ Edit in Staff Details did nothing for the owner. The staff permission grid wrapper called an undefined `byId()` helper, which threw a ReferenceError before the edit form opened. Replaced with `document.getElementById()`. Saving staff permissions (including the Logout permission) also works again.
 
