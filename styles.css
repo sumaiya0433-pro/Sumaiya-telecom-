@@ -874,7 +874,7 @@ body[data-theme="transparent"] .auth-switch-btn.active { color:#000; }
 
 
 /* ===== Staff edit form must open ABOVE the staff detail popup ===== */
-#staffFormModal { z-index: 1000; }
+#staffFormModal { z-index: 1100; }
 
 /* ===== Staff profile photo ===== */
 .staff-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
