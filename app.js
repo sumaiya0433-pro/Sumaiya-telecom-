@@ -6650,43 +6650,29 @@ function openAddStaffModal() {
   document.getElementById('staffFormModal').style.display = 'flex';
 }
 
-function openEditActiveStaff(staffIdOverride) {
+function openEditActiveStaff() {
   if (isAttendanceOnlyStaff()) return showToast('Read-only access: owner permission required.');
-  const targetId = staffIdOverride || activeStaffId;
-  const st = (staffData || []).find(x => String(x.id) === String(targetId));
-  if (!st) return showToast('Staff record not found. Please reopen staff card.');
-  activeStaffId = st.id;
-
-  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
-  const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
-
-  setVal('sfEditId', st.id);
-  const titleEl = document.getElementById('staffFormModalTitle');
-  if (titleEl) titleEl.innerText = 'Edit Staff & Permissions';
-  setVal('sfName', st.name || '');
-  setVal('sfEmail', st.email || '');
-  setVal('sfPhone', st.phone || '');
-  setVal('sfStartDate', st.startDate || getTodayString());
-  setVal('sfRate', st.rate || '');
-  pendingStaffPhoto = (typeof safePhotoSrc === 'function' && safePhotoSrc(st.photo)) ? st.photo : '';
-  if (typeof setStaffPhotoPreview === 'function') setStaffPhotoPreview(pendingStaffPhoto);
-  const delBtn = document.getElementById('btnDeleteStaffInside');
-  if (delBtn) delBtn.style.display = 'block';
-  if (typeof selectSalaryType === 'function') selectSalaryType(st.salaryType || 'DAILY');
-  if (typeof selectStaffAccessMode === 'function') selectStaffAccessMode(st.accessMode || 'LIMITED');
+  const st = staffData.find(x => x.id === activeStaffId);
+  if (!st) return;
+  document.getElementById('sfEditId').value = st.id;
+  document.getElementById('staffFormModalTitle').innerText = 'Edit Staff & Permissions';
+  document.getElementById('sfName').value = st.name;
+  document.getElementById('sfEmail').value = st.email || '';
+  document.getElementById('sfPhone').value = st.phone || '';
+  document.getElementById('sfStartDate').value = st.startDate || getTodayString();
+  document.getElementById('sfRate').value = st.rate || '';
+  pendingStaffPhoto = safePhotoSrc(st.photo) ? st.photo : ''; setStaffPhotoPreview(pendingStaffPhoto);
+  document.getElementById('btnDeleteStaffInside').style.display = 'block';
+  selectSalaryType(st.salaryType || 'DAILY');
+  selectStaffAccessMode(st.accessMode || 'LIMITED');
   const p = st.permissions || {};
-  if (typeof renderStaffPermGrid === 'function') renderStaffPermGrid(p);
-  ['canAdd', 'canEdit', 'canPayAdv'].forEach(k => setChk('perm_' + k, p[k]));
-  setChk('perm_dashboards', p.dashboards);
-  setChk('perm_dashboards_full', p.dashboards);
-  setChk('perm_stockOut', p.stockOut);
-  setChk('perm_stockOut_full', p.stockOut);
-
-  const modal = document.getElementById('staffFormModal');
-  if (modal) {
-    modal.style.zIndex = '1100';
-    modal.style.display = 'flex';
-  }
+  renderStaffPermGrid(p);
+  ['canAdd', 'canEdit', 'canPayAdv'].forEach(k => { document.getElementById('perm_' + k).checked = !!p[k]; });
+  if (document.getElementById('perm_dashboards')) document.getElementById('perm_dashboards').checked = !!p.dashboards;
+  if (document.getElementById('perm_dashboards_full')) document.getElementById('perm_dashboards_full').checked = !!p.dashboards;
+  if (document.getElementById('perm_stockOut')) document.getElementById('perm_stockOut').checked = !!p.stockOut;
+  if (document.getElementById('perm_stockOut_full')) document.getElementById('perm_stockOut_full').checked = !!p.stockOut;
+  document.getElementById('staffFormModal').style.display = 'flex';
 }
 
 function closeStaffFormModal() { document.getElementById('staffFormModal').style.display = 'none'; }
@@ -6796,16 +6782,14 @@ function deleteActiveStaff() {
 
 function openStaffDetail(staffId) {
   if (currentRoleContext && currentRoleContext.isStaff) return;
-  const st = (staffData || []).find(x => String(x.id) === String(staffId));
+  activeStaffId = staffId;
+  const st = staffData.find(x => x.id === staffId);
   if (!st) return;
-  activeStaffId = st.id;
-  const attInp = document.getElementById('staffAttDateInput');
-  const baseDate = (attInp && attInp.value) ? attInp.value : getTodayString();
+  const baseDate = document.getElementById('staffAttDateInput').value || getTodayString();
   staffCalMonth = baseDate.slice(0, 7);
   staffSelectedCalDate = baseDate;
   refreshStaffDetailModal();
-  const detailModal = document.getElementById('staffDetailModal');
-  if (detailModal) detailModal.style.display = 'flex';
+  document.getElementById('staffDetailModal').style.display = 'flex';
 }
 
 function closeStaffDetailModal() { document.getElementById('staffDetailModal').style.display = 'none'; activeStaffId = null; renderStaffList(); }

@@ -1,3 +1,6 @@
+## v157 (2026-12-07)
+- **Staff Edit Fix (`features-v79.js`):** Clicking ⚙️ Edit in Staff Details did nothing for the owner. The staff permission grid wrapper called an undefined `byId()` helper, which threw a ReferenceError before the edit form opened. Replaced with `document.getElementById()`. Saving staff permissions (including the Logout permission) also works again.
+
 ## v156 (2026-12-07)
 - **Install Reliability (`sw.js`):** Icons are now best-effort in the service worker install. A missing icon file on the server no longer stops the service worker from installing, which was blocking Chrome's "Install" option. Cache bumped to `sumaiya-telecom-v156-offline`.
 

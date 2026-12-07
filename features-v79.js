@@ -5,8 +5,8 @@
   if (typeof oldRenderPermGrid === 'function') {
     window.renderStaffPermGrid = function (current) {
       oldRenderPermGrid(current);
-      const grid = byId('permModulesGrid');
-      if (grid && !byId('perm_logout')) {
+      const grid = document.getElementById('permModulesGrid');
+      if (grid && !document.getElementById('perm_logout')) {
         const label = document.createElement('label');
         label.className = 'perm-chk-item';
         label.innerHTML = '<input type="checkbox" id="perm_logout"> 🚪 Logout';
@@ -19,7 +19,7 @@
   if (typeof oldReadPermGrid === 'function') {
     window.readStaffPermGrid = function (base) {
       const p = oldReadPermGrid(base);
-      const logout = byId('perm_logout');
+      const logout = document.getElementById('perm_logout');
       p.logout = !!(logout && logout.checked);
       return p;
     };
