@@ -1,6 +1,6 @@
 /* Sumaiya Telecom PWA service worker — full offline app shell + reliable static & CDN asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v155-offline';
+const CACHE_VERSION = 'sumaiya-telecom-v156-offline';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,7 +13,10 @@ const APP_SHELL = [
   './features-v91.js',
   './features-v96.js',
   './styles.css',
-  './manifest.json',
+  './manifest.json'
+];
+// Icons are best-effort: a missing icon must never stop the service worker from installing (which blocks PWA install).
+const OPTIONAL_ASSETS = [
   './icons/icon-192x192.png',
   './icons/icon-512x512.png',
   './icons/icon-maskable-192x192.png',
@@ -45,6 +48,10 @@ self.addEventListener('install', event => {
       const response = await fetch(url, { cache: 'no-cache' });
       if (!response.ok) throw new Error('Failed to pre-cache: ' + url);
       await cache.put(url, response);
+    }));
+    await Promise.allSettled(OPTIONAL_ASSETS.map(async url => {
+      const response = await fetch(url, { cache: 'no-cache' });
+      if (response.ok) await cache.put(url, response);
     }));
     // Best-effort CDN pre-cache so PDF export, Firebase & QR tools also work completely offline
     await Promise.allSettled(CDN_PRECACHE.map(async url => {

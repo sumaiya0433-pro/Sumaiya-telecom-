@@ -1,3 +1,6 @@
+## v156 (2026-12-07)
+- **Install Reliability (`sw.js`):** Icons are now best-effort in the service worker install. A missing icon file on the server no longer stops the service worker from installing, which was blocking Chrome's "Install" option. Cache bumped to `sumaiya-telecom-v156-offline`.
+
 ## v155 (2026-12-07)
 - **PWA Install Fix (`manifest.json`, `sw.js`, `icons/`):**
   - Manifest now has a stable `id` and separate `any` and `maskable` icon entries (previously combined as one `"any maskable"` entry).
