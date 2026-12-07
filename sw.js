@@ -1,6 +1,6 @@
 /* Sumaiya Telecom PWA service worker — full offline app shell + reliable static & CDN asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v153b-offline';
+const CACHE_VERSION = 'sumaiya-telecom-v155-offline';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const APP_SHELL = [
   './styles.css',
   './manifest.json',
   './icons/icon-192x192.png',
-  './icons/icon-512x512.png'
+  './icons/icon-512x512.png',
+  './icons/icon-maskable-192x192.png',
+  './icons/icon-maskable-512x512.png'
 ];
 const CDN_PRECACHE = [
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js',

@@ -1,3 +1,21 @@
+## v155 (2026-12-07)
+- **PWA Install Fix (`manifest.json`, `sw.js`, `icons/`):**
+  - Manifest now has a stable `id` and separate `any` and `maskable` icon entries (previously combined as one `"any maskable"` entry).
+  - Added maskable icons (192 and 512) with the logo inside the safe zone, so Android does not crop it.
+  - Service worker precaches the new icons. Cache bumped to `sumaiya-telecom-v155-offline`.
+
+## v154 (2026-12-07)
+- **Staff Dashboard Lock (`app.js`, `styles.css`):**
+  - When **📊 View Dashboards & Totals** is OFF, every dashboard is hidden for staff: Khata totals strip, Stock Dashboard and its button, Cashbook hero and daily profit, Staff summary hero and **📊 Summary** button (Staff Summary modal refuses to open), and Finance loan / investment / expense dashboards.
+  - One gate (`applyDashboardVisibility`) now drives all of them, with a `body.dash-hidden` CSS rule using `!important`. It is re-applied on every refresh and on live permission changes from the owner.
+- **Order Photo Stays Attached (`app.js`, `features-v79.js`):**
+  - Removed the duplicate order-photo handler in `features-v79.js` that competed with the main one. `app.js` is now the single implementation.
+  - The picker resets after each pick, so the same photo can be selected again.
+  - A cloud snapshot no longer overwrites unsynced local orders. Local orders and their photos are merged by ID while local changes are pending.
+  - Owner gets a warning when the orders data nears the cloud document size limit.
+- **Performance (`app.js`):** order and record photos load lazily with async decoding, which reduces scroll and render lag on long lists.
+- **Service worker (`sw.js`):** cache bumped to `sumaiya-telecom-v154-offline`.
+
 ## v153 (2026-12-07)
 - **Firestore Offline Persistence Logging (`app.js`, `sw.js`):**
   - Confirmed `enablePersistence({ synchronizeTabs: true })` runs right after `firebase.firestore()` so offline entries stay saved locally and sync when back online.

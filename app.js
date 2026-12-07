@@ -266,30 +266,25 @@ function canViewDashboards() {
   return p.dashboards === true;
 }
 function applyDashboardVisibility() {
+  // Single gate for every dashboard / totals block. CSS (body.dash-hidden in styles.css) hides them with !important,
+  // and the inline styles below keep the same state for any element re-rendered later.
   const showDash = canViewDashboards();
-  const khDash = document.getElementById('khataTopDashboard');
-  if (khDash) khDash.style.display = showDash ? '' : 'none';
+  if (document.body) document.body.classList.toggle('dash-hidden', !showDash);
 
-  const stkDash = document.getElementById('stockDashboard');
-  if (stkDash && !showDash) stkDash.style.display = 'none';
-  const stkDashBtn = document.querySelector('#stockTriggerRow .stk-section-toggle');
-  if (stkDashBtn) stkDashBtn.style.display = showDash ? '' : 'none';
+  ['khataTopDashboard', 'stockDashboard', 'dailyProfitDash', 'financeLoanDash', 'financeInvestDash', 'financeExpenseDash']
+    .forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = showDash ? '' : 'none';
+    });
 
-  const cbHero = document.querySelector('#paneCash .cb-hero-wrapper');
-  if (cbHero) cbHero.style.display = showDash ? '' : 'none';
-  const cbProfit = document.getElementById('dailyProfitDash');
-  if (cbProfit && !showDash) cbProfit.style.display = 'none';
+  document.querySelectorAll(
+    '#stockTriggerRow .stk-section-toggle[onclick*="stockDashboard"], #paneCash .cb-hero-wrapper, #paneStaff .staff-summary-hero, button[onclick="openStaffSummaryModal()"]'
+  ).forEach(el => { el.style.display = showDash ? '' : 'none'; });
 
-  const stfHero = document.querySelector('#paneStaff .staff-summary-hero');
-  if (stfHero) stfHero.style.display = showDash ? '' : 'none';
-
-  ['financeLoanDash', 'financeInvestDash', 'financeExpenseDash'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = showDash ? '' : 'none';
-  });
-
-  if (!showDash && typeof jobCatView !== 'undefined' && jobCatView === 'DASHBOARD') {
-    jobCatView = 'PICKUP';
+  if (!showDash) {
+    const sm = document.getElementById('staffSummaryModal');
+    if (sm && sm.style.display !== 'none') sm.style.display = 'none';
+    if (typeof jobCatView !== 'undefined' && jobCatView === 'DASHBOARD') jobCatView = 'PICKUP';
   }
 }
 
@@ -1570,7 +1565,26 @@ function _applyCloudSnapshotInner(d) {
   if (Array.isArray(d.orders)) {
     let delOrd = new Set();
     try { delOrd = new Set(JSON.parse(localStorage.getItem(userKey('st_deleted_order_ids_v1')) || '[]').map(String)); } catch (e) {}
-    notesData.orders = d.orders.filter(o => o && o.id && !delOrd.has(String(o.id)));
+    const incomingOrders = d.orders.filter(o => o && o.id && !delOrd.has(String(o.id)));
+    if (syncLocalDirty && Array.isArray(notesData.orders)) {
+      // Local edits are not pushed yet: merge by id so a freshly attached photo or unsaved order is never dropped.
+      const incById = new Map(incomingOrders.map(o => [String(o.id), o]));
+      const merged = [];
+      notesData.orders.forEach(loc => {
+        if (!loc || !loc.id || delOrd.has(String(loc.id))) return;
+        const inc = incById.get(String(loc.id));
+        if (!inc) { merged.push(loc); return; }           // local-only (not in cloud yet) -> keep
+        incById.delete(String(loc.id));
+        const rec = { ...inc };
+        if (loc.photo && !inc.photoRemoved) rec.photo = loc.photo; // keep local photo over stale cloud copy
+        if (loc.photoRemoved) { delete rec.photo; rec.photoRemoved = true; }
+        merged.push(rec);
+      });
+      incById.forEach(o => merged.push(o));
+      notesData.orders = merged;
+    } else {
+      notesData.orders = incomingOrders;
+    }
     localStorage.setItem(userKey('st_notes_v1'), JSON.stringify(notesData));
   }
   if (Array.isArray(d.staff)) {
@@ -2011,6 +2025,12 @@ async function runCloudSync(force) {
             const cloudPurgedLen = (snap.exists && Array.isArray((snap.data() || {}).purgedIds)) ? snap.data().purgedIds.length : 0;
             const changed = !snap.exists || cloud === null || stableStr(m) !== stableStr(cloud)
               || (mod.field === 'recycleBin' && purgeIds.length !== cloudPurgedLen);
+            if (changed && mod.field === 'orders') {
+              const approxBytes = stableStr(cleanForCloud(m)).length;
+              if (approxBytes > 950000) {
+                try { showToast('⚠️ Orders data is near the cloud size limit. Remove old order photos to keep syncing.'); } catch (e) {}
+              }
+            }
             if (changed) tx.set(dataRef, mod.field === 'recycleBin'
               ? { items: mod.field === 'recycleBin' ? m : cleanForCloud(m), updatedAt: now, purgedIds: purgeIds }
               : { items: cleanForCloud(m), updatedAt: now });
@@ -3606,6 +3626,7 @@ function switchTab(tab, fromSystem) {
 }
 
 function refreshDashboard() {
+  applyDashboardVisibility();
   try { renderKhataDashboard(); } catch (e) {}
   try { renderDashboardLoanAnalysis(); } catch (e) {}
   updateStockLowAlertCounter();
@@ -4656,7 +4677,7 @@ function renderNotePane() {
           </div>
 
           ${actorLine(o)}
-          ${o.photo ? `<div class="order-card-photo-wrap"><img class="order-card-photo" src="${escapeHtml(safePhotoSrc(o.photo))}" data-src="${escapeHtml(safePhotoSrc(o.photo))}" data-title="${escapeHtml(custName + ' - Order')}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Order attachment"></div>` : ''}
+          ${o.photo ? `<div class="order-card-photo-wrap"><img loading="lazy" decoding="async" class="order-card-photo" src="${escapeHtml(safePhotoSrc(o.photo))}" data-src="${escapeHtml(safePhotoSrc(o.photo))}" data-title="${escapeHtml(custName + ' - Order')}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Order attachment"></div>` : ''}
           <div class="btn-bar" style="margin-top:8px;">
             <button type="button" class="btn-slip" onclick="sendOrderSlipSms('${o.id}')">🧾 Slip (SMS)</button>
             ${orderWaBtnsHtml(o)}
@@ -4707,6 +4728,7 @@ async function handleOrderPhotoFile(input) {
     if (preview) preview.src = pendingOrderPhoto; if (wrap) wrap.style.display = 'block';
     showToast('Order photo attached.');
   } catch (err) { console.error('Order photo error', err); showToast('Could not load this photo. Please try another image.'); }
+  finally { try { input.value = ''; } catch (e) {} }
 }
 function removeOrderPhoto() {
   pendingOrderPhoto = '';
@@ -6873,6 +6895,7 @@ function refreshStaffDetailModal() {
 }
 
 function openStaffSummaryModal() {
+  if (!canViewDashboards()) { showToast('Dashboards are not enabled for your account.'); return; }
   const st = staffData.find(x => x.id === activeStaffId);
   if (!st) return;
   const fin = calculateStaffFinancials(st, staffCalMonth);
@@ -7516,7 +7539,7 @@ function openStockDetailModal(stockIdx) {
 
   document.getElementById('quickDetailTitle').innerText = '📦 ' + (item.name || 'Spare Part Details');
   document.getElementById('quickDetailBody').innerHTML = `
-    ${item.photo ? `<div style="text-align:center; margin-bottom:10px;"><img src="${escapeHtml(safePhotoSrc(item.photo))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line); cursor:pointer;" onclick="openPhotoLightbox(this.src, '${escapeHtml(item.name || 'Spare Part')}')"></div>` : ''}
+    ${item.photo ? `<div style="text-align:center; margin-bottom:10px;"><img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(item.photo))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line); cursor:pointer;" onclick="openPhotoLightbox(this.src, '${escapeHtml(item.name || 'Spare Part')}')"></div>` : ''}
     <div style="background:var(--input-bg); border:1px solid var(--border-line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
       <div><span style="color:var(--text-sub);">Part Name:</span> <b>${escapeHtml(item.name || '—')}</b></div>
       <div><span style="color:var(--text-sub);">Category:</span> <b>${escapeHtml(item.cat || 'Others')}</b></div>
@@ -7549,7 +7572,7 @@ function openPhoneDealDetailModal(dealIdx) {
 
   document.getElementById('quickDetailTitle').innerText = `📱 ${d.model || 'Phone Bill'}`;
   document.getElementById('quickDetailBody').innerHTML = `
-    ${d.photo ? `<div style="text-align:center; margin-bottom:10px;"><img src="${escapeHtml(safePhotoSrc(d.photo))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line);" onclick="openPhotoLightbox(this.src, '${escapeHtml(d.model || 'Phone')}')"></div>` : ''}
+    ${d.photo ? `<div style="text-align:center; margin-bottom:10px;"><img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(d.photo))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line);" onclick="openPhotoLightbox(this.src, '${escapeHtml(d.model || 'Phone')}')"></div>` : ''}
     <div style="background:var(--input-bg); border:1px solid var(--border-line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
       <div><span style="color:var(--text-sub);">Bill Type:</span> <b>${escapeHtml(typeLabel)}</b></div>
       <div><span style="color:var(--text-sub);">Party Name:</span> <b>${escapeHtml(d.partyName || '—')}</b> ${renderClickablePhoneBadge(d.phone)}</div>
@@ -7578,7 +7601,7 @@ function openCashEntryDetailModal(cashIdx) {
   const isIn = tx.type === 'IN';
   document.getElementById('quickDetailTitle').innerText = `💰 Cashbook ${tx.type} Entry`;
   document.getElementById('quickDetailBody').innerHTML = `
-    ${tx.billPhoto ? `<div style="text-align:center; margin-bottom:10px;"><img src="${escapeHtml(safePhotoSrc(tx.billPhoto))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line);" onclick="openPhotoLightbox(this.src, 'Cashbook Bill')"></div>` : ''}
+    ${tx.billPhoto ? `<div style="text-align:center; margin-bottom:10px;"><img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(tx.billPhoto))}" style="max-width:100%; max-height:180px; border-radius:12px; border:1px solid var(--border-line);" onclick="openPhotoLightbox(this.src, 'Cashbook Bill')"></div>` : ''}
     <div style="background:var(--input-bg); border:1px solid var(--border-line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
       <div><span style="color:var(--text-sub);">Amount:</span> <b style="font-size:16px; color:${isIn ? '#34c759' : '#ff3b30'};">${isIn ? '+' : '-'}₹${Number(tx.amt || 0).toLocaleString('en-IN')}</b></div>
       <div><span style="color:var(--text-sub);">Payment Mode:</span> <b>${escapeHtml(tx.mode || 'CASH')}</b></div>
@@ -7743,7 +7766,7 @@ function refreshLedgerView() {
     const isGave = entry.type === 'GAVE';
     const isReturn = entry.type === 'RETURN';
     const photoHtml = entry.photo
-      ? `<img src="${escapeHtml(safePhotoSrc(entry.photo))}" class="entry-photo-badge" data-src="${escapeHtml(safePhotoSrc(entry.photo))}" data-title="${escapeHtml(party.name + ' - ₹' + entry.amt)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Receipt">`
+      ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(entry.photo))}" class="entry-photo-badge" data-src="${escapeHtml(safePhotoSrc(entry.photo))}" data-title="${escapeHtml(party.name + ' - ₹' + entry.amt)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Receipt">`
       : '';
     return `
       <div style="background:var(--input-bg); border:1px solid var(--border-line); ${isReturn ? 'border-left:3px solid #ff9f0a;' : ''} border-radius:10px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -8598,7 +8621,7 @@ function renderPhoneDealCards() {
     const dueVal = Number(deal.dueAmount) || 0;
     return `
       <div class="record-card">
-        ${deal.photo ? `<img src="${escapeHtml(safePhotoSrc(deal.photo))}" class="record-pic" data-src="${escapeHtml(safePhotoSrc(deal.photo))}" data-title="${escapeHtml(deal.model)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" style="cursor:pointer;" alt="Phone">` : `<div class="record-pic-empty">📱</div>`}
+        ${deal.photo ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(deal.photo))}" class="record-pic" data-src="${escapeHtml(safePhotoSrc(deal.photo))}" data-title="${escapeHtml(deal.model)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" style="cursor:pointer;" alt="Phone">` : `<div class="record-pic-empty">📱</div>`}
         <div class="record-body">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
             <div>
@@ -9460,7 +9483,7 @@ function renderJobListInto(boxId, tc) {
       : (job.svc === 'DELIVERY' ? '🚚 Delivery' : '🏪 Pickup');
     return `
       <div class="record-card">
-        ${job.photo ? `<img src="${escapeHtml(safePhotoSrc(job.photo))}" class="record-pic" alt="${escapeHtml((job.model || 'Phone') + (job.name ? ' - ' + job.name : ''))}" title="Tap to view photo">` : `<div class="record-pic-empty">NO PIC</div>`}
+        ${job.photo ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(job.photo))}" class="record-pic" alt="${escapeHtml((job.model || 'Phone') + (job.name ? ' - ' + job.name : ''))}" title="Tap to view photo">` : `<div class="record-pic-empty">NO PIC</div>`}
         <div class="record-body">
           <div class="record-primary">${tc ? '🧑‍🔧 ' : ''}${escapeHtml(job.name)} &bull; <span style="color:var(--accent);">${escapeHtml(job.model)}</span></div>
           <div class="record-secondary" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${escapeHtml(job.fault)}</span> ${renderClickablePhoneBadge(job.phone)}</div>
@@ -9866,7 +9889,7 @@ function renderStockCards() {
     const qtyColor = isOut ? '#f87171' : (isLow ? '#fbbf24' : '#34d399');
     return `
       <div class="record-card stk-smart-card ${statusCls}">
-        ${item.photo ? `<img src="${escapeHtml(safePhotoSrc(item.photo))}" class="record-pic" alt="${escapeHtml(item.name)}" title="Tap to view photo">` : `<div class="record-pic-empty">PART</div>`}
+        ${item.photo ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(item.photo))}" class="record-pic" alt="${escapeHtml(item.name)}" title="Tap to view photo">` : `<div class="record-pic-empty">PART</div>`}
         <div class="record-body">
           <div class="stk-card-top">
             <div class="record-primary" style="flex:1; min-width:0;" title="${escapeHtml(item.name)}">${escapeHtml(primaryModelTitle(item.name).title)}</div>
@@ -10664,7 +10687,7 @@ function openSlipModal(index) {
     <div class="slip-row"><span>Payment:</span><b>${jobPayLabel(job)}</b></div>
     <div class="slip-row"><span>Service:</span><b>${jobSvcLabel(job)}</b></div>
     <div class="slip-row bold"><span>Due:</span><span>₹${due}</span></div>
-    ${job.photo ? `<img src="${escapeHtml(safePhotoSrc(job.photo))}" class="slip-img" alt="Photo">` : ''}
+    ${job.photo ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(job.photo))}" class="slip-img" alt="Photo">` : ''}
   `;
   document.getElementById('slipModalView').style.display = 'flex';
 }
@@ -10833,6 +10856,7 @@ function onStockDashCatChange(val) {
 }
 
 function renderStockDashboard() {
+  if (!canViewDashboards()) return;
   const box = document.getElementById('stockDashboard');
   if (!box) return;
   if (!canViewDashboards()) {

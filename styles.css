@@ -4092,3 +4092,19 @@ body[data-theme="velvet-eclipse"] .stk-dash {
   color: var(--text-sub, #475569);
   text-align: right;
 }
+
+
+/* ===== v153c: staff dashboard lock (owner keeps "View Dashboards & Totals" OFF by default) ===== */
+body.dash-hidden #khataTopDashboard,
+body.dash-hidden #stockDashboard,
+body.dash-hidden #stockTriggerRow .stk-section-toggle[onclick*="stockDashboard"],
+body.dash-hidden #paneCash .cb-hero-wrapper,
+body.dash-hidden #dailyProfitDash,
+body.dash-hidden #paneStaff .staff-summary-hero,
+body.dash-hidden #financeLoanDash,
+body.dash-hidden #financeInvestDash,
+body.dash-hidden #financeExpenseDash,
+body.dash-hidden button[onclick="openStaffSummaryModal()"],
+body.dash-hidden #staffSummaryModal {
+  display: none !important;
+}
