@@ -11481,7 +11481,7 @@ document.addEventListener('click', function(ev) {
         items,
         current: cur,
         apply: (val) => { if (typeof switchKhataType === 'function') switchKhataType(val); },
-        animTarget: () => document.getElementById('khataList'),
+        animTarget: () => document.getElementById('khataPartiesList'),
         pillScroller: () => null
       };
     }
@@ -11737,27 +11737,45 @@ function navLabelFor(opt) {
   return (p === plain(def.label) || p === 'job sheets') ? def.label : opt.label;
 }
 
-// Enable effortless drag-to-slide scrolling on #mainNavTabBar
+// Enable effortless drag-to-slide scrolling on #mainNavTabBar (desktop mouse)
+// v159: drag no longer swallows the next real tab click, and the bar scrolls
+// without the CSS smooth-scroll lag while the pointer is held down.
 (function enableNavBarDragScroll() {
   if (typeof document === 'undefined') return;
-  let down = false, startX = 0, startScroll = 0, dragged = false;
+  let down = false, dragged = false, suppressClick = false;
+  let startX = 0, startScroll = 0, bar = null;
   document.addEventListener('mousedown', e => {
-    const bar = e.target && e.target.closest ? e.target.closest('#mainNavTabBar') : null;
-    if (!bar) return;
-    down = true; dragged = false; startX = e.pageX; startScroll = bar.scrollLeft;
+    if (e.button !== 0) return;
+    const b = e.target && e.target.closest ? e.target.closest('#mainNavTabBar') : null;
+    if (!b) return;
+    bar = b; down = true; dragged = false; suppressClick = false;
+    startX = e.pageX; startScroll = b.scrollLeft;
   });
   document.addEventListener('mousemove', e => {
-    if (!down) return;
-    const bar = document.getElementById('mainNavTabBar');
-    if (!bar) return;
+    if (!down || !bar) return;
     const dx = e.pageX - startX;
-    if (Math.abs(dx) > 4) dragged = true;
+    if (!dragged && Math.abs(dx) > 4) {
+      dragged = true;
+      bar.classList.add('nav-dragging');
+    }
     if (dragged) bar.scrollLeft = startScroll - dx;
   });
-  document.addEventListener('mouseup', () => { down = false; });
+  const endDrag = () => {
+    if (!down) return;
+    down = false;
+    if (bar) bar.classList.remove('nav-dragging');
+    if (dragged) {
+      // Only the click that ends this drag is cancelled; it expires quickly.
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 300);
+    }
+  };
+  document.addEventListener('mouseup', endDrag);
+  document.addEventListener('mouseleave', endDrag);
   document.addEventListener('click', e => {
-    if (dragged && e.target && e.target.closest && e.target.closest('#mainNavTabBar')) {
-      e.preventDefault(); e.stopPropagation(); dragged = false;
+    if (suppressClick && e.target && e.target.closest && e.target.closest('#mainNavTabBar')) {
+      e.preventDefault(); e.stopPropagation();
+      suppressClick = false;
     }
   }, true);
 })();

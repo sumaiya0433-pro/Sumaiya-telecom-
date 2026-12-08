@@ -1,3 +1,22 @@
+## v160 (2026-12-08) — Cashbook mobile redesign (CSS only)
+- No JS, HTML ids or data logic changed. All changes are in the `v160` block at the end of `styles.css`.
+- **Screen space:** The large brand illustration is hidden on the Cashbook tab so the balances and entries start higher.
+- **Hero:** Total Balance is the main figure; Today's Balance is secondary.
+- **Day bar:** Sticky under the section bar, with compact IN/OUT totals.
+- **Entry rows:** Red/green colour strip per entry, bold note, larger amount columns.
+- **Bottom dock:** OUT / IN is a floating pill above the safe area. The list has bottom padding so the last entry is never hidden.
+- **Calculator:** Amount text is bright green (IN) or red (OUT) for contrast on dark backgrounds.
+- **Report footer:** PDF and WhatsApp buttons stay on one line.
+- Service worker cache bumped to `sumaiya-telecom-v160-offline`.
+
+## v159 (2026-12-08)
+- **Section bar scroll fix (`app.js`, `styles.css`):** The `#mainNavTabBar` section bar had `scroll-behavior: smooth`, so dragging it with a mouse lagged behind the pointer. Drag scrolling now switches to instant scroll while held (`.nav-dragging`).
+- **Tab click after drag (`app.js`):** A mouse drag on the section bar could leave a flag set and swallow the next real tab click. The flag now expires automatically and only cancels the click that ends the drag.
+- **Sticky section bar (`styles.css`):** The section bar stays pinned at the top (below the safe area) while scrolling long lists, with a soft blur behind it. Theme colours are unchanged.
+- **Clear active indicator (`styles.css`):** Active section shows a small accent underline. Works with all themes.
+- **Khata slide animation (`app.js`):** Inner-option slide for Khata pointed at a non-existent `#khataList`; now uses `#khataPartiesList`.
+- Service worker cache bumped to `sumaiya-telecom-v159-offline`.
+
 ## v158 (2026-12-07)
 - **Restore Fix (`app.js`):** Restore was blocked with "a backup of the current data could not be created" when browser storage was full (the app stores photos inside local storage). The old restore point is now removed before the new one is saved, which frees space. If storage is still full, a backup file of the current data is downloaded and the owner is asked to confirm before the restore continues. Cancelling leaves current data unchanged.
 
