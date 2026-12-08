@@ -4211,6 +4211,7 @@ function unlinkJobCashEntries(job) {
   if (!job) return;
   // Balance entries always go with the job. The advance entry goes unless the job's toggle keeps it (default: removed).
   removeCashEntry(job.deliveryCashId); job.deliveryCashId = '';
+  if (job.addInCashId) { removeCashEntry(job.addInCashId); job.addInCashId = ''; }
   if (job.removeAdvOnDelete !== false) { removeCashEntry(job.advCashId); job.advCashId = ''; }
   safeSave('st_cash_ios_v3', cashData);
 }
@@ -4369,7 +4370,7 @@ function activateEditJobDueCollect() {
   const stSel = document.getElementById('ed_jStatus');
   if (stSel && !stSel.value) stSel.value = 'COMPLETE';
   const svcSel = document.getElementById('ed_jSvc');
-  if (svcSel) svcSel.value = 'DELIVERY';
+  if (svcSel && !isTcJob(jobsData[activeEditIndex])) svcSel.value = 'PICKUP';
   const bc = document.getElementById('ed_bCash');
   const bo = document.getElementById('ed_bOnl');
   if (bc && bo && (Number(bc.value) + Number(bo.value)) !== due) {
@@ -10222,11 +10223,22 @@ function openEditModal(type, index) {
              </button>
            </div>`}
       ${_tc ? '' : editJobWarrantyRowHtml(item)}
+      ${_tc ? '' : `
+      <div style="margin:6px 0; padding:8px 10px; border-radius:10px; background:rgba(16,185,129,0.09); border:1px solid rgba(16,185,129,0.38);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="ed_jAddInBtn" class="btn-save-confirm" style="padding:6px 12px; font-size:12px; background:#15803d; color:#fff;" onclick="openSectionStockPicker('SERVICE_EDIT')">
+            ➕ Add In <span id="ed_jSelStockCount">${Array.isArray(item.stockLines) && item.stockLines.length ? `(${item.stockLines.length})` : ''}</span>
+          </button>
+          <span id="ed_jAddInSummary" style="font-size:11px; color:var(--text-sub); font-weight:600; flex:1; text-align:right; min-width:140px;">
+            ${Array.isArray(item.stockLines) && item.stockLines.length ? escapeHtml(calcStockDetailsText(item.stockLines)) : 'Select stock items & price'}
+          </span>
+        </div>
+      </div>`}
       <div class="row-split">
         ${jobPayOptsHtml(item, _tc)}
         ${_tc
           ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
-          : `<select id="ed_jSvc" class="select-ctrl" onchange="editSvcChanged()"><option value="PICKUP" ${item.svc !== 'DELIVERY' ? 'selected' : ''}>Pickup</option><option value="DELIVERY" ${item.svc === 'DELIVERY' ? 'selected' : ''}>Delivery</option></select>`}
+          : `<input type="hidden" id="ed_jSvc" value="PICKUP">`}
       </div>
       <div class="svc-status-row" style="margin:6px 0;">
         <label class="field-lbl" style="margin-bottom:0;">🔖 Service Status *</label>
@@ -10267,6 +10279,9 @@ function openEditModal(type, index) {
       </div>
     `;
     pendingEditJobPhoto = null;
+    if (!_tc && typeof setSecStockList === 'function') {
+      setSecStockList('SERVICE_EDIT', Array.isArray(item.stockLines) ? item.stockLines.map(l => ({ ...l })) : []);
+    }
     addEditFieldLabels(box, _tc);
     refreshEditPayUi();
     _edPatternOrig = (lt === 'PATTERN') ? (item.lockValue || '') : '';
@@ -10353,7 +10368,7 @@ function submitEditForm() {
     t.date = document.getElementById('ed_jDate').value || t.date || getTodayString();
     t.time = time24To12(document.getElementById('ed_jTime').value);
     t.pay = payNew;
-    t.svc = document.getElementById('ed_jSvc').value;
+    t.svc = tc ? document.getElementById('ed_jSvc').value : 'PICKUP';
     if (document.getElementById('ed_jWarranty')) { applyJobWarrantyFromEdit(t); applyJobDeliveredFromEdit(t); }
     t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
 
@@ -10405,6 +10420,9 @@ function submitEditForm() {
       const btEl = document.getElementById('ed_bTime');
       if (bdEl && bdEl.value) t.balDate = bdEl.value;
       if (btEl && btEl.value) t.balTime = time24To12(btEl.value);
+      if (typeof applyServiceEditAddInStock === 'function') {
+        applyServiceEditAddInStock(t);
+      }
       recordJobAdvanceCash(t);   // advance -> Cashbook (one entry, updated in place)
       settleJobBalanceCash(t);   // Full Paid -> balance on the delivery date (or today)
       safeSave('st_cash_ios_v3', cashData);

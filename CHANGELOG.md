@@ -1,3 +1,19 @@
+## v163 (2026-12-08) — Supplier Khata Stock Auto-Fill & Cashbook Isolation
+- **Supplier Khata Stock Auto-Fill (`features-v74.js`):**
+  - Selecting or tapping any product from **Select Stock** inside a Supplier Khata entry now automatically populates **quantity** and **purchase cost price** (`it.cost`) and calculates the total bill amount immediately.
+  - Allows purchasing/restocking items from suppliers even when current shop stock is `0 pcs`, and updates Stock `IN` (for `You Got`) or `OUT` (for `You Give`/`Return`) cleanly.
+- **Cashbook Isolation (`features-v74.js`):**
+  - Guaranteed that **You Give (`GAVE`)** and **You Got (`GOT`)** entries in Supplier Khata register strictly in the Supplier's ledger and never update or create entries in the Cashbook.
+- Service worker cache bumped to `sumaiya-telecom-v163-offline`.
+
+## v162 (2026-12-08) — Service Edit Add-In & Khata Stock Selection Fix
+- **Service Edit Job Form (`app.js`, `features-v74.js`):**
+  - Added the **`➕ Add In`** button inside the Service Edit Job form so items can be selected from Stock with custom prices, updating the job bill, recording the entry in Cashbook, and automatically decrementing Stock quantities.
+  - Completely removed the **Delivery** option from the Edit Job form.
+- **Khata Transaction Stock Selection (`features-v74.js`):**
+  - Fixed stock item selection, quantity/price updates, and removal inside Khata transactions (`You Got` / `You Gave`), storing `stockLines` directly on the transaction and keeping the ledger & Cashbook synchronized.
+- Service worker cache bumped to `sumaiya-telecom-v162-offline`.
+
 ## v161 (2026-12-08) — Owner-only Stock Edit, Delete & Stock Out
 - **Stock Section Permissions (`app.js`, `features-v73.js`):**
   - Only the **Owner** can Edit, Delete, Merge, or Stock Out (`- Out`) items in the Stock section.

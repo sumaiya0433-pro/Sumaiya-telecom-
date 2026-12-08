@@ -116,9 +116,9 @@ function renderStockPicker() {
       <div class="record-card" style="padding:8px; margin-bottom:6px;">
         <div style="flex:1; min-width:0;">
           <div style="font-weight:800;">${escapeHtml(it.name || 'Spare Part')}</div>
-          <div style="font-size:11px; color:var(--text-sub);">${escapeHtml(it.cat || '')} • in stock <b>${escapeHtml(it.qty)}</b> pcs • cost ₹${escapeHtml(it.cost || 0)}</div>
+          <div style="font-size:11px; color:var(--text-sub);">${escapeHtml(it.cat || '')} • available <b>${escapeHtml(effQty(it))}</b> pcs • cost ₹${escapeHtml(it.cost || 0)}</div>
           <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
-            <input type="number" id="spq_${escapeHtml(it.id)}" class="input-ctrl" min="1" max="${Number(it.qty)}" value="${qtyDef}" placeholder="Qty" style="width:80px;">
+            <input type="number" id="spq_${escapeHtml(it.id)}" class="input-ctrl" min="1" max="${effQty(it)}" value="${qtyDef}" placeholder="Qty" style="width:80px;">
             <input type="number" id="spp_${escapeHtml(it.id)}" class="input-ctrl" min="0" value="${priceDef}" placeholder="Sell price ₹" style="width:120px;">
             <button type="button" class="btn-save-confirm" style="padding:6px 12px;" onclick="addCalcStockLine('${escapeHtml(it.id)}')">${inSale ? 'Update' : 'Add'}</button>
           </div>
@@ -330,8 +330,8 @@ if (typeof module !== 'undefined' && module.exports) {
  * Service, Order, or Customer Khata, collect payment -> automatically
  * registers in Cashbook AND deducts Stock OUT!
  * ========================================================= */
-let _secStockContext = 'CASHBOOK'; // 'CASHBOOK' | 'SERVICE_ADD' | 'ORDER_ADD' | 'KHATA_ENTRY'
-let _secStockDrafts = { SERVICE_ADD: [], ORDER_ADD: [], KHATA_ENTRY: [] };
+let _secStockContext = 'CASHBOOK'; // 'CASHBOOK' | 'SERVICE_ADD' | 'SERVICE_EDIT' | 'ORDER_ADD' | 'KHATA_ENTRY'
+let _secStockDrafts = { SERVICE_ADD: [], SERVICE_EDIT: [], ORDER_ADD: [], KHATA_ENTRY: [] };
 
 function getSecStockList(ctx) {
   if (ctx === 'CASHBOOK') return calcStockLines;
@@ -357,13 +357,36 @@ function openSectionStockPicker(ctx) {
   document.getElementById('stockPickerModal').style.display = 'flex';
 }
 
+function isSupplierKhataContext(ctx) {
+  if (ctx !== 'KHATA_ENTRY' || typeof partiesData === 'undefined' || typeof activePartyId === 'undefined') return false;
+  const p = partiesData.find(x => x && x.id === activePartyId);
+  return !!(p && p.type === 'SUPPLIER');
+}
+
 function renderSectionStockPicker() {
   const ctx = _secStockContext;
   if (ctx === 'CASHBOOK') return renderStockPicker();
   const lines = getSecStockList(ctx);
   const q = (document.getElementById('spSearch').value || '').toLowerCase().trim();
+  const prevHeldMap = {};
+  if (ctx === 'SERVICE_EDIT' && typeof jobsData !== 'undefined' && typeof activeEditIndex !== 'undefined' && jobsData[activeEditIndex]) {
+    (jobsData[activeEditIndex].stockLines || []).forEach(l => {
+      prevHeldMap[l.stockId] = (prevHeldMap[l.stockId] || 0) + (Number(l.qty) || 0);
+    });
+  } else if (ctx === 'KHATA_ENTRY' && typeof isEditingEntry !== 'undefined' && isEditingEntry && typeof partiesData !== 'undefined') {
+    const p = partiesData.find(x => x && x.id === activePartyId);
+    const e = p && p.entries && p.entries[activeEditingEntryIndex];
+    if (e && Array.isArray(e.stockLines)) {
+      e.stockLines.forEach(l => {
+        prevHeldMap[l.stockId] = (prevHeldMap[l.stockId] || 0) + (Number(l.qty) || 0);
+      });
+    }
+  }
+
+  const isSupplierCtx = isSupplierKhataContext(ctx);
+  const effQty = it => (Number(it.qty) || 0) + (prevHeldMap[it.id] || 0);
   const items = (Array.isArray(stockData) ? stockData : [])
-    .filter(it => Number(it.qty) > 0)
+    .filter(it => isSupplierCtx ? true : effQty(it) > 0)
     .filter(it => !q || [it.name, it.compat, it.cat, it.barcode].some(v => String(v || '').toLowerCase().includes(q)))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
@@ -379,21 +402,40 @@ function renderSectionStockPicker() {
   const list = document.getElementById('spList');
   list.innerHTML = items.length ? items.map(it => {
     const inSale = lines.find(l => l.stockId === it.id);
-    const qtyDef = inSale ? inSale.qty : 1;
-    const priceDef = inSale ? inSale.sellPrice : defaultSellPrice(it);
+    const stockQty = Math.max(1, Number(it.qty) || 1);
+    const qtyDef = inSale ? inSale.qty : (isSupplierCtx ? stockQty : 1);
+    const priceDef = inSale
+      ? inSale.sellPrice
+      : (isSupplierCtx ? (Number(it.cost) || defaultSellPrice(it)) : defaultSellPrice(it));
     return `
-      <div class="record-card" style="padding:8px; margin-bottom:6px;">
+      <div class="record-card" style="padding:8px; margin-bottom:6px; cursor:pointer;"
+           onclick="if(!event.target.closest('input,button')) quickSelectSectionStock('${escapeHtml(it.id)}')">
         <div style="flex:1; min-width:0;">
           <div style="font-weight:800;">${escapeHtml(it.name || 'Spare Part')}</div>
           <div style="font-size:11px; color:var(--text-sub);">${escapeHtml(it.cat || '')} • in stock <b>${escapeHtml(it.qty)}</b> pcs • cost ₹${escapeHtml(it.cost || 0)}</div>
           <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
-            <input type="number" id="spq_${escapeHtml(it.id)}" class="input-ctrl" min="1" max="${Number(it.qty)}" value="${qtyDef}" placeholder="Qty" style="width:80px;">
-            <input type="number" id="spp_${escapeHtml(it.id)}" class="input-ctrl" min="0" value="${priceDef}" placeholder="Sell price ₹" style="width:120px;">
+            <input type="number" id="spq_${escapeHtml(it.id)}" class="input-ctrl" min="1" ${isSupplierCtx ? '' : `max="${Number(it.qty)}"`} value="${qtyDef}" placeholder="Qty" style="width:80px;">
+            <input type="number" id="spp_${escapeHtml(it.id)}" class="input-ctrl" min="0" value="${priceDef}" placeholder="${isSupplierCtx ? 'Purchase price ₹' : 'Sell price ₹'}" style="width:120px;">
             <button type="button" class="btn-save-confirm" style="padding:6px 12px;" onclick="addSectionStockLine('${escapeHtml(it.id)}')">${inSale ? 'Update' : 'Add'}</button>
           </div>
         </div>
       </div>`;
-  }).join('') : '<div style="text-align:center; color:var(--text-sub); padding:12px;">No items with stock available.</div>';
+  }).join('') : '<div style="text-align:center; color:var(--text-sub); padding:12px;">No items available.</div>';
+}
+
+function quickSelectSectionStock(id) {
+  const it = stockItemById(id);
+  if (!it) return;
+  const isSupplierCtx = isSupplierKhataContext(_secStockContext);
+  const qEl = document.getElementById('spq_' + id);
+  const pEl = document.getElementById('spp_' + id);
+  if (qEl && (!qEl.value || Number(qEl.value) <= 0)) {
+    qEl.value = isSupplierCtx ? Math.max(1, Number(it.qty) || 1) : 1;
+  }
+  if (pEl && (pEl.value === '' || Number(pEl.value) <= 0)) {
+    pEl.value = isSupplierCtx ? (Number(it.cost) || defaultSellPrice(it)) : defaultSellPrice(it);
+  }
+  addSectionStockLine(id);
 }
 
 function addSectionStockLine(id) {
@@ -402,10 +444,28 @@ function addSectionStockLine(id) {
   const it = stockItemById(id);
   if (!it) return showToast('Item not found.');
   const qEl = document.getElementById('spq_' + id), pEl = document.getElementById('spp_' + id);
+  const isSupplierCtx = isSupplierKhataContext(ctx);
+  if (qEl && (!qEl.value || Number(qEl.value) <= 0)) {
+    qEl.value = isSupplierCtx ? Math.max(1, Number(it.qty) || 1) : 1;
+  }
+  if (pEl && pEl.value === '' && isSupplierCtx) {
+    pEl.value = Number(it.cost) || 0;
+  }
   const qty = Number(qEl.value);
   if (!Number.isInteger(qty) || qty < 1) return showToast('Enter a valid quantity.');
-  if (qty > Number(it.qty)) return showToast(`Only ${it.qty} pcs of ${it.name} in stock.`);
-  if (pEl.value === '' || !(Number(pEl.value) >= 0)) return showToast('Enter the sell price.');
+  let heldQty = 0;
+  if (ctx === 'SERVICE_EDIT' && typeof jobsData !== 'undefined' && typeof activeEditIndex !== 'undefined' && jobsData[activeEditIndex]) {
+    (jobsData[activeEditIndex].stockLines || []).forEach(l => { if (l.stockId === id) heldQty += (Number(l.qty) || 0); });
+  } else if (ctx === 'KHATA_ENTRY' && typeof isEditingEntry !== 'undefined' && isEditingEntry && typeof partiesData !== 'undefined') {
+    const p = partiesData.find(x => x && x.id === activePartyId);
+    const e = p && p.entries && p.entries[activeEditingEntryIndex];
+    if (e && Array.isArray(e.stockLines)) {
+      e.stockLines.forEach(l => { if (l.stockId === id) heldQty += (Number(l.qty) || 0); });
+    }
+  }
+  const maxAvail = (Number(it.qty) || 0) + heldQty;
+  if (!isSupplierCtx && qty > maxAvail) return showToast(`Only ${maxAvail} pcs of ${it.name} available.`);
+  if (pEl.value === '' || !(Number(pEl.value) >= 0)) return showToast(isSupplierCtx ? 'Enter the purchase price.' : 'Enter the sell price.');
   const line = { stockId: id, name: it.name || 'Spare Part', qty, sellPrice: Number(pEl.value), unitCost: Number(it.cost) || 0 };
   const list = getSecStockList(ctx).slice();
   const i = list.findIndex(l => l.stockId === id);
@@ -413,7 +473,7 @@ function addSectionStockLine(id) {
   setSecStockList(ctx, list);
   applySectionStockToForm(ctx);
   renderSectionStockPicker();
-  showToast('Added! Bill & Stock link updated.');
+  showToast('Added! Qty & Price updated.');
 }
 
 function removeSectionStockLine(id) {
@@ -456,41 +516,70 @@ function applySectionStockToForm(ctx) {
       totEl.value = tot;
       if (typeof recalcOrderBalance === 'function') recalcOrderBalance();
     }
+  } else if (ctx === 'SERVICE_EDIT') {
+    const badge = document.getElementById('ed_jSelStockCount');
+    if (badge) badge.textContent = lines.length ? ` (${lines.length})` : '';
+    const sumEl = document.getElementById('ed_jAddInSummary');
+    if (sumEl) sumEl.textContent = lines.length ? summary : 'Select stock items & price';
+    const costEl = document.getElementById('ed_jCost');
+    if (costEl && lines.length) {
+      costEl.value = tot;
+      if (typeof recalcEditJobDue === 'function') recalcEditJobDue();
+    }
+    const noteEl = document.getElementById('ed_jNote');
+    if (noteEl) {
+      const base = (noteEl.value || '').replace(/\s*\|\s*Parts:.*$/, '').trim();
+      noteEl.value = summary ? [base, 'Parts: ' + summary].filter(Boolean).join(' | ') : base;
+    }
   } else if (ctx === 'KHATA_ENTRY') {
     const badge = document.getElementById('entSelStockCount');
     if (badge) badge.textContent = lines.length ? ` (${lines.length})` : '';
     const amtEl = document.getElementById('entAmt');
-    if (amtEl && lines.length) amtEl.value = tot;
+    if (amtEl) {
+      amtEl.value = lines.length ? tot : '';
+    }
     const noteEl = document.getElementById('entNote');
-    if (noteEl && summary) {
+    if (noteEl) {
       const base = (noteEl.value || '').replace(/\s*\|\s*Stock:.*$/, '').trim();
-      noteEl.value = [base, 'Stock: ' + summary].filter(Boolean).join(' | ');
+      noteEl.value = summary ? [base, 'Stock: ' + summary].filter(Boolean).join(' | ') : base;
     }
   }
 }
 
-function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCashInfo) {
+function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCashInfo, stockDirection) {
   const lines = getSecStockList(ctx).slice();
   if (!lines.length) return [];
+  const dir = stockDirection === 'IN' ? 'IN' : 'OUT';
   const applied = [];
   lines.forEach(l => {
     const it = stockItemById(l.stockId);
     if (!it) return;
-    const sellQty = Math.min(Math.max(1, Number(l.qty) || 1), Math.max(0, Number(it.qty) || 0));
-    if (sellQty <= 0) return;
-    it.qty = (Number(it.qty) || 0) - sellQty;
-    stockLogPush(it, 'OUT', sellQty, sourceLabel, it.cost, dateStr || getTodayString(), l.sellPrice);
-    const lg = it.log[it.log.length - 1];
-    if (lg && refId) lg.refId = refId;
-    stampEditActor(it);
-    applied.push({ stockId: l.stockId, name: it.name, qty: sellQty, sellPrice: l.sellPrice, unitCost: Number(it.cost) || 0 });
+    if (dir === 'IN') {
+      const addQty = Math.max(1, Number(l.qty) || 1);
+      it.qty = (Number(it.qty) || 0) + addQty;
+      if (Number(l.sellPrice) > 0) it.cost = Number(l.sellPrice);
+      stockLogPush(it, 'IN', addQty, sourceLabel, Number(l.sellPrice) || it.cost, dateStr || getTodayString());
+      const lg = it.log[it.log.length - 1];
+      if (lg && refId) lg.refId = refId;
+      stampEditActor(it);
+      applied.push({ stockId: l.stockId, name: it.name, qty: addQty, sellPrice: l.sellPrice, unitCost: Number(it.cost) || 0, direction: 'IN' });
+    } else {
+      const sellQty = Math.min(Math.max(1, Number(l.qty) || 1), Math.max(0, Number(it.qty) || 0));
+      if (sellQty <= 0) return;
+      it.qty = (Number(it.qty) || 0) - sellQty;
+      stockLogPush(it, 'OUT', sellQty, sourceLabel, it.cost, dateStr || getTodayString(), l.sellPrice);
+      const lg = it.log[it.log.length - 1];
+      if (lg && refId) lg.refId = refId;
+      stampEditActor(it);
+      applied.push({ stockId: l.stockId, name: it.name, qty: sellQty, sellPrice: l.sellPrice, unitCost: Number(it.cost) || 0, direction: 'OUT' });
+    }
   });
   if (applied.length) {
     safeSave('st_stock_ios_v3', stockData);
     try { renderStockCards(); } catch (e) {}
   }
 
-  // If extraCashInfo is passed (e.g. Khata Customer payment received with stock), register in Cashbook too!
+  // Only register in Cashbook when extraCashInfo is explicitly passed (never for Supplier Khata!)
   if (extraCashInfo && Number(extraCashInfo.amt) > 0 && typeof cashData !== 'undefined') {
     const isStaff = !!(currentRoleContext && currentRoleContext.isStaff);
     const cashEntry = {
@@ -551,7 +640,7 @@ function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCash
     const r = orig.apply(this, arguments);
     if (jobsData.length > before && getSecStockList('SERVICE_ADD').length) {
       const job = jobsData[0];
-      const used = commitSectionStockDeduction('SERVICE_ADD', `Service: ${job.model || ''} (${job.name || ''})`, job.date, job.id, null);
+      const used = commitSectionStockDeduction('SERVICE_ADD', `Service: ${job.model || ''} (${job.name || ''})`, job.date, job.id, null, 'OUT');
       if (used.length) {
         job.stockLines = used;
         safeSave('st_jobs_ios_v3', jobsData);
@@ -568,7 +657,7 @@ function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCash
     const r = orig.apply(this, arguments);
     if (isOrder && wasNew && notesData.orders.length > before && getSecStockList('ORDER_ADD').length) {
       const ord = notesData.orders[0];
-      const used = commitSectionStockDeduction('ORDER_ADD', `Order: ${ord.custName || 'Customer'}`, ord.paymentDate || ord.date, ord.id, null);
+      const used = commitSectionStockDeduction('ORDER_ADD', `Order: ${ord.custName || 'Customer'}`, ord.paymentDate || ord.date, ord.id, null, 'OUT');
       if (used.length) {
         ord.stockLines = used;
         saveNotesData();
@@ -577,20 +666,56 @@ function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCash
     return r;
   });
 
-  // Khata Customer Entry -> deduct selected parts & if customer paid (GOT), register in Cashbook!
+  // Khata Transaction (Add & Edit) -> handle stock items & register strictly in Supplier Khata (never Cashbook for Suppliers!)
   wrap('submitLedgerEntry', orig => function () {
     const party = (typeof partiesData !== 'undefined') ? partiesData.find(p => p.id === activePartyId) : null;
     const wasEditing = isEditingEntry;
+    const editIdx = activeEditingEntryIndex;
     const entryTypeNow = activeEntryType;
     const amtNow = Math.round((Number((document.getElementById('entAmt') || {}).value) || 0) * 100) / 100;
     const dateNow = (document.getElementById('entDate') || {}).value || getTodayString();
     const linesBefore = getSecStockList('KHATA_ENTRY').slice();
+    const prevEntry = (wasEditing && party && Array.isArray(party.entries)) ? party.entries[editIdx] : null;
+    const prevLines = (prevEntry && Array.isArray(prevEntry.stockLines)) ? prevEntry.stockLines.map(l => ({ ...l })) : [];
+    const isSupplier = !!(party && party.type === 'SUPPLIER');
+
     const r = orig.apply(this, arguments);
-    if (!wasEditing && party && party.type === 'CUSTOMER' && linesBefore.length) {
-      const payInfo = (entryTypeNow === 'GOT' && amtNow > 0)
-        ? { amt: amtNow, date: dateNow, desc: `Khata Sale (${party.name}): ${calcStockDetailsText(linesBefore)}` }
-        : null;
-      commitSectionStockDeduction('KHATA_ENTRY', `Khata (${party.name})`, dateNow, party.id, payInfo);
+
+    if (party && Array.isArray(party.entries) && party.entries.length) {
+      const targetEntry = wasEditing ? party.entries[editIdx] : party.entries[party.entries.length - 1];
+      if (targetEntry) {
+        if (wasEditing && prevLines.length) {
+          prevLines.forEach(l => {
+            const it = stockItemById(l.stockId);
+            if (!it) return;
+            const prevDir = l.direction || (isSupplier && (prevEntry.type === 'GOT') ? 'IN' : 'OUT');
+            if (prevDir === 'IN') {
+              it.qty = Math.max(0, (Number(it.qty) || 0) - (Number(l.qty) || 0));
+            } else {
+              it.qty = (Number(it.qty) || 0) + (Number(l.qty) || 0);
+            }
+            it.log = (it.log || []).filter(x => x.refId !== targetEntry.id);
+          });
+          safeSave('st_stock_ios_v3', stockData);
+        }
+
+        if (linesBefore.length) {
+          // For Supplier Khata: GOT (purchase/bill) adds stock IN; GAVE/RETURN deducts stock OUT; NEVER touch Cashbook!
+          const stockDir = isSupplier ? (entryTypeNow === 'GOT' ? 'IN' : 'OUT') : 'OUT';
+          const payInfo = (!isSupplier && !wasEditing && party.type === 'CUSTOMER' && entryTypeNow === 'GOT' && amtNow > 0)
+            ? { amt: amtNow, date: dateNow, desc: `Khata Sale (${party.name}): ${calcStockDetailsText(linesBefore)}` }
+            : null;
+          const applied = commitSectionStockDeduction('KHATA_ENTRY', `Khata (${party.name})`, dateNow, targetEntry.id, payInfo, stockDir);
+          if (applied.length) targetEntry.stockLines = applied;
+          else delete targetEntry.stockLines;
+        } else {
+          delete targetEntry.stockLines;
+          setSecStockList('KHATA_ENTRY', []);
+        }
+        safeSave('st_parties_ios_v3', partiesData);
+        if (typeof refreshLedgerView === 'function') refreshLedgerView();
+        if (typeof renderKhataCards === 'function') renderKhataCards();
+      }
     }
     return r;
   });
@@ -601,4 +726,83 @@ function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCash
     refreshSecStockBtns();
     return orig.apply(this, arguments);
   });
+
+  wrap('openEditLedgerEntry', orig => function (entryIndex) {
+    const r = orig.apply(this, arguments);
+    const party = (typeof partiesData !== 'undefined') ? partiesData.find(p => p.id === activePartyId) : null;
+    const entry = party && Array.isArray(party.entries) ? party.entries[entryIndex] : null;
+    const existingLines = (entry && Array.isArray(entry.stockLines)) ? entry.stockLines.map(l => ({ ...l })) : [];
+    setSecStockList('KHATA_ENTRY', existingLines);
+    const badge = document.getElementById('entSelStockCount');
+    if (badge) badge.textContent = existingLines.length ? ` (${existingLines.length})` : '';
+    refreshSecStockBtns();
+    return r;
+  });
 })();
+
+
+function applyServiceEditAddInStock(job) {
+  if (!job || (typeof isTcJob === 'function' && isTcJob(job))) return;
+  const prev = Array.isArray(job.stockLines) ? job.stockLines.map(l => ({ ...l })) : [];
+  const next = getSecStockList('SERVICE_EDIT').slice();
+  if (!prev.length && !next.length) return;
+
+  // 1) Reverse previous stock deductions for this service job
+  prev.forEach(l => {
+    const it = stockItemById(l.stockId);
+    if (!it) return;
+    it.qty = (Number(it.qty) || 0) + (Number(l.qty) || 0);
+    it.log = (it.log || []).filter(x => x.refId !== job.id);
+  });
+
+  // 2) Deduct newly selected stock quantities & record OUT log
+  const applied = [];
+  next.forEach(l => {
+    const it = stockItemById(l.stockId);
+    if (!it) return;
+    const sellQty = Math.min(Math.max(1, Number(l.qty) || 1), Math.max(0, Number(it.qty) || 0));
+    if (sellQty <= 0) return;
+    it.qty = (Number(it.qty) || 0) - sellQty;
+    stockLogPush(it, 'OUT', sellQty, `Service Add-In: ${job.model || ''} (${job.name || ''})`, it.cost, job.date || getTodayString(), l.sellPrice);
+    const lg = it.log[it.log.length - 1];
+    if (lg) lg.refId = job.id;
+    stampEditActor(it);
+    applied.push({ stockId: l.stockId, name: it.name, qty: sellQty, sellPrice: l.sellPrice, unitCost: Number(it.cost) || 0 });
+  });
+
+  if (applied.length) job.stockLines = applied;
+  else delete job.stockLines;
+
+  // 3) Sync Cashbook IN entry for the Add-In amount when job is not yet PAID/ADVANCE (PAID/ADVANCE already records to Cashbook)
+  const addInTotal = calcStockLinesTotal(applied);
+  const existingAddIn = job.addInCashId ? cashData.find(x => x && x.id === job.addInCashId) : null;
+  if (addInTotal > 0 && svcPayNorm(job.pay) === 'UNPAID') {
+    const desc = `Service Add-In: ${job.model || ''} (${job.name || ''}) | ${calcStockDetailsText(applied)}`;
+    if (existingAddIn) {
+      setCashEntryFields(existingAddIn, {
+        type: 'IN', mode: 'CASH', amt: addInTotal,
+        date: job.date || getTodayString(), time: job.time || getCurrentTime12H(),
+        desc, linkedJobId: job.id, stockLines: applied
+      });
+      Object.assign(existingAddIn, currentActorStamp());
+      syncCashEntryToCloud(existingAddIn, false);
+    } else {
+      const tx = {
+        ...currentActorStamp(),
+        id: genId('TX'), linkedJobId: job.id,
+        date: job.date || getTodayString(), time: job.time || getCurrentTime12H(),
+        type: 'IN', mode: 'CASH', amt: addInTotal, desc, stockLines: applied
+      };
+      cashData.unshift(tx);
+      job.addInCashId = tx.id;
+      syncCashEntryToCloud(tx, false);
+    }
+  } else if (existingAddIn) {
+    removeCashEntry(job.addInCashId);
+    job.addInCashId = '';
+  }
+
+  safeSave('st_stock_ios_v3', stockData);
+  try { renderStockCards(); } catch (e) {}
+  setSecStockList('SERVICE_EDIT', []);
+}
