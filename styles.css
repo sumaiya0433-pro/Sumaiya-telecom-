@@ -4323,6 +4323,3 @@ body.dash-hidden #staffSummaryModal {
 .loan-cat-empty { font-size: 11px; color: #94a3b8; }
 .loan-cat-add-row { display: flex; gap: 6px; align-items: center; }
 .loan-cat-add-row input { flex: 1; min-width: 0; height: 32px; font-size: 12px; }
-
-/* v180 */
-.shop-photo-src-info { word-break: break-word; }

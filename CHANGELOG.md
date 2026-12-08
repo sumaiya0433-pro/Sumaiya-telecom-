@@ -1,15 +1,3 @@
-## v180 — Shop photo always shows; staff device fix
-- **Default photo embedded in the app:** No longer loads from a file, so cache or file issues cannot break it.
-- **Broken saved photo is reset:** If a saved photo fails to display, it is removed and the default is shown.
-- **Settings status line:** Shows whether the photo is default or custom, and when it was last updated.
-- Service Worker cache bumped to `sumaiya-telecom-v180-offline`.
-
-## v179 — Shop photo reaches staff; broken photo fallback
-- **One-time push:** A photo or tagline set before v178 is now pushed to the cloud automatically once, so staff devices receive it.
-- **Corrupt photo guard:** A stored photo that is incomplete or not a valid image is dropped and the default photo is shown.
-- **Broken image fallback:** If the photo still fails to load, the default photo is shown instead of a broken image.
-- Service Worker cache bumped to `sumaiya-telecom-v179-offline`.
-
 ## v178 — Shop photo & tagline visible to staff; Loan category panel
 - **Staff can see shop photo and tagline:** Photo and tagline are saved in the shared cloud meta document, so every device (including staff) gets them. Newest change wins.
 - **Loan categories panel:** Finance → Loans → **🏷️ Categories** opens a panel with each category as a chip. Tap × to delete. Loans in that category move to "Other". "Other" cannot be deleted. You can add a new category from this panel too.
