@@ -1,3 +1,9 @@
+## v161 (2026-12-08) — Owner-only Stock Edit, Delete & Stock Out
+- **Stock Section Permissions (`app.js`, `features-v73.js`):**
+  - Only the **Owner** can Edit, Delete, Merge, or Stock Out (`- Out`) items in the Stock section.
+  - **Staff** members can only add new products (`+ Add Part`) and increase stock (`+ In`).
+- Service worker cache bumped to `sumaiya-telecom-v161-offline`.
+
 ## v160 (2026-12-08) — Cashbook mobile redesign (CSS only)
 - No JS, HTML ids or data logic changed. All changes are in the `v160` block at the end of `styles.css`.
 - **Screen space:** The large brand illustration is hidden on the Cashbook tab so the balances and entries start higher.

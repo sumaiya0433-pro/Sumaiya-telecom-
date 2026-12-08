@@ -249,10 +249,12 @@ function hasPerm(permKey) {
 }
 function isAttendanceOnlyStaff() { return !!(currentRoleContext && currentRoleContext.isStaff); }
 function canStockOut() {
+  return !!(currentRoleContext && !currentRoleContext.isStaff);
+}
+function canStockIn() {
   if (!currentRoleContext || !currentRoleContext.isStaff) return true;
   if (!hasPerm('stock')) return false;
-  const p = currentRoleContext.permissions || {};
-  return p.stockOut === true;
+  return hasPerm('canAdd') || hasPerm('canEdit');
 }
 function canSelectStockForSale() {
   if (!currentRoleContext || !currentRoleContext.isStaff) return true;
@@ -930,7 +932,7 @@ function getDuplicateStockItems() {
 }
 
 function mergeDuplicateStockGroup(groupKey) {
-  if (!hasPerm('canEdit') || !hasPerm('canDelete')) return showToast('Permission denied.');
+  if ((currentRoleContext && currentRoleContext.isStaff) || !hasPerm('canEdit') || !hasPerm('canDelete')) return showToast('Permission denied.');
   const { dupByIdx } = getStockDuplicateMeta();
   const indices = [];
   dupByIdx.forEach((meta, idx) => {
@@ -3789,7 +3791,6 @@ function renderStaffPermGrid(current) {
   // v87 + v147 + v152: extra staff permissions (saved through the same grid reader)
   const extraPerms = [
     ['dashboards', '📊 View Dashboards & Totals'],
-    ['stockOut', '📤 Direct Stock Out (- Out in Stock Tab)'],
     ['selectStock', '📦 Select Stock on Sale (Cashbook / Service / Order / Khata)'],
     ['logout', '🚪 Logout on their phone']
   ];
@@ -3809,9 +3810,8 @@ function readStaffPermGrid(base) {
   if (selectedAccessMode === 'FULL') {
     const fullDash = document.getElementById('perm_dashboards_full');
     if (fullDash) perms.dashboards = !!fullDash.checked;
-    const fullSo = document.getElementById('perm_stockOut_full');
-    if (fullSo) perms.stockOut = !!fullSo.checked;
   }
+  perms.stockOut = false;
   perms.canDelete = false;
   return perms;
 }
@@ -6631,9 +6631,8 @@ function selectStaffAccessMode(mode) {
     const limDash = document.getElementById('perm_dashboards');
     const fullDash = document.getElementById('perm_dashboards_full');
     if (limDash && fullDash) fullDash.checked = !!limDash.checked;
-    const limChk = document.getElementById('perm_stockOut');
-    const fullChk = document.getElementById('perm_stockOut_full');
-    if (limChk && fullChk) fullChk.checked = !!limChk.checked;
+    const fullSoEl = document.getElementById('perm_stockOut_full');
+    if (fullSoEl && fullSoEl.parentElement) fullSoEl.parentElement.style.display = 'none';
   }
 }
 
@@ -7541,7 +7540,8 @@ function closeQuickDetailModal() {
 function openStockDetailModal(stockIdx) {
   const item = stockData[stockIdx];
   if (!item) return showToast('Stock item not found.');
-  const canEdit = hasPerm('canEdit');
+  const isOwner = !currentRoleContext.isStaff;
+  const canEdit = isOwner && hasPerm('canEdit');
   const threshold = (item.lowAlertQty !== undefined && item.lowAlertQty !== null && item.lowAlertQty !== '') ? Number(item.lowAlertQty) : 5;
   const isLow = isStockItemLow(item);
   const li = stockLastOf(item, 'IN');
@@ -7565,7 +7565,7 @@ function openStockDetailModal(stockIdx) {
   `;
 
   document.getElementById('quickDetailActions').innerHTML = `
-    ${canEdit ? `<button type="button" class="btn-save-confirm" style="background:#16a34a;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'IN')">+ Stock In</button>` : ''}
+    ${canStockIn() ? `<button type="button" class="btn-save-confirm" style="background:#16a34a;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'IN')">+ Stock In</button>` : ''}
     ${canStockOut() ? `<button type="button" class="btn-save-confirm" style="background:#dc2626;" onclick="closeQuickDetailModal(); openStockTxModal(${stockIdx}, 'OUT')">- Stock Out</button>` : ''}
     <button type="button" class="btn-slip" style="background:#5856d6;" onclick="closeQuickDetailModal(); openStockLog(${stockIdx})">📜 History Log</button>
     ${canEdit ? `<button type="button" class="btn-edit" onclick="closeQuickDetailModal(); openEditModal('stock', ${stockIdx})">✏️ Edit</button>` : ''}
@@ -9826,8 +9826,9 @@ function renderStockCards() {
   }
 
   const box = document.getElementById('stockItemsList');
-  const canEdit = hasPerm('canEdit');
-  const canDelete = hasPerm('canDelete');
+  const isOwner = !currentRoleContext.isStaff;
+  const canEdit = isOwner && hasPerm('canEdit');
+  const canDelete = isOwner && hasPerm('canDelete');
 
   const isLowAlertFilter = (stockStatusFilter === 'LOW_ALERT');
   const isDuplicatesFilter = (stockStatusFilter === 'DUPLICATES');
@@ -9917,7 +9918,7 @@ function renderStockCards() {
           ${actorLine(item)}
           <div class="stk-meta">📥 Entry: <b>${escapeHtml(item.addedDate || '—')}</b> ${item.addedTime ? escapeHtml(item.addedTime) : ''}${(() => { const li = stockLastOf(item, 'IN'), lo = stockLastOf(item, 'OUT'); return (li ? ` &bull; ⬆️ IN: <b>${escapeHtml(li.date)}</b> (+${li.qty})` : '') + (lo ? ` &bull; ⬇️ OUT: <b>${escapeHtml(lo.date)}</b> (-${lo.qty})` : ''); })()}</div>
           <div class="stepper stk-card-actions">
-            ${canEdit ? `<button type="button" class="stk-io-btn stk-io-in" onclick="openStockTxModal(${realIndex}, 'IN')">+ In</button>` : ''}
+            ${canStockIn() ? `<button type="button" class="stk-io-btn stk-io-in" onclick="openStockTxModal(${realIndex}, 'IN')">+ In</button>` : ''}
             ${canStockOut() ? `<button type="button" class="stk-io-btn stk-io-out" onclick="openStockTxModal(${realIndex}, 'OUT')">- Out</button>` : ''}
             ${(() => { const dm = dupMeta.dupByIdx.get(realIndex); return (dm && dm.posInGroup === 1 && canEdit && canDelete) ? `<button type="button" class="btn-slip stk-act-mini" style="background:#d97706; color:#fff;" onclick="mergeDuplicateStockGroup('${escapeHtml(dm.groupKey)}')" title="Merge duplicate quantities into this item">🔗 Merge</button>` : ''; })()}
             <button type="button" class="btn-slip stk-act-mini" style="background:#5856d6; margin-left:auto;" onclick="openStockLog(${realIndex})">📜 Log</button>
@@ -9954,9 +9955,9 @@ function updateStockTxProfitPreview() {
 function openStockTxModal(index, mode) {
   const txType = (mode === 'OUT') ? 'OUT' : 'IN';
   if (txType === 'OUT' && !canStockOut()) {
-    return showToast('🔒 Stock Out ke liye Owner ki permission zaroori hai.');
+    return showToast('🔒 Sirf Owner hi Stock Out kar sakte hain.');
   }
-  if (txType === 'IN' && !hasPerm('canEdit')) return showToast('Permission denied.');
+  if (txType === 'IN' && !canStockIn()) return showToast('Permission denied.');
   const it = stockData[index];
   if (!it) return showToast('Item not found.');
   const currentQty = Number(it.qty) || 0;
@@ -10011,9 +10012,9 @@ function submitStockTxModal(event) {
   if (!tx) return;
   if (tx.type === 'OUT' && !canStockOut()) {
     closeStockTxModal();
-    return showToast('🔒 Stock Out ke liye Owner ki permission zaroori hai.');
+    return showToast('🔒 Sirf Owner hi Stock Out kar sakte hain.');
   }
-  if (tx.type === 'IN' && !hasPerm('canEdit')) return showToast('Permission denied.');
+  if (tx.type === 'IN' && !canStockIn()) return showToast('Permission denied.');
 
   let idx = tx.index;
   if (!stockData[idx] || (tx.id && stockData[idx].id !== tx.id)) {
@@ -10180,6 +10181,9 @@ function editLockChanged() {
 
 let pendingEditJobPhoto = null; // null = unchanged, '' = removed, string = new photo
 function openEditModal(type, index) {
+  if (type === 'stock' && currentRoleContext && currentRoleContext.isStaff) {
+    return showToast('🔒 Sirf Owner hi stock item edit kar sakte hain.');
+  }
   if (!hasPerm('canEdit')) return showToast('Permission denied.');
   activeEditTarget = type; activeEditIndex = index;
   activeEditId = ((recordsForType(type)[index]) || {}).id || null;
@@ -10418,6 +10422,9 @@ function submitEditForm() {
     stampEditActor(t);
     safeSave('st_parties_ios_v3', partiesData); renderKhataCards();
   } else if (activeEditTarget === 'stock') {
+    if (currentRoleContext && currentRoleContext.isStaff) {
+      return showToast('🔒 Sirf Owner hi stock item edit kar sakte hain.');
+    }
     applyStockEditExtras(stockData[activeEditIndex]);
     const t = stockData[activeEditIndex];
     t.name = document.getElementById('ed_sName').value.trim() || t.name;
@@ -10448,6 +10455,9 @@ function clearEditJobPhoto() {
 function closeEditModal() { pendingEditJobPhoto = null; document.getElementById('editModalView').style.display = 'none'; }
 
 function askDelete(type, index) {
+  if (type === 'stock' && currentRoleContext && currentRoleContext.isStaff) {
+    return showToast('🔒 Sirf Owner hi stock item delete kar sakte hain.');
+  }
   if (!hasPerm('canDelete')) return showToast('Permission denied.');
   pendingDeleteType = type; pendingDeleteIndex = index;
   pendingDeleteId = ((recordsForType(type)[index]) || {}).id || null;
