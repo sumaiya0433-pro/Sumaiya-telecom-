@@ -63,15 +63,69 @@ function syncCalcStockButton() {
 }
 
 /* ---------- picker modal ---------- */
+let _spSelectedCat = 'ALL';
+
+function onStockPickerFilterChange() {
+  if (typeof _secStockContext !== 'undefined' && _secStockContext !== 'CASHBOOK') {
+    renderSectionStockPicker();
+  } else {
+    renderStockPicker();
+  }
+}
+
+function setStockPickerCategory(cat) {
+  _spSelectedCat = cat || 'ALL';
+  onStockPickerFilterChange();
+}
+
+function renderStockPickerCategoryBar(allCandidateItems) {
+  const bar = document.getElementById('spCatBar');
+  if (!bar) return;
+  const counts = {};
+  (allCandidateItems || []).forEach(it => {
+    const c = (String(it.cat || 'Others').trim() || 'Others');
+    counts[c] = (counts[c] || 0) + 1;
+  });
+  const orderedCats = [];
+  if (typeof stockCategoriesConfig !== 'undefined' && Array.isArray(stockCategoriesConfig)) {
+    stockCategoriesConfig.forEach(c => {
+      if (counts[c]) orderedCats.push(c);
+    });
+  }
+  Object.keys(counts).sort().forEach(c => {
+    if (!orderedCats.includes(c)) orderedCats.push(c);
+  });
+  if (_spSelectedCat !== 'ALL' && !counts[_spSelectedCat]) {
+    _spSelectedCat = 'ALL';
+  }
+  const pills = [
+    `<button type="button" class="chip-btn${_spSelectedCat === 'ALL' ? ' active' : ''}" style="padding:4px 9px; font-size:11px; white-space:nowrap;" onclick="setStockPickerCategory('ALL')">All (${allCandidateItems.length})</button>`
+  ].concat(orderedCats.map(c =>
+    `<button type="button" class="chip-btn${_spSelectedCat === c ? ' active' : ''}" style="padding:4px 9px; font-size:11px; white-space:nowrap;" data-cat="${escapeHtml(c)}" onclick="setStockPickerCategory(this.getAttribute('data-cat'))">${escapeHtml(c)} (${counts[c]})</button>`
+  ));
+  bar.innerHTML = pills.join('');
+}
+
+function matchStockPickerSearch(it, q) {
+  if (!q) return true;
+  const hay = [it.name, it.compat, it.cat, it.barcode].map(v => String(v || '').toLowerCase()).join(' ');
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every(tok => hay.includes(tok));
+}
+
 function ensureStockPickerModal() {
   if (document.getElementById('stockPickerModal')) return;
   document.body.insertAdjacentHTML('beforeend', `
   <div class="modal-curtain" id="stockPickerModal" style="z-index:9500;">
     <div class="modal-box" style="max-width:540px; max-height:90vh; display:flex; flex-direction:column;">
-      <h3>📦 Select Stock Sold</h3>
-      <input type="text" id="spSearch" class="input-ctrl" placeholder="Search item, model, category or barcode" oninput="renderStockPicker()">
-      <div id="spSelected" style="margin:8px 0;"></div>
-      <div id="spList" style="overflow:auto; flex:1; min-height:120px; max-height:52vh;"></div>
+      <h3 id="spModalHeading">📦 Select Stock</h3>
+      <div class="search-clear-wrap" style="margin-bottom:6px;">
+        <input type="text" id="spSearch" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="Search item, model, category or barcode" oninput="onStockPickerFilterChange(); if(typeof syncClearBtn==='function') syncClearBtn(this);">
+        <button type="button" class="search-clear-btn mini" aria-label="Clear search" onclick="document.getElementById('spSearch').value=''; onStockPickerFilterChange();">✕</button>
+      </div>
+      <div id="spCatBar" class="filter-chips" style="display:flex; gap:5px; overflow-x:auto; margin-bottom:6px; padding-bottom:2px; flex-shrink:0;"></div>
+      <div id="spSelected" style="margin:4px 0 8px 0;"></div>
+      <div id="spList" style="overflow:auto; flex:1; min-height:120px; max-height:50vh;"></div>
       <div class="modal-btn-row"><button type="button" class="btn-save-confirm" onclick="closeStockPicker()">Done</button></div>
     </div>
   </div>`);
@@ -80,6 +134,9 @@ function openStockPicker() {
   if (!canUseStockPickerNow()) return showToast('🔒 Select Stock ke liye Owner ki permission zaroori hai.');
   if (calcTxType !== 'IN') return showToast('Stock selection is only for IN entries.');
   ensureStockPickerModal();
+  _spSelectedCat = 'ALL';
+  const hd = document.getElementById('spModalHeading');
+  if (hd) hd.textContent = '📦 Select Stock Sold';
   let changed = false;
   stockData.forEach(it => { if (!it.id) { it.id = genId('STK'); changed = true; } });
   if (changed) safeSave('st_stock_ios_v3', stockData);
@@ -93,9 +150,12 @@ function closeStockPicker() {
 }
 function renderStockPicker() {
   const q = (document.getElementById('spSearch').value || '').toLowerCase().trim();
-  const items = stockData
-    .filter(it => Number(it.qty) > 0)
-    .filter(it => !q || [it.name, it.compat, it.cat, it.barcode].some(v => String(v || '').toLowerCase().includes(q)))
+  const baseItems = (Array.isArray(stockData) ? stockData : [])
+    .filter(it => it && Number(it.qty) > 0);
+  renderStockPickerCategoryBar(baseItems);
+  const items = baseItems
+    .filter(it => _spSelectedCat === 'ALL' || (String(it.cat || 'Others').trim() || 'Others') === _spSelectedCat)
+    .filter(it => matchStockPickerSearch(it, q))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
   const sel = document.getElementById('spSelected');
@@ -110,7 +170,7 @@ function renderStockPicker() {
   const list = document.getElementById('spList');
   list.innerHTML = items.length ? items.map(it => {
     const inSale = calcStockLines.find(l => l.stockId === it.id);
-    const qtyDef = inSale ? inSale.qty : 1;
+    const qtyDef = inSale ? inSale.qty : '';
     const priceDef = inSale ? inSale.sellPrice : defaultSellPrice(it);
     return `
       <div class="record-card" style="padding:8px; margin-bottom:6px;">
@@ -352,6 +412,16 @@ function openSectionStockPicker(ctx) {
     return;
   }
   ensureStockPickerModal();
+  _spSelectedCat = 'ALL';
+  let changed = false;
+  (Array.isArray(stockData) ? stockData : []).forEach(it => {
+    if (it && !it.id) { it.id = genId('STK'); changed = true; }
+  });
+  if (changed) safeSave('st_stock_ios_v3', stockData);
+  const hd = document.getElementById('spModalHeading');
+  if (hd) {
+    hd.textContent = isSupplierKhataContext(_secStockContext) ? '📦 Select Stock (Supplier)' : '📦 Select Stock';
+  }
   document.getElementById('spSearch').value = '';
   renderSectionStockPicker();
   document.getElementById('stockPickerModal').style.display = 'flex';
@@ -385,9 +455,12 @@ function renderSectionStockPicker() {
 
   const isSupplierCtx = isSupplierKhataContext(ctx);
   const effQty = it => (Number(it.qty) || 0) + (prevHeldMap[it.id] || 0);
-  const items = (Array.isArray(stockData) ? stockData : [])
-    .filter(it => isSupplierCtx ? true : effQty(it) > 0)
-    .filter(it => !q || [it.name, it.compat, it.cat, it.barcode].some(v => String(v || '').toLowerCase().includes(q)))
+  const baseItems = (Array.isArray(stockData) ? stockData : [])
+    .filter(it => it && (isSupplierCtx ? true : effQty(it) > 0));
+  renderStockPickerCategoryBar(baseItems);
+  const items = baseItems
+    .filter(it => _spSelectedCat === 'ALL' || (String(it.cat || 'Others').trim() || 'Others') === _spSelectedCat)
+    .filter(it => matchStockPickerSearch(it, q))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
   const sel = document.getElementById('spSelected');
@@ -402,11 +475,8 @@ function renderSectionStockPicker() {
   const list = document.getElementById('spList');
   list.innerHTML = items.length ? items.map(it => {
     const inSale = lines.find(l => l.stockId === it.id);
-    const stockQty = Math.max(1, Number(it.qty) || 1);
-    const qtyDef = inSale ? inSale.qty : (isSupplierCtx ? stockQty : 1);
-    const priceDef = inSale
-      ? inSale.sellPrice
-      : (isSupplierCtx ? (Number(it.cost) || defaultSellPrice(it)) : defaultSellPrice(it));
+    const qtyDef = inSale ? inSale.qty : '';
+    const priceDef = inSale ? inSale.sellPrice : '';
     return `
       <div class="record-card" style="padding:8px; margin-bottom:6px; cursor:pointer;"
            onclick="if(!event.target.closest('input,button')) quickSelectSectionStock('${escapeHtml(it.id)}')">
@@ -424,16 +494,15 @@ function renderSectionStockPicker() {
 }
 
 function quickSelectSectionStock(id) {
-  const it = stockItemById(id);
-  if (!it) return;
-  const isSupplierCtx = isSupplierKhataContext(_secStockContext);
   const qEl = document.getElementById('spq_' + id);
   const pEl = document.getElementById('spp_' + id);
   if (qEl && (!qEl.value || Number(qEl.value) <= 0)) {
-    qEl.value = isSupplierCtx ? Math.max(1, Number(it.qty) || 1) : 1;
+    qEl.focus();
+    return;
   }
-  if (pEl && (pEl.value === '' || Number(pEl.value) <= 0)) {
-    pEl.value = isSupplierCtx ? (Number(it.cost) || defaultSellPrice(it)) : defaultSellPrice(it);
+  if (pEl && (pEl.value === '' || !(Number(pEl.value) >= 0))) {
+    pEl.focus();
+    return;
   }
   addSectionStockLine(id);
 }
@@ -445,14 +514,11 @@ function addSectionStockLine(id) {
   if (!it) return showToast('Item not found.');
   const qEl = document.getElementById('spq_' + id), pEl = document.getElementById('spp_' + id);
   const isSupplierCtx = isSupplierKhataContext(ctx);
-  if (qEl && (!qEl.value || Number(qEl.value) <= 0)) {
-    qEl.value = isSupplierCtx ? Math.max(1, Number(it.qty) || 1) : 1;
-  }
-  if (pEl && pEl.value === '' && isSupplierCtx) {
-    pEl.value = Number(it.cost) || 0;
+  if (!qEl || qEl.value === '' || !Number.isInteger(Number(qEl.value)) || Number(qEl.value) < 1) {
+    if (qEl) qEl.focus();
+    return showToast('Enter quantity.');
   }
   const qty = Number(qEl.value);
-  if (!Number.isInteger(qty) || qty < 1) return showToast('Enter a valid quantity.');
   let heldQty = 0;
   if (ctx === 'SERVICE_EDIT' && typeof jobsData !== 'undefined' && typeof activeEditIndex !== 'undefined' && jobsData[activeEditIndex]) {
     (jobsData[activeEditIndex].stockLines || []).forEach(l => { if (l.stockId === id) heldQty += (Number(l.qty) || 0); });
@@ -465,7 +531,10 @@ function addSectionStockLine(id) {
   }
   const maxAvail = (Number(it.qty) || 0) + heldQty;
   if (!isSupplierCtx && qty > maxAvail) return showToast(`Only ${maxAvail} pcs of ${it.name} available.`);
-  if (pEl.value === '' || !(Number(pEl.value) >= 0)) return showToast(isSupplierCtx ? 'Enter the purchase price.' : 'Enter the sell price.');
+  if (!pEl || pEl.value === '' || !(Number(pEl.value) >= 0)) {
+    if (pEl) pEl.focus();
+    return showToast(isSupplierCtx ? 'Enter purchase price.' : 'Enter sell price.');
+  }
   const line = { stockId: id, name: it.name || 'Spare Part', qty, sellPrice: Number(pEl.value), unitCost: Number(it.cost) || 0 };
   const list = getSecStockList(ctx).slice();
   const i = list.findIndex(l => l.stockId === id);

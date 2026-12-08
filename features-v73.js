@@ -182,8 +182,9 @@ function partyDueBtnHtml(party) {
   if (!party || party.type !== 'CUSTOMER') return '';
   const bal = calculatePartyBalance(party);
   const net = bal ? Number(bal.net) || 0 : 0;
-  if (net <= 0) return '';
-  const msg = `Hello ${party.name || 'Customer'}, this is a polite reminder from SUMAIYA TELECOM. Your pending balance is ₹${Math.round(net * 100) / 100}. Kindly clear it at your convenience. Thank you!`;
+  if (net >= 0) return '';
+  const dueAmt = Math.abs(net);
+  const msg = `Hello ${party.name || 'Customer'}, this is a polite reminder from SUMAIYA TELECOM. Your pending balance is ₹${Math.round(dueAmt * 100) / 100}. Kindly clear it at your convenience. Thank you!`;
   return waBtnHtml('💸 Due Reminder', '#f59e0b', party.phone, msg);
 }
 function orderWaBtnsHtml(o) {

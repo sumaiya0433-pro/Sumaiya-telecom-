@@ -1,3 +1,56 @@
+## v170 (2026-12-09) — Fix "Storage is Full" Alert on Staff Phones & Lightweight Auto-Snapshots
+- **Staff Storage Cleanup & Snapshot Exclusion (`app.js`):**
+  - Disabled local rolling backup snapshots on **Staff** logins and automatically clears any leftover `_snaps` / pre-restore cache on staff devices so the `"⚠️ Storage is full. The automatic backup could not be saved."` alert never pops up on staff phones.
+  - Stripped heavy inline base64 photos from Owner rolling snapshots (`stripInlinePhotosFromSnapshot`) so local browser storage stays light and fast.
+- **Version & Cache Bump (`index.html`, `sw.js`):**
+  - Bumped `app.js?v=170` and service worker cache to `sumaiya-telecom-v170-offline`.
+
+## v169 (2026-12-09) — Supplier Open Khata Net Balance Bright Green & Red Fix + Cache-Busting
+- **Supplier Open Khata Net Balance (`app.js`, `index.html`, `sw.js`):**
+  - Applied `!important` inline color priority on `#ledgNetBalance` and `#ledgNetSub` inside **Open Khata** (for both Supplier and Customer):
+    - **You Gave (`GAVE`) > You Got (`GOT`)** → Negative net balance (`-₹`) in **Red (`#ff3b30`)**.
+    - **You Got (`GOT`) > You Gave (`GAVE`)** → Positive net balance (`₹`) in **Bright Green (`#00e676`)**.
+  - Added version query (`app.js?v=169`) and bumped service worker cache to `sumaiya-telecom-v169-offline` so browsers immediately load the updated file instead of serving a cached older `app.js`.
+
+## v168 (2026-12-08) — Supplier Khata Net Balance Color Logic Unified with Customer Khata
+- **Supplier Open Khata & Card Net Balance (`app.js`):**
+  - Unified `calculatePartyBalance()` for **Supplier** accounts to use the exact same net balance calculation (`You Got - You Gave`) as Customer accounts:
+    - **You Give (`GAVE`) > You Got (`GOT`)** → Negative net balance (`-₹`) shown in **Red (`#ff3b30`)** with label **`Due Amount (Mujhe Lena Hai)`**.
+    - **You Got (`GOT`) > You Give (`GAVE`)** → Positive net balance (`₹`) shown in **Green (`#34c759`)** with label **`Due Amount (Mujhe Dena Hai)`**.
+- Service worker cache bumped to `sumaiya-telecom-v168-offline`.
+
+## v167 (2026-12-08) — Universal Signed Net Balance Color Coding (Negative = Red, Positive = Green)
+- **Universal Net Balance Color Rule (`app.js`):**
+  - Standardized net balance sign and color coding across **Khata Ledger**, **Khata Party Cards**, **Cashbook Hero (Total & Today's Cash/Online/Net)**, **Opening & Closing Balances**, and **Cashbook Report**:
+    - **Negative Net Balance (`< 0`)** displays with a `-₹` sign in **Red (`#ff3b30`)**.
+    - **Positive Net Balance (`> 0`)** displays in **Green (`#34c759`)**.
+- Service worker cache bumped to `sumaiya-telecom-v167-offline`.
+
+## v166 (2026-12-08) — Customer Khata Red/Green Color Coding & Due Amount Label Fix
+- **You Gave (Red) & You Got (Green) History Styling (`app.js`, `features-v76.js`):**
+  - Every **You Gave (`GAVE`)** entry in the Khata ledger history now displays completely in **Red (`#ff3b30`)** (including the `YOU GAVE` badge, note/details, date text, border, and amount).
+  - Only **You Got (`GOT`)** entries display in **Green (`#34c759`)**.
+- **Net Balance Card Label & Color Logic (`app.js`):**
+  - When a customer owes you money (**You Gave > You Got**), the Net Balance card displays in **Red (`#ff3b30`)** with the label **`Due Amount (Mujhe Lena Hai)`**.
+  - When you owe money to the customer (**You Got > You Gave**), the Net Balance card displays in **Green (`#34c759`)** with the label **`Due Amount (Mujhe Dena Hai)`**.
+- Service worker cache bumped to `sumaiya-telecom-v166-offline`.
+
+## v165 (2026-12-08) — Khata Red/Green Color Coding, Due Amount Label & Blank Select Stock Fields
+- **Khata Color Coding & Balance Label (`app.js`, `features-v76.js`):**
+  - **You Gave (`GAVE`)** entries and buttons now highlight clearly in **Red** (`#ff3b30`), while **You Got (`GOT`)** entries and buttons highlight in **Green** (`#34c759`).
+  - Replaced `"Advance Received"` balance label with **`Due Amount (Mujhe Dena Hai)`**.
+- **Blank Quantity & Purchase Price in Select Stock (`features-v74.js`):**
+  - When opening **Select Stock**, **Quantity** and **Purchase / Sell Price** input fields now remain completely blank (`""`) by default so existing stock values are never accidentally overwritten or corrupted.
+- Service worker cache bumped to `sumaiya-telecom-v165-offline`.
+
+## v164 (2026-12-08) — Transaction Color Coding & Stock Picker Category/Search Fix
+- **Transaction Type Color Coding (`features-v76.js`):**
+  - Updated **You Gave (`GAVE`)** button, heading, and save action to highlight in **Red (`#ff3b30`)**, and **You Got (`GOT`)** to highlight in **Green (`#34c759`)** when toggled inside the Khata transaction modal.
+- **Khata Stock Picker Category Filter & Search (`features-v74.js`):**
+  - Added interactive category filter pills (`All`, `Display Combo`, `Battery`, etc. with item counts) inside the **Select Stock** modal for Supplier & Customer Khata.
+  - Upgraded search matching to support multi-word queries across part name, compatible models, category, and barcode, and ensured missing stock IDs are auto-initialized so every item can be selected cleanly.
+- Service worker cache bumped to `sumaiya-telecom-v164-offline`.
+
 ## v163 (2026-12-08) — Supplier Khata Stock Auto-Fill & Cashbook Isolation
 - **Supplier Khata Stock Auto-Fill (`features-v74.js`):**
   - Selecting or tapping any product from **Select Stock** inside a Supplier Khata entry now automatically populates **quantity** and **purchase cost price** (`it.cost`) and calculates the total bill amount immediately.

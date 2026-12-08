@@ -150,15 +150,38 @@ function ensureLedgerTypeRow() {
     </div>`);
 }
 function setLedgerEntryType(t) {
-  if (!['GAVE', 'GOT', 'RETURN'].includes(t)) return;
-  activeEntryType = t;
+  const norm = String(t || '').toUpperCase().trim();
+  if (!['GAVE', 'GOT', 'RETURN'].includes(norm)) return;
+  activeEntryType = norm;
   refreshLedgerTypeRow();
 }
 function refreshLedgerTypeRow() {
   const row = document.getElementById('ledgerTypeRow');
   if (row) {
-    // Edit mode mein Transaction Type (Return button) hide rakhein; sirf Gave/Got add karte waqt dikhe
     row.style.display = (typeof isEditingEntry !== 'undefined' && isEditingEntry) ? 'none' : 'block';
+  }
+  const heading = document.getElementById('addEntryHeading');
+  const saveBtn = document.getElementById('btnSaveEntryConfirm');
+  if (heading && saveBtn && !(typeof isEditingEntry !== 'undefined' && isEditingEntry)) {
+    if (activeEntryType === 'GAVE') {
+      heading.innerText = '🔴 You Gave (Debit -)';
+      heading.style.color = '#ff3b30';
+      saveBtn.style.background = '#ff3b30';
+      saveBtn.style.color = '#ffffff';
+      saveBtn.innerText = 'Save Debit (-)';
+    } else if (activeEntryType === 'GOT') {
+      heading.innerText = '🟢 You Got (Credit +)';
+      heading.style.color = '#34c759';
+      saveBtn.style.background = '#34c759';
+      saveBtn.style.color = '#ffffff';
+      saveBtn.innerText = 'Save Credit (+)';
+    } else if (activeEntryType === 'RETURN') {
+      heading.innerText = '🟠 Return';
+      heading.style.color = '#ff9f0a';
+      saveBtn.style.background = '#ff9f0a';
+      saveBtn.style.color = '#000000';
+      saveBtn.innerText = 'Save Return';
+    }
   }
   document.querySelectorAll('#ledgerTypeRow .ltype-btn').forEach(b => {
     const t = b.getAttribute('data-t');
@@ -166,9 +189,25 @@ function refreshLedgerTypeRow() {
       b.style.display = (typeof isEditingEntry !== 'undefined' && isEditingEntry) ? 'none' : '';
     }
     const on = t === activeEntryType;
-    b.style.background = on ? 'var(--accent)' : 'var(--input-bg)';
-    b.style.color = on ? '#000' : 'var(--text-main)';
-    b.style.border = '1px solid var(--border-line)';
+    let activeBg = 'var(--accent)';
+    let activeColor = '#000';
+    let borderCol = 'var(--border-line)';
+    if (t === 'GAVE') {
+      activeBg = '#ff3b30';
+      activeColor = '#ffffff';
+      borderCol = on ? '#ff3b30' : 'rgba(255, 59, 48, 0.45)';
+    } else if (t === 'GOT') {
+      activeBg = '#34c759';
+      activeColor = '#ffffff';
+      borderCol = on ? '#34c759' : 'rgba(52, 199, 89, 0.45)';
+    } else if (t === 'RETURN') {
+      activeBg = '#ff9f0a';
+      activeColor = '#000000';
+      borderCol = on ? '#ff9f0a' : 'rgba(255, 159, 10, 0.45)';
+    }
+    b.style.background = on ? activeBg : 'var(--input-bg)';
+    b.style.color = on ? activeColor : (t === 'GAVE' ? '#ff6b6b' : (t === 'GOT' ? '#4ade80' : 'var(--text-main)'));
+    b.style.border = `1.5px solid ${borderCol}`;
     b.style.fontWeight = '800';
     b.style.flex = '1';
     b.style.padding = '8px 4px';

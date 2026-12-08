@@ -2781,6 +2781,13 @@ function getGDriveConfigKey() {
 }
 
 function loadGDriveSettings() {
+  if (currentRoleContext && currentRoleContext.isStaff) {
+    try {
+      localStorage.removeItem(getGDriveConfigKey() + '_snaps');
+      localStorage.removeItem(userKey('st_pre_restore_backup_v1'));
+    } catch (e) {}
+    return;
+  }
   try {
     const raw = localStorage.getItem(getGDriveConfigKey());
     if (raw) gdriveConfig = { ...gdriveConfig, ...JSON.parse(raw) };
@@ -2904,8 +2911,8 @@ function persistGDriveConfig() {
       break;
     } catch (e) {
       if (list.length <= 1) {
-        console.error('Snapshot save failed', e);
-        try { showToast('⚠️ Storage is full. The automatic backup could not be saved. Download a backup.'); } catch (x) {}
+        try { localStorage.removeItem(getGDriveConfigKey() + '_snaps'); } catch (rmErr) {}
+        list = [];
         break;
       }
       list = list.slice(0, -1); // drop the oldest snapshot and retry
@@ -2970,11 +2977,31 @@ function buildFullDataSnapshot() {
   };
 }
 
+function stripInlinePhotosFromSnapshot(snap) {
+  try {
+    const cleanVal = (v) => {
+      if (typeof v === 'string') return (v.startsWith('data:') && v.length > 1500) ? '' : v;
+      if (Array.isArray(v)) return v.map(cleanVal);
+      if (v && typeof v === 'object') {
+        const o = {};
+        Object.keys(v).forEach(k => { o[k] = cleanVal(v[k]); });
+        return o;
+      }
+      return v;
+    };
+    return cleanVal(snap);
+  } catch (e) {
+    return snap;
+  }
+}
+
 function triggerAutoBackupPipeline(isManualClick) {
   if (!currentUser) return;
+  // Staff logins do not need local rolling backup snapshots or Google Drive backups (prevents phone storage full alerts)
+  if (currentRoleContext && currentRoleContext.isStaff) return;
   const nowStamp = `${getTodayString()} ${getCurrentTime12H()}`;
   gdriveConfig.lastLocalSave = nowStamp;
-  const snapshot = buildFullDataSnapshot();
+  const snapshot = stripInlinePhotosFromSnapshot(buildFullDataSnapshot());
   gdriveConfig.pendingSync = true;
   recordRollingAutoSnapshot(snapshot, nowStamp);
   persistGDriveConfig();
@@ -5790,16 +5817,33 @@ function renderCashCards() {
   const openingTotal = openingCash + openingOnline;
   const closingTotal = closingCash + closingOnline;
 
-  document.getElementById('cbHeroTotalBal').innerText = `₹${grandTotalBal.toLocaleString('en-IN')}`;
-  document.getElementById('cbHeroTotalCash').innerText = `₹${totalCash.toLocaleString('en-IN')}`;
-  document.getElementById('cbHeroTotalOnline').innerText = `₹${totalOnline.toLocaleString('en-IN')}`;
-  document.getElementById('cbHeroTodayBal').innerText = `₹${dayNetTotal.toLocaleString('en-IN')}`;
-  document.getElementById('cbHeroTodayCash').innerText = `₹${dayNetCash.toLocaleString('en-IN')}`;
-  document.getElementById('cbHeroTodayOnline').innerText = `₹${dayNetOnline.toLocaleString('en-IN')}`;
+  const fmtSignedRs = v => `${v < 0 ? '-₹' : '₹'}${Math.abs(v).toLocaleString('en-IN')}`;
+  const netSignColor = v => v < 0 ? '#ff3b30' : (v > 0 ? '#34c759' : '');
+
+  const elTotalBal = document.getElementById('cbHeroTotalBal');
+  const elTotalCash = document.getElementById('cbHeroTotalCash');
+  const elTotalOnline = document.getElementById('cbHeroTotalOnline');
+  const elTodayBal = document.getElementById('cbHeroTodayBal');
+  const elTodayCash = document.getElementById('cbHeroTodayCash');
+  const elTodayOnline = document.getElementById('cbHeroTodayOnline');
+
+  if (elTotalBal) { elTotalBal.innerText = fmtSignedRs(grandTotalBal); elTotalBal.style.color = netSignColor(grandTotalBal); }
+  if (elTotalCash) { elTotalCash.innerText = fmtSignedRs(totalCash); elTotalCash.style.color = netSignColor(totalCash); }
+  if (elTotalOnline) { elTotalOnline.innerText = fmtSignedRs(totalOnline); elTotalOnline.style.color = netSignColor(totalOnline); }
+  if (elTodayBal) { elTodayBal.innerText = fmtSignedRs(dayNetTotal); elTodayBal.style.color = netSignColor(dayNetTotal); }
+  if (elTodayCash) { elTodayCash.innerText = fmtSignedRs(dayNetCash); elTodayCash.style.color = netSignColor(dayNetCash); }
+  if (elTodayOnline) { elTodayOnline.innerText = fmtSignedRs(dayNetOnline); elTodayOnline.style.color = netSignColor(dayNetOnline); }
+
   const openingEl = document.getElementById('cbDayOpeningBalance');
   const closingEl = document.getElementById('cbDayClosingBalance');
-  if (openingEl) openingEl.innerText = `₹${openingTotal.toLocaleString('en-IN')} (Cash ₹${openingCash.toLocaleString('en-IN')} / UPI ₹${openingOnline.toLocaleString('en-IN')})`;
-  if (closingEl) closingEl.innerText = `₹${closingTotal.toLocaleString('en-IN')} (Cash ₹${closingCash.toLocaleString('en-IN')} / UPI ₹${closingOnline.toLocaleString('en-IN')})`;
+  if (openingEl) {
+    openingEl.innerText = `${fmtSignedRs(openingTotal)} (Cash ${fmtSignedRs(openingCash)} / UPI ${fmtSignedRs(openingOnline)})`;
+    openingEl.style.color = netSignColor(openingTotal);
+  }
+  if (closingEl) {
+    closingEl.innerText = `${fmtSignedRs(closingTotal)} (Cash ${fmtSignedRs(closingCash)} / UPI ${fmtSignedRs(closingOnline)})`;
+    closingEl.style.color = netSignColor(closingTotal);
+  }
 
   const dayItems = cashData.filter(tx => chronoDateKey(tx.date) === filterDate);
   dayItems.sort(chronoCompareDesc);
@@ -6226,12 +6270,13 @@ function renderCashbookReportRows() {
   }
   container.innerHTML = descDates.map(dt => {
     const row = ds.dailyMap[dt];
-    const dailyColor = row.dailyNet > 0 ? 'var(--success)' : row.dailyNet < 0 ? 'var(--danger)' : 'var(--text-sub)';
+    const dailyColor = row.dailyNet < 0 ? '#ff3b30' : row.dailyNet > 0 ? '#34c759' : 'var(--text-sub)';
+    const closingColor = row.closingBal < 0 ? '#ff3b30' : row.closingBal > 0 ? '#34c759' : 'var(--text-sub)';
     return `
       <div class="cbr-row-card" onclick="jumpToCashbookDate('${dt}')">
         <div style="font-size:13px; font-weight:700; color:var(--text-main);">${formatShortDateMon(dt)}</div>
         <div style="text-align:right; font-size:13px; font-weight:800; color:${dailyColor};">${row.dailyNet < 0 ? '-₹' : '₹'}${Math.abs(row.dailyNet).toLocaleString('en-IN')}</div>
-        <div style="text-align:right; font-size:13px; font-weight:800; color:var(--accent);">₹${row.closingBal.toLocaleString('en-IN')} &rsaquo;</div>
+        <div style="text-align:right; font-size:13px; font-weight:800; color:${closingColor};">${row.closingBal < 0 ? '-₹' : '₹'}${Math.abs(row.closingBal).toLocaleString('en-IN')} &rsaquo;</div>
       </div>
     `;
   }).join('');
@@ -7018,12 +7063,23 @@ function calculatePartyBalance(party) {
       returnTotal += a;
     }
   });
+  const net = gotTotal - gaveTotal;
   if (party.type === 'CUSTOMER') {
-    const net = gaveTotal - gotTotal;
-    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Get" : net < 0 ? "Advance Given" : "Settled" };
+    return {
+      net,
+      gaveTotal,
+      gotTotal,
+      returnTotal,
+      label: net < 0 ? "Due Amount (Mujhe Lena Hai)" : net > 0 ? "Due Amount (Mujhe Dena Hai)" : "Settled"
+    };
   } else {
-    const net = gotTotal - gaveTotal;
-    return { net, gaveTotal, gotTotal, returnTotal, label: net > 0 ? "You'll Give" : net < 0 ? "Advance Received" : "Settled" };
+    return {
+      net,
+      gaveTotal,
+      gotTotal,
+      returnTotal,
+      label: net > 0 ? "Due Amount (Mujhe Dena Hai)" : net < 0 ? "Due Amount (Mujhe Lena Hai)" : "Settled"
+    };
   }
 }
 
@@ -7122,15 +7178,14 @@ function renderKhataDashboard() {
     const bal = calculatePartyBalance(party);
     if (!bal || bal.net === 0) return;
     if (party.type === 'CUSTOMER') {
-      if (bal.net > 0) {
-        totalGet += bal.net;
+      if (bal.net < 0) {
+        totalGet += Math.abs(bal.net);
         getCount += 1;
       } else {
-        totalGive += Math.abs(bal.net);
+        totalGive += bal.net;
         giveCount += 1;
       }
     } else {
-      // SUPPLIER: net > 0 means "You'll Give", net < 0 means "Advance Received"
       if (bal.net > 0) {
         totalGive += bal.net;
         giveCount += 1;
@@ -7171,7 +7226,7 @@ function renderKhataCards() {
   box.innerHTML = filtered.map(party => {
     const realIdx = partiesData.indexOf(party);
     const balInfo = calculatePartyBalance(party);
-    const balColor = balInfo.net > 0 ? '#ff3b30' : (balInfo.net < 0 ? '#34c759' : '#94a3b8');
+    const balColor = balInfo.net < 0 ? '#ff3b30' : (balInfo.net > 0 ? '#00e676' : '#94a3b8');
     const isSupp = party.type === 'SUPPLIER';
     const swipeLbl = isSupp ? '👤 Move to Customer' : '🏢 Move to Supplier';
     return `
@@ -7182,7 +7237,7 @@ function renderKhataCards() {
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div class="record-primary">${escapeHtml(party.name)}</div>
             <div style="text-align:right;">
-              <div style="font-size:15px; font-weight:800; color:${balColor};">₹${Math.abs(balInfo.net)}</div>
+              <div style="font-size:15px; font-weight:800; color:${balColor};">${balInfo.net < 0 ? '-₹' : '₹'}${Math.abs(balInfo.net)}</div>
               <div style="font-size:10px; font-weight:700; color:${balColor};">${balInfo.label}</div>
             </div>
           </div>
@@ -7760,10 +7815,11 @@ function refreshLedgerView() {
   const balInfo = calculatePartyBalance(party);
   const netEl = document.getElementById('ledgNetBalance');
   const subEl = document.getElementById('ledgNetSub');
-  netEl.innerText = `₹${Math.abs(balInfo.net)}`;
+  const netColor = balInfo.net < 0 ? '#ff3b30' : (balInfo.net > 0 ? '#00e676' : '#8e8e93');
+  netEl.innerText = `${balInfo.net < 0 ? '-₹' : '₹'}${Math.abs(balInfo.net)}`;
   subEl.innerText = balInfo.label;
-  netEl.style.color = balInfo.net === 0 ? '#8e8e93' : (balInfo.net > 0 ? '#ff3b30' : '#34c759');
-  subEl.style.color = netEl.style.color;
+  netEl.style.setProperty('color', netColor, 'important');
+  subEl.style.setProperty('color', netColor, 'important');
 
   const list = document.getElementById('ledgerEntriesList');
   if (!party.entries || party.entries.length === 0) {
@@ -7774,23 +7830,35 @@ function refreshLedgerView() {
   const entryOrder = party.entries.map((_, i) => i).sort((x, y) => chronoCompareDesc(party.entries[x], party.entries[y]));
   list.innerHTML = entryOrder.map(realEntryIdx => {
     const entry = party.entries[realEntryIdx];
-    const isGave = entry.type === 'GAVE';
-    const isReturn = entry.type === 'RETURN';
+    const eType = String(entry.type || '').toUpperCase().trim();
+    const isGave = eType === 'GAVE';
+    const isReturn = eType === 'RETURN';
     const photoHtml = entry.photo
       ? `<img loading="lazy" decoding="async" src="${escapeHtml(safePhotoSrc(entry.photo))}" class="entry-photo-badge" data-src="${escapeHtml(safePhotoSrc(entry.photo))}" data-title="${escapeHtml(party.name + ' - ₹' + entry.amt)}" onclick="openPhotoLightbox(this.getAttribute('data-src'), this.getAttribute('data-title'))" alt="Receipt">`
       : '';
+    const entryColor = isGave ? '#ff3b30' : (isReturn ? '#ff9f0a' : '#34c759');
+    const rowAccentStyle = isGave
+      ? 'background:rgba(255,59,48,0.14); border:1.5px solid rgba(255,59,48,0.55); border-left:4px solid #ff3b30;'
+      : isReturn
+        ? 'background:rgba(255,159,10,0.10); border:1px solid rgba(255,159,10,0.42); border-left:4px solid #ff9f0a;'
+        : 'background:rgba(52,199,89,0.12); border:1.5px solid rgba(52,199,89,0.50); border-left:4px solid #34c759;';
+    const typeTagHtml = isGave
+      ? `<span style="display:inline-block; background:rgba(255,59,48,0.22); color:#ff3b30; font-size:9px; font-weight:800; padding:1px 6px; border-radius:4px; margin-right:5px; text-transform:uppercase;">You Gave</span>`
+      : isReturn
+        ? `<span class="ret-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>RETURN</span> `
+        : `<span style="display:inline-block; background:rgba(52,199,89,0.22); color:#34c759; font-size:9px; font-weight:800; padding:1px 6px; border-radius:4px; margin-right:5px; text-transform:uppercase;">You Got</span>`;
     return `
-      <div style="background:var(--input-bg); border:1px solid var(--border-line); ${isReturn ? 'border-left:3px solid #ff9f0a;' : ''} border-radius:10px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <div style="${rowAccentStyle} border-radius:10px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="display:flex; align-items:center; gap:8px; min-width:0;">
           ${photoHtml}
           <div style="min-width:0;">
-            <div style="font-weight:700; font-size:12px; color:var(--text-main);">${isReturn ? '<span class=\"ret-chip\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/></svg>RETURN</span> ' : ''}${escapeHtml(entry.note || (isGave ? 'You Gave' : isReturn ? 'Return' : 'You Got'))}</div>
-            <div style="font-size:10px; color:var(--text-sub);">📅 Date: <b>${entry.date}</b> ${entry.time ? '• 🕒 ' + escapeHtml(entry.time) : ''} ${entry.photo ? '• 📷 Photo' : ''}</div>
+            <div style="font-weight:700; font-size:12px; color:${entryColor};">${typeTagHtml}${escapeHtml(entry.note || (isGave ? 'You Gave' : isReturn ? 'Return' : 'You Got'))}</div>
+            <div style="font-size:10px; color:${isGave ? 'rgba(255,107,107,0.9)' : 'var(--text-sub)'};">📅 Date: <b>${entry.date}</b> ${entry.time ? '• 🕒 ' + escapeHtml(entry.time) : ''} ${entry.photo ? '• 📷 Photo' : ''}</div>
             ${actorLine(entry)}
           </div>
         </div>
         <div style="text-align:right; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-          <div style="font-size:14px; font-weight:800; color:${isGave ? '#ff3b30' : isReturn ? '#ff9f0a' : '#34c759'};">${isGave ? '-' : isReturn ? '↩' : '+'}₹${entry.amt}</div>
+          <div style="font-size:14px; font-weight:800; color:${entryColor};">${isGave ? '-' : isReturn ? '↩' : '+'}₹${entry.amt}</div>
           <div style="display:flex; gap:4px;">
             ${(canEdit && !isReturn) ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px; background:rgba(255,159,10,0.18); color:#ff9f0a; border:1px solid rgba(255,159,10,0.45);" title="Return this entry" onclick="quickReturnLedgerEntry(${realEntryIdx})">↩️</button>` : ''}
             ${canEdit ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px;" onclick="openEditLedgerEntry(${realEntryIdx})">✏️</button>` : ''}
@@ -7965,6 +8033,7 @@ function submitLedgerEntry() {
   safeSave('st_parties_ios_v3', partiesData);
   closeAddEntryModal();
   refreshLedgerView();
+  if (typeof renderKhataCards === 'function') renderKhataCards();
 }
 
 function askDeleteLedgerEntry(entryIndex) {
