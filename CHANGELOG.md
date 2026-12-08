@@ -1,3 +1,9 @@
+## v173 — Un-Return + small Return text in PDF
+- **Un-Return option:** Editing a RETURN entry now shows **Un-Return**. It turns the entry back into a normal entry (GOT or GAVE, as before), using the amount in the edit field (pre-filled with the original amount).
+- **Return / Un-Return buttons:** The edit modal shows **Return** for normal entries and **Un-Return** for RETURN entries.
+- **PDF:** RETURN rows print in a small font (7 pt), so the stamp text stays small.
+- Service Worker cache bumped to `sumaiya-telecom-v173-offline`.
+
 ## v172 — Khata Return fix
 - **Return moved into Edit:** The ↩️ button is removed from Khata transaction history. Open ✏️ Edit on an entry and tap **Mark as Return**.
 - **Return amount is ₹0:** A RETURN entry now counts as ₹0 in balances. Its original amount is kept and shown as "was ₹…" on the row with the RETURN stamp.

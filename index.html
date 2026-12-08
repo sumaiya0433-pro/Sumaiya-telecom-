@@ -1864,7 +1864,8 @@
     </div>
 
     <div id="entReturnRow" style="display:none; margin-bottom:8px;">
-      <button type="button" class="btn-customize-mini" style="width:100%; color:#ff9f0a; border-color:rgba(255,159,10,0.5);" onclick="markEditedEntryAsReturn()">↩️ Mark as Return (amount ₹0 ho jayega)</button>
+      <button id="entMarkReturnBtn" type="button" class="btn-customize-mini" style="width:100%; color:#ff9f0a; border-color:rgba(255,159,10,0.5);" onclick="markEditedEntryAsReturn()">↩️ Return (amount ₹0 ho jayega)</button>
+      <button id="entUnReturnBtn" type="button" class="btn-customize-mini" style="width:100%; display:none; color:#34c759; border-color:rgba(52,199,89,0.5);" onclick="unmarkEditedReturn()">↪️ Un-Return (wapas normal entry)</button>
     </div>
     <div class="modal-btn-row">
       <button id="btnSaveEntryConfirm" class="btn-save-confirm" onclick="submitLedgerEntry()">Save Entry</button>

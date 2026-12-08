@@ -7955,7 +7955,10 @@ function openEditLedgerEntry(entryIndex) {
   document.getElementById('entDate').value = entry.date;
   document.getElementById('entAmt').value = (entry.type === 'RETURN') ? (entry.origAmt ?? entry.amt) : entry.amt;
   document.getElementById('entNote').value = entry.note || '';
-  document.getElementById('entReturnRow').style.display = (entry.type === 'RETURN') ? 'none' : 'block';
+  const isRetEntry = entry.type === 'RETURN';
+  document.getElementById('entReturnRow').style.display = 'block';
+  document.getElementById('entMarkReturnBtn').style.display = isRetEntry ? 'none' : 'block';
+  document.getElementById('entUnReturnBtn').style.display = isRetEntry ? 'block' : 'none';
   if (pendingLedgerEntryPhoto) {
     document.getElementById('entPhotoThumb').src = pendingLedgerEntryPhoto;
     document.getElementById('entPhotoPreviewRow').style.display = 'flex';
@@ -7969,6 +7972,33 @@ function markEditedEntryAsReturn() {
   if (!hasPerm('canEdit')) return showToast('Permission denied.');
   activeEntryType = 'RETURN';
   submitLedgerEntry();
+}
+
+function unmarkEditedReturn() {
+  if (!isEditingEntry || activeEditingEntryIndex < 0) return showToast('Pehle entry edit karein.');
+  if (!hasPerm('canEdit')) return showToast('Permission denied.');
+  const party = partiesData.find(p => p.id === activePartyId);
+  const prev = party && party.entries && party.entries[activeEditingEntryIndex];
+  if (!prev || prev.type !== 'RETURN') return showToast('Ye entry Return nahi hai.');
+  const amt = Math.round((Number(document.getElementById('entAmt').value) || 0) * 100) / 100;
+  if (!isFinite(amt) || amt <= 0) return showToast('Enter valid amount!');
+  const restoreType = (prev.origType === 'GAVE' || prev.origType === 'GOT') ? prev.origType : 'GOT';
+  const typedNote = document.getElementById('entNote').value.trim().replace(/^Returned:\s*/, '');
+  const updated = {
+    ...prev,
+    type: restoreType,
+    amt,
+    date: document.getElementById('entDate').value || prev.date,
+    note: typedNote || defaultNoteFor(restoreType),
+    photo: pendingLedgerEntryPhoto
+  };
+  delete updated.origAmt; delete updated.origType; delete updated.khataV171;
+  party.entries[activeEditingEntryIndex] = stampEditActor(updated);
+  safeSave('st_parties_ios_v3', partiesData);
+  closeAddEntryModal();
+  refreshLedgerView();
+  if (typeof renderKhataCards === 'function') renderKhataCards();
+  showToast('↪️ Un-Return ho gaya, entry wapas normal ho gayi');
 }
 
 function closeAddEntryModal() { document.getElementById('addEntryModalView').style.display = 'none'; }
@@ -8173,7 +8203,7 @@ function buildPartyKhatabookPdf(party) {
     const rb = Math.round(running * 100) / 100;
     body.push([
       { content: formatShortDateMon(e.date), styles: { fontStyle: 'bold' } },
-      { content: (String(e.type || '').toUpperCase() === 'RETURN' ? 'RETURN • ' : '') + String(e.note || ''), styles: { textColor: String(e.type || '').toUpperCase() === 'RETURN' ? [180, 83, 9] : [70, 76, 86], fontStyle: String(e.type || '').toUpperCase() === 'RETURN' ? 'bold' : 'normal', fillColor: String(e.type || '').toUpperCase() === 'RETURN' ? [255, 247, 237] : [255,255,255] } },
+      { content: (String(e.type || '').toUpperCase() === 'RETURN' ? 'RETURN • ' : '') + String(e.note || ''), styles: { textColor: String(e.type || '').toUpperCase() === 'RETURN' ? [180, 83, 9] : [70, 76, 86], fontStyle: String(e.type || '').toUpperCase() === 'RETURN' ? 'bold' : 'normal', fillColor: String(e.type || '').toUpperCase() === 'RETURN' ? [255, 247, 237] : [255,255,255], ...(String(e.type || '').toUpperCase() === 'RETURN' ? { fontSize: 7 } : {}) } },
       { content: isDebit ? fmt2(amt) : '', styles: { halign: 'right', fontStyle: 'bold', fillColor: [250, 238, 238] } },
       { content: !isDebit ? fmt2(amt) : '', styles: { halign: 'right', fontStyle: 'bold', fillColor: [229, 241, 235] } },
       { content: '', _balAmt: Math.abs(rb), _balTag: rb > 0 ? 'Cr' : (rb < 0 ? 'Dr' : ''), styles: { halign: 'right' } }
