@@ -1863,6 +1863,9 @@
       <button type="button" onclick="removeLedgerEntryPhoto()" style="background:none; border:none; color:#ff3b30; font-size:11px; font-weight:800; cursor:pointer;">Remove</button>
     </div>
 
+    <div id="entReturnRow" style="display:none; margin-bottom:8px;">
+      <button type="button" class="btn-customize-mini" style="width:100%; color:#ff9f0a; border-color:rgba(255,159,10,0.5);" onclick="markEditedEntryAsReturn()">↩️ Mark as Return (amount ₹0 ho jayega)</button>
+    </div>
     <div class="modal-btn-row">
       <button id="btnSaveEntryConfirm" class="btn-save-confirm" onclick="submitLedgerEntry()">Save Entry</button>
       <button class="btn-cancel-close" onclick="closeAddEntryModal()">Cancel</button>

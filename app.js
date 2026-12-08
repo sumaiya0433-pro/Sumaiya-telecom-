@@ -1572,7 +1572,7 @@ function _applyCloudSnapshotInner(d) {
     localStorage.setItem(userKey('st_stock_ios_v3'), JSON.stringify(stockData));
   }
   if (Array.isArray(d.cash)) { cashData = d.cash; localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); }
-  if (Array.isArray(d.parties)) { partiesData = d.parties; localStorage.setItem(userKey('st_parties_ios_v3'), JSON.stringify(partiesData)); }
+  if (Array.isArray(d.parties)) { partiesData = d.parties; localStorage.setItem(userKey('st_parties_ios_v3'), JSON.stringify(partiesData)); migrateKhataReturnEntries(); }
   if (Array.isArray(d.phoneDeals)) { phoneDealsData = d.phoneDeals; localStorage.setItem(userKey('st_phonedeals_v1'), JSON.stringify(phoneDealsData)); }
   if (Array.isArray(d.orders)) {
     let delOrd = new Set();
@@ -3312,6 +3312,7 @@ function bootStore() {
   stockData = safeLoad('st_stock_ios_v3', []);
   cashData = safeLoad('st_cash_ios_v3', []);
   partiesData = safeLoad('st_parties_ios_v3', []);
+  migrateKhataReturnEntries();
   staffData = safeLoad('st_staff_ios_v3', []);
   phoneDealsData = safeLoad('st_phonedeals_v1', []);
   loadNotesData();
@@ -7058,6 +7059,29 @@ function switchKhataType(type) {
   renderKhataCards();
 }
 
+// v172: Return fix. A RETURN entry counts as ₹0 in balances; its original amount is kept in origAmt.
+// Old flows also pushed a duplicate "Returned:" GOT copy for suppliers; those copies are removed here.
+// Idempotent: each RETURN is processed once (khataV171 flag).
+function migrateKhataReturnEntries() {
+  let changed = false;
+  (partiesData || []).forEach(p => {
+    if (!p || !Array.isArray(p.entries)) return;
+    p.entries.filter(e => e && e.type === 'RETURN' && !e.khataV171).forEach(ret => {
+      const orig = (ret.origAmt !== undefined) ? (Number(ret.origAmt) || 0) : (Number(ret.amt) || 0);
+      ret.origAmt = orig;
+      ret.amt = 0;
+      ret.khataV171 = true;
+      changed = true;
+      if (p.type === 'SUPPLIER') {
+        const idx = p.entries.findIndex(g => g && g.type === 'GOT' && String(g.note || '').startsWith('Returned:') && (Number(g.amt) || 0) === orig);
+        if (idx >= 0) p.entries.splice(idx, 1);
+      }
+    });
+  });
+  if (changed && typeof safeSave === 'function') safeSave('st_parties_ios_v3', partiesData);
+  return changed;
+}
+
 function calculatePartyBalance(party) {
   let gaveTotal = 0, gotTotal = 0, returnTotal = 0;
   (party.entries || []).forEach(e => {
@@ -7865,8 +7889,8 @@ function refreshLedgerView() {
         </div>
         <div style="text-align:right; display:flex; align-items:center; gap:8px; flex-shrink:0;">
           <div style="font-size:14px; font-weight:800; color:${entryColor};">${isGave ? '-' : isReturn ? '↩' : '+'}₹${entry.amt}</div>
+          ${isReturn && entry.origAmt ? `<div style="font-size:9px; color:var(--text-sub); font-weight:600; margin-top:-4px;">was ₹${entry.origAmt}</div>` : ''}
           <div style="display:flex; gap:4px;">
-            ${(canEdit && !isReturn) ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px; background:rgba(255,159,10,0.18); color:#ff9f0a; border:1px solid rgba(255,159,10,0.45);" title="Return this entry" onclick="quickReturnLedgerEntry(${realEntryIdx})">↩️</button>` : ''}
             ${canEdit ? `<button class="btn-edit" style="padding:3px 6px; font-size:10px;" onclick="openEditLedgerEntry(${realEntryIdx})">✏️</button>` : ''}
             ${canDelete ? `<button class="btn-del" style="padding:3px 6px; font-size:10px;" onclick="askDeleteLedgerEntry(${realEntryIdx})">🗑️</button>` : ''}
           </div>
@@ -7908,6 +7932,7 @@ function removeLedgerEntryPhoto() {
 function openAddEntryModal(type) {
   if (!hasPerm('canAdd')) return showToast('Permission denied.');
   activeEntryType = type; isEditingEntry = false; activeEditingEntryIndex = -1;
+  document.getElementById('entReturnRow').style.display = 'none';
   pendingLedgerEntryPhoto = '';
   document.getElementById('entDate').value = getTodayString();
   document.getElementById('entAmt').value = '';
@@ -7928,8 +7953,9 @@ function openEditLedgerEntry(entryIndex) {
   isEditingEntry = true; activeEditingEntryIndex = entryIndex; activeEntryType = entry.type;
   pendingLedgerEntryPhoto = entry.photo || '';
   document.getElementById('entDate').value = entry.date;
-  document.getElementById('entAmt').value = entry.amt;
+  document.getElementById('entAmt').value = (entry.type === 'RETURN') ? (entry.origAmt ?? entry.amt) : entry.amt;
   document.getElementById('entNote').value = entry.note || '';
+  document.getElementById('entReturnRow').style.display = (entry.type === 'RETURN') ? 'none' : 'block';
   if (pendingLedgerEntryPhoto) {
     document.getElementById('entPhotoThumb').src = pendingLedgerEntryPhoto;
     document.getElementById('entPhotoPreviewRow').style.display = 'flex';
@@ -7938,44 +7964,11 @@ function openEditLedgerEntry(entryIndex) {
   }
   document.getElementById('addEntryModalView').style.display = 'flex';
 }
-function quickReturnLedgerEntry(entryIndex) {
+function markEditedEntryAsReturn() {
+  if (!isEditingEntry || activeEditingEntryIndex < 0) return showToast('Pehle entry edit karein.');
   if (!hasPerm('canEdit')) return showToast('Permission denied.');
-  const party = partiesData.find(p => p.id === activePartyId);
-  if (!party || !party.entries || !party.entries[entryIndex]) return;
-  const entry = party.entries[entryIndex];
-  if (entry.type === 'RETURN') return showToast('Already marked as Return.');
-  const origAmt = Number(entry.amt) || 0;
-  const origType = entry.type;
-  const origNote = entry.note || (origType === 'GAVE' ? 'You Gave' : 'You Got');
-  const cleanNote = origNote.startsWith('Returned:') ? origNote : `Returned: ${origNote}`;
-
-  // Convert current entry to RETURN and re-enter same amount into GOT (You'll Give) for Supplier
-  party.entries[entryIndex] = stampEditActor({
-    ...entry,
-    type: 'RETURN',
-    origType: origType,
-    origAmt: origAmt,
-    note: cleanNote
-  });
-
-  if (party.type === 'SUPPLIER') {
-    party.entries.push({
-      ...currentActorStamp(),
-      id: genId('E'),
-      date: getTodayString(),
-      time: getCurrentTime12H(),
-      type: 'GOT',
-      amt: origAmt,
-      note: cleanNote
-    });
-  }
-
-  safeSave('st_parties_ios_v3', partiesData);
-  refreshLedgerView();
-  if (typeof renderKhataCards === 'function') renderKhataCards();
-  showToast(party.type === 'SUPPLIER'
-    ? `↩️ ₹${origAmt} Return hokar dubara You'll Give (₹${origAmt}) mein add ho gaya!`
-    : `↩️ ₹${origAmt} Return mark ho gaya!`);
+  activeEntryType = 'RETURN';
+  submitLedgerEntry();
 }
 
 function closeAddEntryModal() { document.getElementById('addEntryModalView').style.display = 'none'; }
@@ -7992,49 +7985,37 @@ function submitLedgerEntry() {
   if (!party) return;
   if (!party.entries) party.entries = [];
 
+  const isRet = activeEntryType === 'RETURN';
   if (isEditingEntry && activeEditingEntryIndex >= 0) {
     const prevEntry = party.entries[activeEditingEntryIndex];
     const cleanNote = note || defaultNoteFor(activeEntryType);
-    party.entries[activeEditingEntryIndex] = stampEditActor({
+    const updated = {
       ...prevEntry,
-      date, amt, type: activeEntryType,
+      date, amt: isRet ? 0 : amt, type: activeEntryType,
       note: cleanNote,
       photo: pendingLedgerEntryPhoto
-    });
-    if (party.type === 'SUPPLIER' && activeEntryType === 'RETURN' && prevEntry.type !== 'RETURN') {
-      party.entries.push({
-        ...currentActorStamp(),
-        id: genId('E'),
-        date: getTodayString(),
-        time: getCurrentTime12H(),
-        type: 'GOT',
-        amt,
-        note: cleanNote.startsWith('Returned:') ? cleanNote : `Returned: ${cleanNote}`,
-        photo: pendingLedgerEntryPhoto
-      });
+    };
+    if (isRet) {
+      updated.origAmt = amt;
+      updated.khataV171 = true;
+      if (prevEntry.type !== 'RETURN') updated.origType = prevEntry.type;
+    } else {
+      delete updated.origAmt; delete updated.origType; delete updated.khataV171;
     }
-    showToast('Transaction Updated!');
+    party.entries[activeEditingEntryIndex] = stampEditActor(updated);
+    showToast(isRet ? `↩️ Return mark ho gaya (amount ₹0, original ₹${amt})` : 'Transaction Updated!');
   } else {
     const cleanNote = note || defaultNoteFor(activeEntryType);
     party.entries.push({
       ...currentActorStamp(),
       id: genId('E'),
-      date, time: getCurrentTime12H(), type: activeEntryType, amt,
+      date, time: getCurrentTime12H(), type: activeEntryType,
+      amt: isRet ? 0 : amt,
+      ...(isRet ? { origAmt: amt, khataV171: true } : {}),
       note: cleanNote,
       photo: pendingLedgerEntryPhoto
     });
-    if (party.type === 'SUPPLIER' && activeEntryType === 'RETURN') {
-      party.entries.push({
-        ...currentActorStamp(),
-        id: genId('E'),
-        date, time: getCurrentTime12H(),
-        type: 'GOT',
-        amt,
-        note: cleanNote.startsWith('Returned:') ? cleanNote : `Returned: ${cleanNote}`,
-        photo: pendingLedgerEntryPhoto
-      });
-    }
-    showToast('Khata Entry Saved!');
+    showToast(isRet ? `↩️ Return save ho gaya (amount ₹0, original ₹${amt})` : 'Khata Entry Saved!');
   }
   safeSave('st_parties_ios_v3', partiesData);
   closeAddEntryModal();

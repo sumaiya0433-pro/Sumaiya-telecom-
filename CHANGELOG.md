@@ -1,3 +1,10 @@
+## v172 — Khata Return fix
+- **Return moved into Edit:** The ↩️ button is removed from Khata transaction history. Open ✏️ Edit on an entry and tap **Mark as Return**.
+- **Return amount is ₹0:** A RETURN entry now counts as ₹0 in balances. Its original amount is kept and shown as "was ₹…" on the row with the RETURN stamp.
+- **Duplicate entry removed:** Returns no longer push an extra "Returned:" GOT copy for suppliers. That copy was adding the amount back, which caused the wrong balance.
+- **Migration:** On load (and after cloud restore) old RETURN entries are set to ₹0 and their duplicate copies are removed. This runs once per entry.
+- Service Worker cache bumped to `sumaiya-telecom-v172-offline`.
+
 ## v171 — Service edit form fixes
 - **Pickup / Delivery switch restored** in the service edit form (non-TC jobs). Saving keeps the selected type.
 - **"Not delivered / Delivered" dropdown removed** from the edit form. Existing delivered data is kept.
