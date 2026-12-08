@@ -105,7 +105,7 @@
       <div class="shop-title brand-wordmark" aria-label="Sumaiya Telecom">
         <span class="bw-main">SUMAIYA</span><span class="bw-sub">TELECOM</span>
       </div>
-      <div class="shop-avatar-wrap"><img id="shopAvatarImg" src="icons/shop-avatar.png" alt="Shop owner" class="shop-avatar-img"><span class="shop-tag-line"><span id="shopTagIco" class="shop-tag-ico">🧑‍🔧</span><span id="shopTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span></span></div>
+      <div class="shop-avatar-wrap"><img id="shopAvatarImg" src="icons/shop-avatar.png" alt="Shop owner" class="shop-avatar-img" onerror="shopAvatarFailed(this)"><span class="shop-tag-line"><span id="shopTagIco" class="shop-tag-ico">🧑‍🔧</span><span id="shopTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span></span></div>
       <div class="brand-line"></div>
       <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span></div>
       <!-- hidden (kept for app logic, not shown on page) -->
@@ -977,7 +977,7 @@
         <input type="checkbox" id="chkHideClock" onchange="toggleHideClockFromSettings(this.checked)">
       </div>
       <div class="shop-photo-set">
-        <div class="shop-photo-set-preview"><img id="shopPhotoPreview" src="icons/shop-avatar.png" alt="Shop photo"></div>
+        <div class="shop-photo-set-preview"><img id="shopPhotoPreview" src="icons/shop-avatar.png" alt="Shop photo" onerror="shopAvatarFailed(this)"></div>
         <div class="shop-photo-set-body">
           <div style="font-weight:800; font-size:12.5px;">🖼️ Shop Photo (circle)</div>
           <div style="font-size:11px; color:var(--text-sub);">Photo gol circle mein dikhegi. Center square crop hogi.</div>
@@ -985,6 +985,7 @@
             <label class="btn-customize-mini shop-photo-upload">📷 Change<input type="file" accept="image/*" id="shopPhotoInput" onchange="handleShopPhotoUpload(this)" hidden></label>
             <button type="button" class="btn-customize-mini" onclick="resetShopPhoto()">↺ Default</button>
           </div>
+          <div id="shopPhotoSrcInfo" style="font-size:10.5px; color:var(--text-sub); margin-top:4px;"></div>
         </div>
       </div>
       <div class="shop-tag-set">
