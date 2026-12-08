@@ -1,3 +1,11 @@
+## v171 — Service edit form fixes
+- **Pickup / Delivery switch restored** in the service edit form (non-TC jobs). Saving keeps the selected type.
+- **"Not delivered / Delivered" dropdown removed** from the edit form. Existing delivered data is kept.
+- **Pickup Outcome section removed** from the edit form. Stored outcome values are not changed on save.
+- **Warranty Period, Delivery Date and new Delivery Time** placed in one compact row. Delivery time is stored as `deliveryTime`.
+- Compact styling for the switch and the warranty row (`v171` block in `styles.css`).
+- Service Worker cache bumped to `sumaiya-telecom-v171-offline`.
+
 ## v170 (2026-12-09) — Fix "Storage is Full" Alert on Staff Phones & Lightweight Auto-Snapshots
 - **Staff Storage Cleanup & Snapshot Exclusion (`app.js`):**
   - Disabled local rolling backup snapshots on **Staff** logins and automatically clears any leftover `_snaps` / pre-restore cache on staff devices so the `"⚠️ Storage is full. The automatic backup could not be saved."` alert never pops up on staff phones.

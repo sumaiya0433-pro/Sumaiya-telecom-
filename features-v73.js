@@ -90,16 +90,10 @@ function editJobWarrantyRowHtml(item) {
   const readyMsg = `Hello ${name}, your ${model} repair at SUMAIYA TELECOM is complete and ready for pickup. ` +
     (due > 0 ? `Balance due: ₹${due}.` : 'Fully paid.') + ' Thank you!';
   const dueMsg = `Hello ${name}, this is a polite reminder from SUMAIYA TELECOM. Pending balance for your ${model} repair is ₹${due}. Kindly clear it at your convenience. Thank you!`;
-  return `<div class="row-split">
+  return `<div class="ed-warr-row">
         <select id="ed_jWarranty" class="select-ctrl">${warrantyOptionsHtml(item.warrantyDays)}</select>
         <input type="date" id="ed_jDelivDate" class="input-ctrl" value="${escapeHtml(chronoDateKey(item.deliveryDate) || '')}">
-      </div>
-      <div class="row-split">
-        <select id="ed_jDelivered" class="select-ctrl">
-          <option value="NO" ${item.delivered ? '' : 'selected'}>📦 Not delivered</option>
-          <option value="YES" ${item.delivered ? 'selected' : ''}>✅ Delivered</option>
-        </select>
-        <div style="font-size:10.5px;color:var(--text-sub);align-self:center;">${item.delivered && item.deliveredDate ? 'Delivered on ' + displayIso(item.deliveredDate) : 'Warranty starts on delivery'}</div>
+        <input type="time" id="ed_jDelivTime" class="input-ctrl" value="${escapeHtml(item.deliveryTime || '')}">
       </div>
       <div class="row-split" style="margin-bottom:8px;">
         ${waBtnHtml('📲 Send Ready Message', '#25D366', item.phone, readyMsg)}
@@ -110,6 +104,8 @@ function applyJobWarrantyFromEdit(t) {
   const w = document.getElementById('ed_jWarranty').value;
   if (w === '') delete t.warrantyDays; else t.warrantyDays = Number(w);
   t.deliveryDate = document.getElementById('ed_jDelivDate').value || '';
+  const tm = document.getElementById('ed_jDelivTime');
+  if (tm) { if (tm.value) t.deliveryTime = tm.value; else delete t.deliveryTime; }
 }
 function applyJobDeliveredFromEdit(t) {
   const el = document.getElementById('ed_jDelivered');

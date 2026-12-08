@@ -3743,6 +3743,12 @@ function setEditJobOutcome(v) {
   h.value = next;
   document.querySelectorAll('#ed_jOutcomeSeg .job-outcome-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === next));
 }
+function setEditJobSvc(v) {
+  const h = document.getElementById('ed_jSvc');
+  if (!h) return;
+  h.value = v === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
+  document.querySelectorAll('#ed_jSvcSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === h.value));
+}
 function editSvcChanged() {
   const w = document.getElementById('ed_jOutcomeWrap');
   const sel = document.getElementById('ed_jSvc');
@@ -10307,7 +10313,11 @@ function openEditModal(type, index) {
         ${jobPayOptsHtml(item, _tc)}
         ${_tc
           ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
-          : `<input type="hidden" id="ed_jSvc" value="PICKUP">`}
+          : `<div class="mini-seg ed-svc-seg" id="ed_jSvcSeg" style="flex:1;">
+            <button type="button" class="mini-btn${item.svc !== 'DELIVERY' ? ' active' : ''}" data-v="PICKUP" onclick="setEditJobSvc('PICKUP')">🏪 Pickup</button>
+            <button type="button" class="mini-btn${item.svc === 'DELIVERY' ? ' active' : ''}" data-v="DELIVERY" onclick="setEditJobSvc('DELIVERY')">🚚 Delivery</button>
+          </div>
+          <input type="hidden" id="ed_jSvc" value="${item.svc === 'DELIVERY' ? 'DELIVERY' : 'PICKUP'}">`}
       </div>
       <div class="svc-status-row" style="margin:6px 0;">
         <label class="field-lbl" style="margin-bottom:0;">🔖 Service Status *</label>
@@ -10316,13 +10326,6 @@ function openEditModal(type, index) {
       ${_tc ? '' : jobPayFieldsEditHtml(item)}
       ${_tc ? '' : `<button type="button" class="btn-customize-mini" style="margin:6px 0;" onclick="copyServiceToTcSubmit(${index})">📋 Copy to Tc Service (Submit)</button>`}
             ${_tc ? jobTcEditFieldsHtml(item) : ''}${jobNoteEditHtml(item)}
-      <div id="ed_jOutcomeWrap" style="display:${(!_tc && item.svc !== 'DELIVERY') ? 'block' : 'none'}; margin:6px 0;">
-        <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">📦 Pickup Outcome</div>
-        <div class="job-outcome-seg" id="ed_jOutcomeSeg">
-          <button type="button" class="job-outcome-btn${item.outcome === 'READY' ? ' active' : ''}" data-v="READY" onclick="setEditJobOutcome('READY')">✅ Ready</button>
-        </div>
-        <input type="hidden" id="ed_jOutcome" value="${escapeHtml(item.outcome || '')}">
-      </div>
       <select id="ed_jLock" class="select-ctrl" onchange="editLockChanged()">
         <option value="NONE" ${lt === 'NONE' ? 'selected' : ''}>No Lock</option>
         <option value="PATTERN" ${lt === 'PATTERN' ? 'selected' : ''}>Pattern Lock</option>
@@ -10437,9 +10440,11 @@ function submitEditForm() {
     t.date = document.getElementById('ed_jDate').value || t.date || getTodayString();
     t.time = time24To12(document.getElementById('ed_jTime').value);
     t.pay = payNew;
-    t.svc = tc ? document.getElementById('ed_jSvc').value : 'PICKUP';
+    const svcVal = document.getElementById('ed_jSvc').value;
+    t.svc = tc ? svcVal : (svcVal === 'DELIVERY' ? 'DELIVERY' : 'PICKUP');
     if (document.getElementById('ed_jWarranty')) { applyJobWarrantyFromEdit(t); applyJobDeliveredFromEdit(t); }
-    t.outcome = (!isTcJob(t) && t.svc === 'PICKUP') ? (document.getElementById('ed_jOutcome').value || '') : '';
+    // Pickup outcome is removed from the edit form: stored value is left untouched for job sheets.
+    if (isTcJob(t)) t.outcome = '';
 
     // Re-Service / Extra Fault & Extra Amount after Delivery & Full Payment
     const exFaultEl = document.getElementById('ed_extraFault');
