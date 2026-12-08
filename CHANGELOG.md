@@ -1,3 +1,9 @@
+## v178 — Shop photo & tagline visible to staff; Loan category panel
+- **Staff can see shop photo and tagline:** Photo and tagline are saved in the shared cloud meta document, so every device (including staff) gets them. Newest change wins.
+- **Loan categories panel:** Finance → Loans → **🏷️ Categories** opens a panel with each category as a chip. Tap × to delete. Loans in that category move to "Other". "Other" cannot be deleted. You can add a new category from this panel too.
+- The filter's 🗑️ still works for the selected category.
+- Service Worker cache bumped to `sumaiya-telecom-v178-offline`.
+
 ## v177 — Tagline text, emoji and running animation in Settings
 - **Settings → Tagline:** Edit the text beside the circle photo (max 40 characters).
 - **Emoji:** Pick from presets (🧑‍🔧 default, ⚙️, 🔧, 🛠️, 📱, 🔋, ⚡, 🏃, 🧑‍💻, 💼) or type your own.

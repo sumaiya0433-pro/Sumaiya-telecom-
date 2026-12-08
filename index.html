@@ -596,9 +596,14 @@
         <div class="loan-bar-row">
           <div class="loan-filter-wrap"><span class="loan-filter-lbl">Filter</span><select id="loanCatFilter" class="loan-filter-sel" onchange="setLoanCategoryFilter(this.value)"><option value="ALL">All</option></select><button type="button" id="loanCatDelBtn" class="loan-mini-btn loan-del-btn" onclick="deleteLoanCategoryFromFilter()" title="Delete selected category" style="display:none;">🗑️</button></div>
           <div class="loan-bar-right">
-            <button type="button" class="loan-mini-btn" onclick="addLoanCategory()" title="Add category">🏷️ + Cat</button>
+            <button type="button" class="loan-mini-btn" onclick="toggleLoanCatPanel()" title="Manage categories">🏷️ Categories</button>
             <button type="button" class="note-gloss-btn primary" onclick="openFinanceForm(null)">➕ Add Loan</button>
           </div>
+        </div>
+        <div id="loanCatPanel" class="loan-cat-panel" style="display:none;">
+          <div class="loan-cat-panel-title">🏷️ Loan Categories <span>(× se delete)</span></div>
+          <div id="loanCatChips" class="loan-cat-chips"></div>
+          <div class="loan-cat-add-row"><input type="text" id="loanCatNewInp" class="input-ctrl" maxlength="24" placeholder="Naya category naam"><button type="button" class="loan-mini-btn" onclick="addLoanCategoryFromPanel()">＋ Add</button></div>
         </div>
         <div id="financeList" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>

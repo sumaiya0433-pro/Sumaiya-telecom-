@@ -1621,6 +1621,7 @@ function _applyCloudSnapshotInner(d) {
     applyClockPreferences();
   }
   try { reconcileUpiFromCloud(d); } catch (e) {}
+  try { reconcileShopBrandFromCloud(d); } catch (e) {}
   if (Array.isArray(d.navOptionsConfig) && d.navOptionsConfig.length > 0) {
     const validIds = new Set(DEFAULT_NAV_OPTIONS.map(x => x.id));
     const migrated = d.navOptionsConfig.map(x => {
@@ -1973,6 +1974,7 @@ async function runCloudSync(force) {
   try {
     try { const ms = await withSyncTimeout(docRef.get(), 20000, 'meta-read'); if (ms.exists) metaCloud = ms.data() || {}; } catch (e) {}
     try { reconcileUpiFromCloud(metaCloud); } catch (e) {}
+    try { reconcileShopBrandFromCloud(metaCloud); } catch (e) {}
 
     const mods = SHOP_MODULES.filter(m =>
       (canReadModule(m) || (currentRoleContext.isStaff && m.key === 'recycleBin' && canWriteModule(m)))
@@ -2144,7 +2146,7 @@ async function runCloudSync(force) {
     // Owner-only meta (theme, auto attendance): sirf owner likhta hai, staff hamesha cloud ki value leta hai
     // Orders now sync in their own data/orders module. Keep legacy root notesData.orders only as a one-time migration source; never duplicate photos/order payloads in the root metadata document.
     const notesMetaForCloud = { ...notesData, orders: [] };
-    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, notesData: notesMetaForCloud, ...buildUpiSharedForCloud() };
+    const metaLocal = { clockPrefs, navOptionsConfig, stockCategoriesConfig, notesData: notesMetaForCloud, ...buildUpiSharedForCloud(), ...buildShopBrandForCloud() };
     const canWriteMeta = isOwner || (!!(currentRoleContext.permissions && currentRoleContext.permissions.settings) && !!(currentRoleContext.permissions && currentRoleContext.permissions.canEdit));
     const ownerMeta = {};
     if (isOwner && shopTheme && (shopThemeDirty || metaCloud.shopTheme === undefined)) ownerMeta.shopTheme = shopTheme;
@@ -5338,24 +5340,6 @@ function refreshLoanCategoryUI() {
   if (delBtn) delBtn.style.display = (loanCategoryFilter !== 'ALL' && loanCategoryFilter !== 'Other') ? 'inline-flex' : 'none';
   const csel = document.getElementById('finCategory');
   if (csel) { const cur = csel.value; csel.innerHTML = opts; if (cur && cats.includes(cur)) csel.value = cur; }
-}
-function deleteLoanCategoryFromFilter() {
-  const cat = loanCategoryFilter;
-  if (!cat || cat === 'ALL') return showToast('Pehle filter mein category chunein.');
-  if (cat === 'Other') return showToast('"Other" category delete nahi ho sakti.');
-  const loans = Array.isArray(notesData.finance) ? notesData.finance : [];
-  const count = loans.filter(l => (l.category || 'Other') === cat).length;
-  if (!window.confirm(`"${cat}" category delete karein?` + (count ? ` ${count} loan(s) "Other" mein chale jayenge.` : ''))) return;
-  notesData.loanCategories = (Array.isArray(notesData.loanCategories) ? notesData.loanCategories : []).filter(c => c !== cat);
-  if (LOAN_DEFAULT_CATS.includes(cat)) {
-    notesData.loanCatsHidden = [...new Set([...(Array.isArray(notesData.loanCatsHidden) ? notesData.loanCatsHidden : []), cat])];
-  }
-  loans.forEach(l => { if ((l.category || 'Other') === cat) l.category = 'Other'; });
-  loanCategoryFilter = 'ALL';
-  saveNotesData();
-  refreshLoanCategoryUI();
-  renderLoansSection();
-  showToast(`"${cat}" category delete ho gayi.`);
 }
 function setLoanCategoryFilter(v) {
   loanCategoryFilter = v || 'ALL';
@@ -13236,11 +13220,13 @@ function saveShopCrop() {
   catch (e) { return showToast('Photo save nahi ho payi (storage full).'); }
   cancelShopCrop();
   applyShopAvatar();
+  markShopBrandChanged();
   showToast('Shop photo update ho gayi!');
 }
 function resetShopPhoto() {
   try { localStorage.removeItem(SHOP_AVATAR_KEY); } catch (e) {}
   applyShopAvatar();
+  markShopBrandChanged();
   showToast('Default photo restore ho gayi.');
 }
 
@@ -13306,11 +13292,98 @@ function saveShopTagline() {
   catch (e) { return showToast('Save nahi ho paya.'); }
   loadShopTaglineSettingsUI();
   applyShopTagline();
+  markShopBrandChanged();
   showToast('Tagline update ho gayi!');
 }
 function resetShopTagline() {
   try { localStorage.removeItem(SHOP_TAG_KEY); } catch (e) {}
   loadShopTaglineSettingsUI();
   applyShopTagline();
+  markShopBrandChanged();
   showToast('Default tagline restore ho gayi.');
+}
+
+
+/* ===== v178: Shop brand (photo + tagline) shared to staff via cloud meta ===== */
+const SHOP_BRAND_AT_KEY = 'st_shop_brand_at_v1';
+function getShopBrandAt() { try { return Number(localStorage.getItem(SHOP_BRAND_AT_KEY)) || 0; } catch (e) { return 0; } }
+function buildShopBrandForCloud() {
+  let avatar = '';
+  try { avatar = localStorage.getItem(SHOP_AVATAR_KEY) || ''; } catch (e) {}
+  return { shopBrand: { avatar: avatar.startsWith('data:') ? avatar : '', tagline: getShopTagline(), _at: getShopBrandAt() } };
+}
+// Owner (or staff with settings rights) changed photo/tagline: stamp time and push to cloud.
+function markShopBrandChanged() {
+  try { localStorage.setItem(SHOP_BRAND_AT_KEY, String(Date.now())); } catch (e) {}
+  try { upiSyncPush(); } catch (e) {}
+}
+// Newer cloud brand wins; applied on every device, including staff.
+function reconcileShopBrandFromCloud(src) {
+  const b = src && src.shopBrand;
+  if (!b || typeof b !== 'object') return;
+  const at = Number(b._at) || 0;
+  if (at <= getShopBrandAt()) return;
+  try {
+    if (typeof b.avatar === 'string' && b.avatar.startsWith('data:')) localStorage.setItem(SHOP_AVATAR_KEY, b.avatar);
+    else localStorage.removeItem(SHOP_AVATAR_KEY);
+    if (b.tagline && typeof b.tagline === 'object') localStorage.setItem(SHOP_TAG_KEY, JSON.stringify(b.tagline));
+    else localStorage.removeItem(SHOP_TAG_KEY);
+    localStorage.setItem(SHOP_BRAND_AT_KEY, String(at));
+  } catch (e) {}
+  applyShopAvatar();
+  applyShopTagline();
+  loadShopTaglineSettingsUI();
+}
+
+/* ===== v178: Loan categories panel with visible delete (×) ===== */
+function deleteLoanCategory(cat) {
+  if (!cat || cat === 'ALL') return showToast('Category chunein.');
+  if (cat === 'Other') return showToast('"Other" category delete nahi ho sakti.');
+  const loans = Array.isArray(notesData.finance) ? notesData.finance : [];
+  const count = loans.filter(l => (l.category || 'Other') === cat).length;
+  if (!window.confirm(`"${cat}" category delete karein?` + (count ? ` ${count} loan(s) "Other" mein chale jayenge.` : ''))) return;
+  notesData.loanCategories = (Array.isArray(notesData.loanCategories) ? notesData.loanCategories : []).filter(c => c !== cat);
+  if (LOAN_DEFAULT_CATS.includes(cat)) {
+    notesData.loanCatsHidden = [...new Set([...(Array.isArray(notesData.loanCatsHidden) ? notesData.loanCatsHidden : []), cat])];
+  }
+  loans.forEach(l => { if ((l.category || 'Other') === cat) l.category = 'Other'; });
+  if (loanCategoryFilter === cat) loanCategoryFilter = 'ALL';
+  saveNotesData();
+  refreshLoanCategoryUI();
+  renderLoanCatPanel();
+  renderLoansSection();
+  showToast(`"${cat}" category delete ho gayi.`);
+}
+function deleteLoanCategoryFromFilter() { deleteLoanCategory(loanCategoryFilter); }
+function toggleLoanCatPanel() {
+  const p = document.getElementById('loanCatPanel');
+  if (!p) return;
+  const open = p.style.display === 'none';
+  p.style.display = open ? 'block' : 'none';
+  if (open) renderLoanCatPanel();
+}
+function renderLoanCatPanel() {
+  const box = document.getElementById('loanCatChips');
+  if (!box) return;
+  const cats = getLoanCategories();
+  if (!cats.length) { box.innerHTML = '<span class="loan-cat-empty">Koi category nahi hai.</span>'; return; }
+  box.innerHTML = cats.map(c => {
+    const isOther = c === 'Other';
+    return `<span class="loan-cat-pill">${escapeHtml(c)}${isOther ? '' : `<button type="button" class="loan-cat-x" data-cat="${escapeHtml(c)}" onclick="deleteLoanCategory(this.dataset.cat)" title="Delete ${escapeHtml(c)}" aria-label="Delete ${escapeHtml(c)}">×</button>`}</span>`;
+  }).join('');
+}
+function addLoanCategoryFromPanel() {
+  const inp = document.getElementById('loanCatNewInp');
+  const name = ((inp && inp.value) || '').trim();
+  if (!name) return showToast('Category naam likhein.');
+  if (name.length > 24) return showToast('Category name 24 characters se chhota rakhein.');
+  const exists = getLoanCategories().find(c => c.toLowerCase() === name.toLowerCase());
+  if (!exists) {
+    notesData.loanCategories = [...(Array.isArray(notesData.loanCategories) ? notesData.loanCategories : []), name];
+    saveNotesData();
+  }
+  if (inp) inp.value = '';
+  refreshLoanCategoryUI();
+  renderLoanCatPanel();
+  showToast(exists ? 'Category already hai.' : 'Category added!');
 }
