@@ -105,38 +105,7 @@
       <div class="shop-title brand-wordmark" aria-label="Sumaiya Telecom">
         <span class="bw-main">SUMAIYA</span><span class="bw-sub">TELECOM</span>
       </div>
-      <div class="tech-wrap" aria-hidden="true">
-        <svg class="tech-svg" viewBox="0 0 160 100" role="img" aria-label="Technician repairing a phone">
-          <defs>
-            <linearGradient id="techScreenGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#63e6ff"/><stop offset="1" stop-color="#14566e"/></linearGradient>
-            <linearGradient id="techMetalGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#7b8593"/></linearGradient>
-          </defs>
-          <ellipse class="tech-shadow" cx="80" cy="93" rx="44" ry="4" fill="#000" opacity=".28"/>
-          <g class="tech-phone">
-            <rect x="50" y="12" width="46" height="78" rx="9" fill="#1d222b" stroke="#4a5461" stroke-width="2"/>
-            <rect x="55" y="20" width="36" height="62" rx="3" fill="url(#techScreenGrad)" class="tech-screen"/>
-            <rect x="71" y="15.5" width="10" height="1.8" rx="1" fill="#4a5461"/>
-            <rect x="60" y="26" width="26" height="4" rx="2" fill="#ffffff" opacity=".7"/>
-            <rect x="60" y="34" width="26" height="28" rx="2" fill="#0b2a36" opacity=".55"/>
-            <circle cx="66" cy="40" r="2" fill="#34c759"/>
-            <rect x="71" y="38.5" width="12" height="3" rx="1.5" fill="#f2b84b" opacity=".85"/>
-            <rect x="60" y="68" width="26" height="3" rx="1.5" fill="#0b2a36" opacity=".5"/>
-            <rect class="tech-progress" x="60" y="68" width="26" height="3" rx="1.5" fill="#34c759"/>
-          </g>
-          <g class="tech-driver">
-            <rect x="18" y="56" width="24" height="7" rx="3.5" fill="#f2b84b"/>
-            <rect x="41" y="58.5" width="12" height="2" fill="#c9ced6"/>
-          </g>
-          <g class="tech-wrench">
-            <rect x="104" y="44" width="30" height="5" rx="2.5" fill="url(#techMetalGrad)"/>
-            <circle cx="134" cy="46.5" r="7" fill="url(#techMetalGrad)"/>
-            <rect x="138" y="44" width="6" height="5" fill="#1d222b"/>
-          </g>
-          <circle class="tech-spark sp1" cx="50" cy="56" r="2" fill="#ffd24a"/>
-          <circle class="tech-spark sp2" cx="120" cy="30" r="1.8" fill="#ffd24a"/>
-          <circle class="tech-spark sp3" cx="126" cy="66" r="1.6" fill="#ff9f0a"/>
-        </svg>
-      </div>
+      <div class="shop-avatar-wrap"><img id="shopAvatarImg" src="icons/shop-avatar.png" alt="Shop owner" class="shop-avatar-img"><span class="shop-tag-line"><span id="shopTagIco" class="shop-tag-ico">🧑‍🔧</span><span id="shopTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span></span></div>
       <div class="brand-line"></div>
       <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span></div>
       <!-- hidden (kept for app logic, not shown on page) -->
@@ -624,8 +593,12 @@
       <!-- LOANS SUB-TAB -->
       <div id="finPaneLoans">
         <div id="financeLoanDash" class="fin-dark-dash"></div>
-        <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
-          <button type="button" class="note-gloss-btn primary" onclick="openFinanceForm(null)">➕ Add Loan</button>
+        <div class="loan-bar-row">
+          <div class="loan-filter-wrap"><span class="loan-filter-lbl">Filter</span><select id="loanCatFilter" class="loan-filter-sel" onchange="setLoanCategoryFilter(this.value)"><option value="ALL">All</option></select><button type="button" id="loanCatDelBtn" class="loan-mini-btn loan-del-btn" onclick="deleteLoanCategoryFromFilter()" title="Delete selected category" style="display:none;">🗑️</button></div>
+          <div class="loan-bar-right">
+            <button type="button" class="loan-mini-btn" onclick="addLoanCategory()" title="Add category">🏷️ + Cat</button>
+            <button type="button" class="note-gloss-btn primary" onclick="openFinanceForm(null)">➕ Add Loan</button>
+          </div>
         </div>
         <div id="financeList" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
@@ -997,6 +970,30 @@
       <div class="toggle-row" style="margin-top:10px;">
         <span>🕒 Hide Clock on main page</span>
         <input type="checkbox" id="chkHideClock" onchange="toggleHideClockFromSettings(this.checked)">
+      </div>
+      <div class="shop-photo-set">
+        <div class="shop-photo-set-preview"><img id="shopPhotoPreview" src="icons/shop-avatar.png" alt="Shop photo"></div>
+        <div class="shop-photo-set-body">
+          <div style="font-weight:800; font-size:12.5px;">🖼️ Shop Photo (circle)</div>
+          <div style="font-size:11px; color:var(--text-sub);">Photo gol circle mein dikhegi. Center square crop hogi.</div>
+          <div class="shop-photo-set-btns">
+            <label class="btn-customize-mini shop-photo-upload">📷 Change<input type="file" accept="image/*" id="shopPhotoInput" onchange="handleShopPhotoUpload(this)" hidden></label>
+            <button type="button" class="btn-customize-mini" onclick="resetShopPhoto()">↺ Default</button>
+          </div>
+        </div>
+      </div>
+      <div class="shop-tag-set">
+        <div style="font-weight:800; font-size:12.5px; margin-bottom:6px;">🏷️ Tagline (photo ke saath ek line)</div>
+        <label class="field-lbl">Text</label>
+        <input type="text" id="shopTagTextInp" class="input-ctrl" maxlength="40" placeholder="Mobile Repairing Technician">
+        <label class="field-lbl" style="margin-top:8px;">Emoji</label>
+        <div id="shopTagEmojiGrid" class="shop-tag-emoji-grid"></div>
+        <input type="text" id="shopTagEmojiInp" class="input-ctrl" maxlength="12" placeholder="Ya apna emoji likhein">
+        <div class="toggle-row" style="margin-top:8px;"><span>🏃 Running animation</span><input type="checkbox" id="shopTagAnimInp"></div>
+        <div class="shop-photo-set-btns">
+          <button type="button" class="btn-main-action" onclick="saveShopTagline()">Save Tagline</button>
+          <button type="button" class="btn-customize-mini" onclick="resetShopTagline()">↺ Default</button>
+        </div>
       </div>
 
     </div>
@@ -2404,7 +2401,7 @@
   <div class="fullpage-form-body">
     <div class="fin-dark-card svc-compact">
       <div class="svc-top-meta-bar">
-        <div class="svc-mini-dt"><span>📅</span><input type="date" id="finTopDate" class="svc-mini-dt-inp" onchange="var d=document.getElementById('finStartDate');if(d)d.value=this.value;"></div>
+        <div class="svc-mini-dt"><span>📅</span><input type="date" id="finTopDate" class="svc-mini-dt-inp" onchange="var d=document.getElementById('finStartDate');if(d)d.value=this.value;updateLoanEmiPreview();"></div>
         <div class="svc-mini-dt"><span>🕒</span><input type="time" id="finTopTime" class="svc-mini-dt-inp"></div>
       </div>
       <div class="row-split">
@@ -2412,13 +2409,18 @@
         <div><label class="field-lbl">Disbursing Bank Account *</label><input type="text" id="finDisbursingBank" class="input-ctrl" placeholder="e.g. SBI A/c ••1234 / EMI Bank"></div>
       </div>
       <div class="row-split">
-        <div><label class="field-lbl">Total Loan Amount (₹) *</label><input type="number" id="finTotalLoan" class="input-ctrl" placeholder="0"></div>
-        <div><label class="field-lbl">Monthly Payment / EMI (₹) *</label><input type="number" id="finMonthlyPay" class="input-ctrl" placeholder="0"></div>
+        <div><label class="field-lbl">Total Loan Amount (₹) *</label><input type="number" id="finTotalLoan" class="input-ctrl" placeholder="0" oninput="updateLoanEmiPreview()"></div>
+        <div><label class="field-lbl">Monthly Payment / EMI (₹) *</label><input type="number" id="finMonthlyPay" class="input-ctrl" placeholder="0" oninput="updateLoanEmiPreview()"></div>
       </div>
       <div class="row-split">
-        <div><label class="field-lbl">Start Date *</label><input type="date" id="finStartDate" class="input-ctrl"></div>
-        <div><label class="field-lbl">End Date (Month/Year) *</label><input type="month" id="finEndMonth" class="input-ctrl"></div>
+        <div><label class="field-lbl">Category</label><div class="loan-cat-row"><select id="finCategory" class="input-ctrl"></select><button type="button" class="loan-mini-btn" onclick="addLoanCategory()" title="Add category">＋</button></div></div>
+        <div><label class="field-lbl">Interest Rate (% p.a.)</label><input type="number" step="0.01" id="finRate" class="input-ctrl" placeholder="e.g. 12.5" oninput="updateLoanEmiPreview()"></div>
       </div>
+      <div class="row-split">
+        <div><label class="field-lbl">Start Date *</label><input type="date" id="finStartDate" class="input-ctrl" oninput="updateLoanEmiPreview()"></div>
+        <div><label class="field-lbl">End Date (Month/Year) *</label><input type="month" id="finEndMonth" class="input-ctrl" oninput="updateLoanEmiPreview()"></div>
+      </div>
+      <div id="finEmiPreview" class="loan-emi-preview" style="display:none;"></div>
       <div><label class="field-lbl">Notes (optional)</label><input type="text" id="finNote" class="input-ctrl" placeholder="Optional"></div>
     </div>
   </div>
@@ -2580,5 +2582,24 @@
   </div>
 </div>
 
+<div id="shopCropOverlay" class="shop-crop-overlay" style="display:none;">
+  <div class="shop-crop-card">
+    <div class="shop-crop-title">✂️ Photo Adjust</div>
+    <div class="shop-crop-hint">Photo ko drag karein aur zoom se size set karein</div>
+    <div id="shopCropStage" class="shop-crop-stage" onpointerdown="shopCropPointerDown(event)" onpointermove="shopCropPointerMove(event)" onpointerup="shopCropPointerUp()" onpointercancel="shopCropPointerUp()">
+      <img id="shopCropImg" alt="" draggable="false">
+    </div>
+    <div class="shop-crop-zoom-row">
+      <button type="button" class="shop-crop-zbtn" onclick="nudgeShopCropZoom(-0.1)" aria-label="Zoom out">−</button>
+      <input type="range" id="shopCropZoom" min="1" max="4" step="0.01" value="1" oninput="setShopCropZoom(this.value)" aria-label="Zoom">
+      <button type="button" class="shop-crop-zbtn" onclick="nudgeShopCropZoom(0.1)" aria-label="Zoom in">+</button>
+    </div>
+    <div class="shop-crop-btns">
+      <button type="button" class="btn-customize-mini" onclick="resetShopCrop()">↺ Reset</button>
+      <button type="button" class="btn-customize-mini" onclick="cancelShopCrop()">Cancel</button>
+      <button type="button" class="btn-main-action" onclick="saveShopCrop()">Save Photo</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

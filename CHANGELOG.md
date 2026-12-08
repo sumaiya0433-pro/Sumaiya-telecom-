@@ -1,3 +1,31 @@
+## v177 — Tagline text, emoji and running animation in Settings
+- **Settings → Tagline:** Edit the text beside the circle photo (max 40 characters).
+- **Emoji:** Pick from presets (🧑‍🔧 default, ⚙️, 🔧, 🛠️, 📱, 🔋, ⚡, 🏃, 🧑‍💻, 💼) or type your own.
+- **Running animation:** A toggle makes the emoji move with a small running motion. It is off for users who prefer reduced motion.
+- **↺ Default** restores 🧑‍🔧 "Mobile Repairing Technician" with the animation on.
+- Service Worker cache bumped to `sumaiya-telecom-v177-offline`.
+
+## v176 — Shop photo adjust (drag + zoom)
+- After choosing a photo in Settings → Shop Photo, a **Photo Adjust** screen opens instead of saving at once.
+- **Drag** the photo to position it inside the circle.
+- **Zoom** with the slider or − / + buttons (1× to 4×). Zoom keeps the centre of the visible area.
+- **↺ Reset** returns to the default fit. **Cancel** discards the change. **Save Photo** stores the cropped circle (256 px).
+- Service Worker cache bumped to `sumaiya-telecom-v176-offline`.
+
+## v175 — Loan category delete, shop photo in Settings, technician tagline
+- **Delete loan category:** Choose a category in the Filter, then tap 🗑️. Custom categories are removed. Default ones (e.g. Gold) are hidden. Loans in that category move to "Other". "Other" cannot be deleted.
+- **Shop photo in Settings:** Quick Settings → Shop Photo: 📷 Change uploads a new photo (auto-cropped to a square circle) and ↺ Default restores the original. Stored on this device.
+- **Tagline:** Next to the circle photo under SUMAIYA TELECOM, one line: 🧑‍🔧 Mobile Repairing Technician.
+- Service Worker cache bumped to `sumaiya-telecom-v175-offline`.
+
+## v174 — Loan categories, filter, EMI & interest; shop photo avatar
+- **Loan category:** Category dropdown in the loan form (Bank Loan, Personal, Business, Vehicle, Home, Gold, Credit Card, Other). Use "＋" to add your own.
+- **Small filter + add category:** Next to "Add Loan" there is a small Filter dropdown and a "🏷️ + Cat" button.
+- **Interest rate and EMI:** Optional "Interest Rate (% p.a.)". With a rate, EMI is calculated from the principal, rate and tenure (start date to end month, both months inclusive). The form shows a live preview: Tenure, EMI, Interest, Total.
+- **Interest on every loan:** Each loan card shows Tenure, Interest and Payable. Loans without a rate use the saved EMI × tenure − principal.
+- **Shop avatar:** The technician illustration under SUMAIYA TELECOM is replaced by a circular photo (`icons/shop-avatar.png`).
+- Service Worker cache bumped to `sumaiya-telecom-v174-offline`.
+
 ## v173 — Un-Return + small Return text in PDF
 - **Un-Return option:** Editing a RETURN entry now shows **Un-Return**. It turns the entry back into a normal entry (GOT or GAVE, as before), using the amount in the edit field (pre-filled with the original amount).
 - **Return / Un-Return buttons:** The edit modal shows **Return** for normal entries and **Un-Return** for RETURN entries.

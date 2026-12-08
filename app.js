@@ -5292,6 +5292,107 @@ function countElapsedMonthsRetroactive(startDateStr) {
   return Math.max(0, months);
 }
 
+const LOAN_DEFAULT_CATS = ['Bank Loan', 'Personal', 'Business', 'Vehicle', 'Home', 'Gold', 'Credit Card', 'Other'];
+let loanCategoryFilter = 'ALL';
+function getLoanCategories() {
+  const custom = Array.isArray(notesData.loanCategories) ? notesData.loanCategories : [];
+  const hidden = Array.isArray(notesData.loanCatsHidden) ? notesData.loanCatsHidden : [];
+  return [...new Set([...LOAN_DEFAULT_CATS, ...custom])].filter(c => !hidden.includes(c) || custom.includes(c));
+}
+// Whole months from start date (YYYY-MM-DD) to end month (YYYY-MM), both inclusive.
+function loanMonthsBetween(startDate, endMonth) {
+  const s = String(startDate || '').split('-').map(Number);
+  const e = String(endMonth || '').split('-').map(Number);
+  if (!s[0] || !s[1] || !e[0] || !e[1]) return 0;
+  return Math.max(0, (e[0] - s[0]) * 12 + (e[1] - s[1]) + 1);
+}
+// Standard reducing-balance EMI.
+function computeLoanEmi(principal, annualRatePct, n) {
+  if (!(principal > 0) || !(n > 0)) return 0;
+  const r = (Number(annualRatePct) || 0) / 12 / 100;
+  if (r === 0) return principal / n;
+  const f = Math.pow(1 + r, n);
+  return principal * r * f / (f - 1);
+}
+// EMI, tenure, total payable and interest for a loan. Uses the rate when given, otherwise the saved EMI.
+function loanSchedule(loan) {
+  const P = Number(loan.totalAmount) || 0;
+  const n = loanMonthsBetween(loan.startDate, loan.endMonth);
+  const rate = Number(loan.interestRate) || 0;
+  let emi = Number(loan.monthlyPayment) || 0;
+  if (rate > 0 && n > 0) emi = computeLoanEmi(P, rate, n);
+  emi = Math.round(emi * 100) / 100;
+  const payable = n > 0 ? Math.round(emi * n * 100) / 100 : 0;
+  const interest = n > 0 ? Math.max(0, Math.round((payable - P) * 100) / 100) : 0;
+  return { n, emi, payable, interest, rate };
+}
+function refreshLoanCategoryUI() {
+  const cats = getLoanCategories();
+  const opts = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  const fsel = document.getElementById('loanCatFilter');
+  if (fsel) {
+    fsel.innerHTML = '<option value="ALL">All</option>' + opts;
+    fsel.value = (loanCategoryFilter === 'ALL' || cats.includes(loanCategoryFilter)) ? loanCategoryFilter : 'ALL';
+  }
+  const delBtn = document.getElementById('loanCatDelBtn');
+  if (delBtn) delBtn.style.display = (loanCategoryFilter !== 'ALL' && loanCategoryFilter !== 'Other') ? 'inline-flex' : 'none';
+  const csel = document.getElementById('finCategory');
+  if (csel) { const cur = csel.value; csel.innerHTML = opts; if (cur && cats.includes(cur)) csel.value = cur; }
+}
+function deleteLoanCategoryFromFilter() {
+  const cat = loanCategoryFilter;
+  if (!cat || cat === 'ALL') return showToast('Pehle filter mein category chunein.');
+  if (cat === 'Other') return showToast('"Other" category delete nahi ho sakti.');
+  const loans = Array.isArray(notesData.finance) ? notesData.finance : [];
+  const count = loans.filter(l => (l.category || 'Other') === cat).length;
+  if (!window.confirm(`"${cat}" category delete karein?` + (count ? ` ${count} loan(s) "Other" mein chale jayenge.` : ''))) return;
+  notesData.loanCategories = (Array.isArray(notesData.loanCategories) ? notesData.loanCategories : []).filter(c => c !== cat);
+  if (LOAN_DEFAULT_CATS.includes(cat)) {
+    notesData.loanCatsHidden = [...new Set([...(Array.isArray(notesData.loanCatsHidden) ? notesData.loanCatsHidden : []), cat])];
+  }
+  loans.forEach(l => { if ((l.category || 'Other') === cat) l.category = 'Other'; });
+  loanCategoryFilter = 'ALL';
+  saveNotesData();
+  refreshLoanCategoryUI();
+  renderLoansSection();
+  showToast(`"${cat}" category delete ho gayi.`);
+}
+function setLoanCategoryFilter(v) {
+  loanCategoryFilter = v || 'ALL';
+  renderLoansSection();
+}
+function addLoanCategory() {
+  const name = (window.prompt('New loan category name:') || '').trim();
+  if (!name) return;
+  if (name.length > 24) return showToast('Category name 24 characters se chhota rakhein.');
+  const exists = getLoanCategories().find(c => c.toLowerCase() === name.toLowerCase());
+  if (!exists) {
+    notesData.loanCategories = [...(Array.isArray(notesData.loanCategories) ? notesData.loanCategories : []), name];
+    saveNotesData();
+  }
+  const finalName = exists || name;
+  refreshLoanCategoryUI();
+  const csel = document.getElementById('finCategory');
+  if (csel) csel.value = finalName;
+  showToast(exists ? 'Category already hai.' : 'Category added!');
+}
+function updateLoanEmiPreview() {
+  const box = document.getElementById('finEmiPreview');
+  if (!box) return;
+  const P = Number(document.getElementById('finTotalLoan')?.value) || 0;
+  const rate = Number(document.getElementById('finRate')?.value) || 0;
+  const start = document.getElementById('finStartDate')?.value || '';
+  const endM = document.getElementById('finEndMonth')?.value || '';
+  const n = loanMonthsBetween(start, endM);
+  if (!(P > 0) || !(n > 0)) { box.style.display = 'none'; return; }
+  let emi = rate > 0 ? computeLoanEmi(P, rate, n) : (Number(document.getElementById('finMonthlyPay')?.value) || 0);
+  emi = Math.round(emi * 100) / 100;
+  const payable = Math.round(emi * n * 100) / 100;
+  const interest = Math.max(0, Math.round((payable - P) * 100) / 100);
+  box.style.display = 'grid';
+  box.innerHTML = `<div><span>Tenure</span><b>${n} mo</b></div><div><span>EMI</span><b>₹${finMoney(emi)}</b></div><div><span>Interest</span><b style="color:#fbbf24;">₹${finMoney(interest)}</b></div><div><span>Total</span><b>₹${finMoney(payable)}</b></div>`;
+}
+
 function calcLoanMetrics(loan) {
   const total = Math.max(0, Number(loan.totalAmount) || 0);
   const emi = Math.max(0, Number(loan.monthlyPayment) || 0);
@@ -5358,20 +5459,28 @@ function renderLoansSection() {
     return;
   }
 
-  list.innerHTML = loans.map(l => {
+  const shown = loanCategoryFilter === 'ALL' ? loans : loans.filter(l => (l.category || 'Other') === loanCategoryFilter);
+  refreshLoanCategoryUI();
+  if (shown.length === 0) {
+    list.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:12px; font-size:12px;">No loans in this category.</div>`;
+    return;
+  }
+  list.innerHTML = shown.map(l => {
     const m = calcLoanMetrics(l);
+    const sc = loanSchedule(l);
     const pct = m.total > 0 ? Math.min(100, Math.round((m.paid / m.total) * 100)) : 0;
 
     return `
       <div class="fin-dark-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:800; font-size:13px; color:#f8fafc;">🏦 ${escapeHtml(l.lender)}</div>
-          <span style="font-size:11px; font-weight:800; color:#38bdf8;">EMI: ₹${finMoney(l.monthlyPayment)}/mo</span>
+          <div style="font-weight:800; font-size:13px; color:#f8fafc;">🏦 ${escapeHtml(l.lender)} <span class="loan-cat-chip">${escapeHtml(l.category || 'Other')}</span></div>
+          <span style="font-size:11px; font-weight:800; color:#38bdf8;">EMI: ₹${finMoney(sc.emi)}/mo</span>
         </div>
         ${l.disbursingBank ? `<div style="font-size:11px; color:#cbd5e1; margin-top:3px;">🏛️ EMI Bank A/c: <b>${escapeHtml(l.disbursingBank)}</b></div>` : ''}
         <div style="font-size:11px; color:#94a3b8; margin-top:4px;">
           Total: ₹${finMoney(m.total)} &bull; Paid: <b style="color:#4ade80;">₹${finMoney(m.paid)}</b> &bull; Due: <b style="color:#f87171;">₹${finMoney(m.remaining)}</b>
         </div>
+        ${sc.n > 0 ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">Tenure: <b>${sc.n} mo</b> &bull; Interest: <b style="color:#fbbf24;">₹${finMoney(sc.interest)}</b> &bull; Payable: <b>₹${finMoney(sc.payable)}</b>${sc.rate ? ` &bull; ${sc.rate}% p.a.` : ''}</div>` : ''}
         <div style="font-size:11px; color:#94a3b8; margin-top:2px;">
           Start: ${escapeHtml(l.startDate || '—')} &bull; End: ${escapeHtml(l.endMonth || '—')} (${pct}% paid)
         </div>
@@ -5400,6 +5509,10 @@ function openFinanceForm(id) {
   document.getElementById('finNote').value = f ? (f.note || '') : '';
   const view = document.getElementById('loanFullPageView');
   if (view) { view.style.display = 'flex'; view.scrollTop = 0; }
+  refreshLoanCategoryUI();
+  document.getElementById('finCategory').value = f ? (f.category || 'Other') : 'Other';
+  document.getElementById('finRate').value = f ? (f.interestRate || '') : '';
+  updateLoanEmiPreview()
 }
 
 function closeFinanceForm() {
@@ -5414,16 +5527,23 @@ function saveFinanceEntry() {
   const totalAmount = Number(document.getElementById('finTotalLoan').value);
   const startDate = document.getElementById('finStartDate').value || '';
   const endMonth = document.getElementById('finEndMonth').value || '';
-  const monthlyPayment = Number(document.getElementById('finMonthlyPay').value);
+  let monthlyPayment = Number(document.getElementById('finMonthlyPay').value);
   const note = document.getElementById('finNote').value.trim();
+  const category = document.getElementById('finCategory').value || 'Other';
+  const interestRate = Number(document.getElementById('finRate').value) || 0;
 
   if (!lender) return showToast('Enter the lender or bank name.');
   if (!(totalAmount > 0)) return showToast('Total Loan Amount sahi daalein!');
+  if (interestRate > 0) {
+    const nM = loanMonthsBetween(startDate, endMonth);
+    if (!(nM > 0)) return showToast('Interest rate ke liye Start Date aur End Month daalein!');
+    monthlyPayment = Math.round(computeLoanEmi(totalAmount, interestRate, nM) * 100) / 100;
+  }
   if (!(monthlyPayment > 0)) return showToast('Monthly Payment sahi daalein!');
 
   if (activeFinanceId) {
     const f = notesData.finance.find(x => x.id === activeFinanceId);
-    if (f) Object.assign(f, { lender, disbursingBank, totalAmount, startDate, endMonth, monthlyPayment, note });
+    if (f) Object.assign(f, { lender, disbursingBank, totalAmount, startDate, endMonth, monthlyPayment, note, category, interestRate });
     showToast('Loan updated!');
   } else {
     notesData.finance.push({
@@ -5435,6 +5555,8 @@ function saveFinanceEntry() {
       endMonth,
       monthlyPayment,
       note,
+      category,
+      interestRate,
       payments: [],
       createdAt: new Date().toISOString()
     });
@@ -10894,6 +11016,9 @@ window.addEventListener('DOMContentLoaded', () => {
   startThemeAutoRotation();
   loadDisplayPreferences();
   loadClockPreferences();
+  applyShopAvatar();
+  applyShopTagline();
+  loadShopTaglineSettingsUI();
   fetchLiveShopWeather();
   setInterval(fetchLiveShopWeather, 600000);
   initLiveTempFx();
@@ -13003,4 +13128,189 @@ function loadBuiltinPdfInventoryPreset() {
   if (chk) chk.checked = false;
   reparseLastStockPdf();
   showToast('📋 Saved 180-item PDF table loaded! Verify & click Apply.');
+}
+
+
+/* ===== v175: Shop photo (circle) — set from Settings, stored on this device ===== */
+const SHOP_AVATAR_KEY = 'st_shop_avatar_v1';
+const SHOP_AVATAR_DEFAULT = 'icons/shop-avatar.png';
+function getShopAvatarSrc() {
+  try { return localStorage.getItem(SHOP_AVATAR_KEY) || SHOP_AVATAR_DEFAULT; } catch (e) { return SHOP_AVATAR_DEFAULT; }
+}
+function applyShopAvatar() {
+  const src = getShopAvatarSrc();
+  ['shopAvatarImg', 'shopPhotoPreview'].forEach(id => { const el = document.getElementById(id); if (el) el.src = src; });
+}
+let shopCrop = null;
+const SHOP_CROP_BOX = 240; // stage size in CSS px; output is saved at 256px
+function handleShopPhotoUpload(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { input.value = ''; return showToast('Sirf image file chunein.'); }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => { input.value = ''; openShopCrop(img); };
+    img.onerror = () => { input.value = ''; showToast('Ye image load nahi ho payi.'); };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function openShopCrop(img) {
+  const box = SHOP_CROP_BOX;
+  const scale0 = Math.max(box / img.naturalWidth, box / img.naturalHeight);
+  shopCrop = { img, box, scale0, zoom: 1, scale: scale0, ox: 0, oy: 0, drag: null };
+  shopCrop.ox = (box - img.naturalWidth * scale0) / 2;
+  shopCrop.oy = (box - img.naturalHeight * scale0) / 2;
+  document.getElementById('shopCropImg').src = img.src;
+  document.getElementById('shopCropZoom').value = 1;
+  document.getElementById('shopCropOverlay').style.display = 'flex';
+  renderShopCrop();
+}
+function clampShopCrop() {
+  const c = shopCrop;
+  const w = c.img.naturalWidth * c.scale, h = c.img.naturalHeight * c.scale;
+  c.ox = Math.min(0, Math.max(c.box - w, c.ox));
+  c.oy = Math.min(0, Math.max(c.box - h, c.oy));
+}
+function renderShopCrop() {
+  const c = shopCrop;
+  if (!c) return;
+  clampShopCrop();
+  const el = document.getElementById('shopCropImg');
+  el.style.width = (c.img.naturalWidth * c.scale) + 'px';
+  el.style.height = (c.img.naturalHeight * c.scale) + 'px';
+  el.style.transform = `translate(${c.ox}px, ${c.oy}px)`;
+}
+// Zoom keeps the centre of the visible area fixed.
+function setShopCropZoom(z) {
+  const c = shopCrop;
+  if (!c) return;
+  z = Math.max(1, Math.min(4, Number(z) || 1));
+  const cx = (c.box / 2 - c.ox) / c.scale, cy = (c.box / 2 - c.oy) / c.scale;
+  c.zoom = z;
+  c.scale = c.scale0 * z;
+  c.ox = c.box / 2 - cx * c.scale;
+  c.oy = c.box / 2 - cy * c.scale;
+  document.getElementById('shopCropZoom').value = z;
+  renderShopCrop();
+}
+function nudgeShopCropZoom(d) { if (shopCrop) setShopCropZoom(shopCrop.zoom + d); }
+function resetShopCrop() {
+  const c = shopCrop;
+  if (!c) return;
+  c.zoom = 1; c.scale = c.scale0;
+  c.ox = (c.box - c.img.naturalWidth * c.scale) / 2;
+  c.oy = (c.box - c.img.naturalHeight * c.scale) / 2;
+  document.getElementById('shopCropZoom').value = 1;
+  renderShopCrop();
+}
+function shopCropPointerDown(e) {
+  if (!shopCrop) return;
+  shopCrop.drag = { x: e.clientX, y: e.clientY, ox: shopCrop.ox, oy: shopCrop.oy };
+  if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+}
+function shopCropPointerMove(e) {
+  const c = shopCrop;
+  if (!c || !c.drag) return;
+  c.ox = c.drag.ox + (e.clientX - c.drag.x);
+  c.oy = c.drag.oy + (e.clientY - c.drag.y);
+  renderShopCrop();
+}
+function shopCropPointerUp() { if (shopCrop) shopCrop.drag = null; }
+function cancelShopCrop() {
+  shopCrop = null;
+  document.getElementById('shopCropOverlay').style.display = 'none';
+}
+function saveShopCrop() {
+  const c = shopCrop;
+  if (!c) return;
+  clampShopCrop();
+  const out = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = out; canvas.height = out;
+  const sx = -c.ox / c.scale, sy = -c.oy / c.scale, sSize = c.box / c.scale;
+  canvas.getContext('2d').drawImage(c.img, sx, sy, sSize, sSize, 0, 0, out, out);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+  try { localStorage.setItem(SHOP_AVATAR_KEY, dataUrl); }
+  catch (e) { return showToast('Photo save nahi ho payi (storage full).'); }
+  cancelShopCrop();
+  applyShopAvatar();
+  showToast('Shop photo update ho gayi!');
+}
+function resetShopPhoto() {
+  try { localStorage.removeItem(SHOP_AVATAR_KEY); } catch (e) {}
+  applyShopAvatar();
+  showToast('Default photo restore ho gayi.');
+}
+
+
+/* ===== v177: Shop tagline — text, emoji and running animation (set in Settings) ===== */
+const SHOP_TAG_KEY = 'st_shop_tagline_v1';
+const SHOP_TAG_DEFAULT = { text: 'Mobile Repairing Technician', emoji: '🧑‍🔧', anim: true };
+const SHOP_TAG_EMOJIS = ['🧑‍🔧', '⚙️', '🔧', '🛠️', '📱', '🔋', '⚡', '🏃', '🧑‍💻', '💼'];
+let shopTagDraft = null;
+function getShopTagline() {
+  try {
+    const raw = localStorage.getItem(SHOP_TAG_KEY);
+    if (!raw) return { ...SHOP_TAG_DEFAULT };
+    const o = JSON.parse(raw) || {};
+    return {
+      text: String(o.text || '').trim().slice(0, 40) || SHOP_TAG_DEFAULT.text,
+      emoji: String(o.emoji || '').trim() || SHOP_TAG_DEFAULT.emoji,
+      anim: o.anim !== false
+    };
+  } catch (e) { return { ...SHOP_TAG_DEFAULT }; }
+}
+function applyShopTagline() {
+  const t = getShopTagline();
+  const ico = document.getElementById('shopTagIco');
+  const txt = document.getElementById('shopTagTxt');
+  if (ico) { ico.textContent = t.emoji; ico.classList.toggle('shop-tag-run', t.anim); }
+  if (txt) txt.textContent = t.text;
+}
+function buildShopTagEmojiGrid() {
+  const g = document.getElementById('shopTagEmojiGrid');
+  if (!g) return;
+  g.innerHTML = SHOP_TAG_EMOJIS.map(e => `<button type="button" class="shop-tag-emo-btn" data-emo="${e}" onclick="pickShopTagEmoji('${e}')">${e}</button>`).join('');
+}
+function pickShopTagEmoji(e) {
+  if (!shopTagDraft) shopTagDraft = getShopTagline();
+  shopTagDraft.emoji = e;
+  const inp = document.getElementById('shopTagEmojiInp');
+  if (inp) inp.value = '';
+  markShopTagEmojiSel();
+}
+function markShopTagEmojiSel() {
+  const cur = shopTagDraft ? shopTagDraft.emoji : '';
+  document.querySelectorAll('.shop-tag-emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === cur));
+}
+function loadShopTaglineSettingsUI() {
+  shopTagDraft = getShopTagline();
+  const t = document.getElementById('shopTagTextInp');
+  if (!t) return;
+  t.value = shopTagDraft.text;
+  document.getElementById('shopTagAnimInp').checked = shopTagDraft.anim;
+  document.getElementById('shopTagEmojiInp').value = '';
+  buildShopTagEmojiGrid();
+  markShopTagEmojiSel();
+}
+function saveShopTagline() {
+  const text = (document.getElementById('shopTagTextInp').value || '').trim();
+  if (!text) return showToast('Tagline text likhein.');
+  const custom = (document.getElementById('shopTagEmojiInp').value || '').trim();
+  if (custom.length > 12) return showToast('Emoji chhota rakhein.');
+  const emoji = custom || (shopTagDraft && shopTagDraft.emoji) || SHOP_TAG_DEFAULT.emoji;
+  const anim = document.getElementById('shopTagAnimInp').checked;
+  try { localStorage.setItem(SHOP_TAG_KEY, JSON.stringify({ text: text.slice(0, 40), emoji, anim })); }
+  catch (e) { return showToast('Save nahi ho paya.'); }
+  loadShopTaglineSettingsUI();
+  applyShopTagline();
+  showToast('Tagline update ho gayi!');
+}
+function resetShopTagline() {
+  try { localStorage.removeItem(SHOP_TAG_KEY); } catch (e) {}
+  loadShopTaglineSettingsUI();
+  applyShopTagline();
+  showToast('Default tagline restore ho gayi.');
 }
