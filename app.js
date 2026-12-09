@@ -1,3 +1,5 @@
+/* ===== v193: Live date/time in pickup edit; advance/balance aaj ki date par ===== */
+/* ===== v192: Service balance cash date = collection/delivery date (purani pickup date nahi) ===== */
 /* ===== v187: Finance/loans/investments no longer lost after update or reload (persistent pending-sync flag) ===== */
 /* ===== v186: Staff sync no longer shows Sync Retry on slow networks (hard stop 75s -> 150s, watchdog 170s) ===== */
 /* ===== v184: Staff with Select Stock permission can read stock and save stock sales ===== */
@@ -4229,12 +4231,14 @@ function recordJobAdvanceCash(job) {
   const f = cashFieldsForPayment(svcPayModeNorm(job.payMode), adv, job.payCash, job.payOnline);
   const desc = `Advance: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   const existing = job.advCashId ? cashData.find(x => x && x.id === job.advCashId) : null;
+  const advDate = job.advDate || job.date || getTodayString();   // v193: advance ki apni date
+  const advTime = job.advTime || job.time || getCurrentTime12H();
   if (existing) {
-    setCashEntryFields(existing, { ...f, type: 'IN', date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), desc, linkedJobId: job.id });
+    setCashEntryFields(existing, { ...f, type: 'IN', date: advDate, time: advTime, desc, linkedJobId: job.id });
     Object.assign(existing, currentActorStamp());
     syncCashEntryToCloud(existing, false);
   } else {
-    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date: job.date || getTodayString(), time: job.time || getCurrentTime12H(), type: 'IN', desc, ...f };
+    const entry = { ...currentActorStamp(), id: genId('TX'), linkedJobId: job.id, date: advDate, time: advTime, type: 'IN', desc, ...f };
     cashData.unshift(entry);
     job.advCashId = entry.id;
     syncCashEntryToCloud(entry, false);
@@ -4356,8 +4360,11 @@ function jobPayFieldsEditHtml(item) {
   const isPaid = svcPayNorm(item.pay) === 'PAID';
   const defBCash = (item.balMode === 'SPLIT') ? (Number(item.balCash) || 0) : (item.balMode === 'UPI' ? 0 : due);
   const defBOnl = (item.balMode === 'SPLIT') ? (Number(item.balOnline) || 0) : (item.balMode === 'UPI' ? due : 0);
-  const bDate = chronoDateKey(item.balDate) || getTodayString();
-  const bTime = (item.balTime && String(item.balTime).trim()) ? time12To24(item.balTime) : time12To24(getCurrentTime12H());
+  // v192: unpaid job ka default date purani balDate nahi, balki delivery date (ya aaj) hoti hai
+  // v193: unpaid -> aaj ka live date/time; paid -> jab balance liya tha wahi date
+  const bDate = (isPaid && chronoDateKey(item.balDate)) || getTodayString();
+  const bTime = (isPaid && item.balTime && String(item.balTime).trim()) ? time12To24(item.balTime) : time12To24(getCurrentTime12H());
+  const bLive = isPaid ? '' : ' data-live="1"';
   return `<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0;"><input type="checkbox" id="ed_delAdv" ${item.removeAdvOnDelete !== false ? 'checked' : ''} style="width:auto;margin:0;"> 🗑️ Job delete par advance entry bhi Cashbook se hataye</label>
       <input type="hidden" id="ed_jMode" value="${escapeHtml(mode)}">
       <input type="hidden" id="ed_jCashAmt" value="${escapeHtml(item.payCash ?? '')}">
@@ -4369,8 +4376,8 @@ function jobPayFieldsEditHtml(item) {
           <b id="ed_jBalTargetTag" style="font-size:12px; color:#fbbf24;">₹${due.toLocaleString('en-IN')}</b>
         </div>
         <div class="svc-top-meta-bar" style="margin-bottom:6px;">
-          <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_bDate" class="svc-mini-dt-inp" value="${escapeHtml(bDate)}"></div>
-          <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_bTime" class="svc-mini-dt-inp" value="${escapeHtml(bTime)}"></div>
+          <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_bDate" class="svc-mini-dt-inp"${bLive} value="${escapeHtml(bDate)}"></div>
+          <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_bTime" class="svc-mini-dt-inp"${bLive} value="${escapeHtml(bTime)}"></div>
         </div>
         <div class="row-split" style="margin-bottom:0;">
           <div><label class="field-lbl">💵 Cash (₹)</label><input type="number" id="ed_bCash" class="input-ctrl" style="margin-bottom:0;" value="${defBCash}" oninput="syncEditJob2Type('cash')"></div>
@@ -9511,7 +9518,7 @@ function saveNewJobTicket() {
     note: (document.getElementById('jNote') ? document.getElementById('jNote').value.trim() : ''),
     ...jobWarrantyFromForm(),
     ...pm,
-    advCashId: '', deliveryCashId: '',
+    advCashId: '', deliveryCashId: '', advDate: date, advTime: time,
     removeAdvOnDelete: !!((document.getElementById('jDelAdv') || { checked: true }).checked),
     photo: pendingJobPhoto
   };
@@ -10416,8 +10423,8 @@ function openEditModal(type, index) {
     const initDue = Math.max(0, (Number(item.cost) || 0) - (Number(item.adv) || 0));
     box.innerHTML = `
       <div class="svc-top-meta-bar">
-        <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_jDate" class="svc-mini-dt-inp" value="${escapeHtml(item.date || getTodayString())}"></div>
-        <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_jTime" class="svc-mini-dt-inp" value="${time12To24(item.time || getCurrentTime12H())}"></div>
+        <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_jDate" class="svc-mini-dt-inp" data-live="1" value="${escapeHtml(getTodayString())}"></div>
+        <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_jTime" class="svc-mini-dt-inp" data-live="1" value="${time12To24(getCurrentTime12H())}"></div>
       </div>
       <input type="text" id="ed_jName" class="input-ctrl" placeholder="${_tc ? 'Technician Name' : 'Customer Name'}" value="${escapeHtml(item.name)}">
       <input type="tel" id="ed_jPhone" class="input-ctrl" value="${escapeHtml(item.phone)}">
@@ -10582,9 +10589,16 @@ function submitEditForm() {
     t.model = document.getElementById('ed_jModel').value.trim() || t.model;
     t.fault = document.getElementById('ed_jFault').value.trim();
     t.cost = Math.max(0, Number(document.getElementById('ed_jCost').value) || 0);
+    const prevAdvAmt = Math.max(0, Number(t.adv) || 0);
     t.adv = advNew;
-    t.date = document.getElementById('ed_jDate').value || t.date || getTodayString();
-    t.time = time24To12(document.getElementById('ed_jTime').value);
+    // v193: pickup record ki date/time wahi rehti hai. Naya advance us entry date/time par dakhil hota hai (default aaj).
+    if (!t.date) t.date = getTodayString();
+    if (!t.time) t.time = getCurrentTime12H();
+    const entryDateEl = document.getElementById('ed_jDate');
+    const entryTimeEl = document.getElementById('ed_jTime');
+    const entryDate = (entryDateEl && entryDateEl.value) || getTodayString();
+    const entryTime = (entryTimeEl && entryTimeEl.value) ? time24To12(entryTimeEl.value) : getCurrentTime12H();
+    if (advNew > 0 && advNew !== prevAdvAmt) { t.advDate = entryDate; t.advTime = entryTime; }
     t.pay = payNew;
     const svcVal = document.getElementById('ed_jSvc').value;
     t.svc = tc ? svcVal : (svcVal === 'DELIVERY' ? 'DELIVERY' : 'PICKUP');
@@ -10634,12 +10648,17 @@ function submitEditForm() {
       safeSave('st_cash_ios_v3', cashData);
       renderCashCards();
     } else {
+      const wasPaidBefore = svcPayNorm(t.pay) === 'PAID';
       Object.assign(t, pm);
       { const dAdv = document.getElementById('ed_delAdv'); if (dAdv) t.removeAdvOnDelete = !!dAdv.checked; }
       const bdEl = document.getElementById('ed_bDate');
       const btEl = document.getElementById('ed_bTime');
-      if (bdEl && bdEl.value) t.balDate = bdEl.value;
-      if (btEl && btEl.value) t.balTime = time24To12(btEl.value);
+      // v192: balance date sirf balance collect hone ke waqt save hoti hai. Unpaid job par purani date nahi rakhte,
+      // taaki delivery/payment ka cashbook date pickup wali purani date na le.
+      const nowPaid = svcPayNorm(t.pay) === 'PAID';
+      if (!nowPaid) { t.balDate = ''; t.balTime = ''; }
+      else if (bdEl && bdEl.value && (!wasPaidBefore || !t.balDate)) t.balDate = bdEl.value;
+      if (nowPaid && btEl && btEl.value && (!wasPaidBefore || !t.balTime)) t.balTime = time24To12(btEl.value);
       if (typeof applyServiceEditAddInStock === 'function') {
         applyServiceEditAddInStock(t);
       }

@@ -1,3 +1,18 @@
+## v193 — Live date/time in pickup edit; amounts on the entry date
+- **Edit form:** Date and time show the current live date and time, and keep updating until you change them yourself. Balance date and time show today for unpaid jobs.
+- **Pickup record date stays the same.** Saving an edit no longer changes the pickup date or time. Only amounts use the entry date.
+- **Advance:** A new advance goes to the Cashbook on its entry date. Default is today. Change the date yourself to enter it on an older date.
+- **Balance:** Due collection uses today by default, or the date you choose.
+- **New job:** The advance uses the date and time on the form.
+- Cache bumped to `sumaiya-telecom-v193-offline`, and features-v193.js is registered.
+
+## v192 — Service payments land on the correct date
+- **Root cause:** Saving a job always stored the "Balance date" field, even when the balance was still unpaid. That old date (usually the pickup date) was then used for the cashbook entry when the balance was collected at delivery.
+- **Fix:** The balance date is now saved only when the balance is collected. Unpaid jobs do not keep an old balance date. The edit form defaults to the delivery date, or today if there is none.
+- **Advance** still goes to the Cashbook on the pickup date (job date).
+- **Balance** goes to the Cashbook on the date it is collected, or on the delivery date.
+- Cache bumped to `sumaiya-telecom-v192-offline`, and `app.js?v=192`.
+
 ## v191 — Settings: Tools & PIN section, compact layout
 - New Settings sub-tab **🧰 7. Tools & PIN**.
 - Toggles to show or hide the 🧰 Tools button and the 🔐 PIN button. Hiding a button does not turn off the PIN lock.
