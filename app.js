@@ -5313,13 +5313,11 @@ function countElapsedMonthsRetroactive(startDateStr) {
   if (parts.length < 2 || !parts[0] || !parts[1]) return 0;
   const startYear = parts[0];
   const startMonth = parts[1] - 1;
-  const startDay = parts[2] || 1;
   const now = new Date();
   const curYear = now.getFullYear();
   const curMonth = now.getMonth();
-  const curDay = now.getDate();
-  let months = (curYear - startYear) * 12 + (curMonth - startMonth);
-  if (curDay < startDay) months -= 1;
+  // Count 1 EMI per calendar month from Start Date's month/year through current month (regardless of day of month)
+  const months = (curYear - startYear) * 12 + (curMonth - startMonth);
   return Math.max(0, months);
 }
 
