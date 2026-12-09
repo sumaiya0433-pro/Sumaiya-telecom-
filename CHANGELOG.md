@@ -1,3 +1,49 @@
+## v191 — Settings: Tools & PIN section, compact layout
+- New Settings sub-tab **🧰 7. Tools & PIN**.
+- Toggles to show or hide the 🧰 Tools button and the 🔐 PIN button. Hiding a button does not turn off the PIN lock.
+- PIN set, change or remove from the same section (owner only).
+- Settings are more compact: tab buttons wrap in a grid, tighter padding, and one-line rows.
+- Fixed duplicate script and cache registration of features-v190.js from v190.
+- Cache bumped to `sumaiya-telecom-v191-offline`.
+
+## v190 — PIN lock (point 6) and automatic photo compression (point 9)
+- **PIN lock:** 🔐 button se owner 4 to 6 digit ka PIN set, badal ya hata sakta hai. Jab PIN set ho, cashbook entry delete ya edit karne par aur loan, investment, expense delete karne par PIN maanga jata hai. Ek sahi PIN ke baad 5 minute tak dobara nahi maangega. PIN browser mein hash ke roop mein save hota hai, plain text mein nahi.
+- **Photo compression:** Koi bhi photo 1280px tak chhota karke JPEG mein upload hoti hai (150 KB se badi photos par). Isse Firestore ki 1 MB document limit ka khatra kam hota hai.
+- Cache bumped to `sumaiya-telecom-v190-offline`.
+- **Known limit:** PIN abhi har device par alag set hota hai. Staff device par PIN lock tab hi lagega jab owner wahan PIN set kare. Cloud par PIN sync karna agla step hai.
+
+## v190 — Delete PIN, barcode scan in sale, photo compression
+- **Point 6, Delete PIN:** Tools panel (🧰) se 4 to 8 digit PIN set karein. Uske baad cashbook, Khata, loan, investment aur expense delete karne par PIN maangta hai. PIN is device par save hota hai, salted hash mein, plain text mein nahi.
+- **Point 7, Barcode scan:** Stock sale picker mein 📷 button. Scan hone par item search mein aa jaata hai, phir qty select karke add karein.
+- **Point 9 (part), Photo compression:** 150 KB se badi JPEG/PNG/WebP photos upload se pehle 1024 px tak chhoti hoti hain. Transparent PNG PNG hi rehti hai.
+- Cache bumped to `sumaiya-telecom-v190-offline`.
+
+## v189 — Tools panel: Daily closing, WhatsApp Ready msg, Reorder list, Staff performance, Backup check
+- New 🧰 floating button (features-v189.js). Existing screens are unchanged.
+- **Daily Closing:** IN/OUT totals, cash vs online split, net cash and staff-wise entries for a chosen date. Share or copy.
+- **Ready WhatsApp:** pick a job marked Complete and open a WhatsApp message with the customer's phone number and dues.
+- **Reorder List:** items below their low-stock limit, with quantities. Share or copy.
+- **Staff Performance (this month):** cash entries, jobs, IN and OUT totals per staff.
+- **Backup check:** reads a backup file and shows counts only. It does not restore or change any data.
+- Cache bumped to `sumaiya-telecom-v189-offline`.
+
+## v188 — Error logging (point 10)
+- New file `features-v188.js`: uncaught errors and failed promises are saved to the Firestore collection `app_errors` (message, page, tab, role, user, device). Max 25 per session, duplicates skipped.
+- Logging never crashes the app. If Firestore rules block writes, errors are dropped silently.
+- **Firestore rules needed:** allow `create` on `app_errors` for signed-in users. Read should be owner-only.
+- Cache bumped to `sumaiya-telecom-v188-offline`.
+
+## v187 — Finance data no longer lost after update or reload
+- **Root cause 1:** Local finance changes that were not yet in the cloud were treated as "clean" after a page reload or app update. The cloud copy then overwrote them. A persistent "pending sync" flag now keeps them safe until they are saved to the cloud.
+- **Root cause 2:** Investments and expenses were replaced by the cloud copy, so local-only items disappeared. They now merge by ID, and deleted items stay deleted (tombstones).
+- Loans (finance) were already merged, and that behaviour is unchanged.
+- Cache bumped to `sumaiya-telecom-v187-offline`, and `app.js` script tag now loads `?v=187`.
+
+## v186 — Staff sync no longer shows "Sync Retry" on slow networks
+- **Root cause:** The sync safety timer gave up at 75 seconds and showed "Sync Retry", even when the sync was still running. On a slow network (staff phones), cash, meta and module steps together often took longer than that.
+- **Fix:** The safety timer is now 150 seconds, and the watchdog that restarts a stuck sync is 170 seconds. Each network step still has its own timeout, so a real hang still recovers.
+- Service Worker cache bumped to `sumaiya-telecom-v186-offline`.
+
 ## v185 — Cashbook "+ Select Stock" opens for owner and staff
 - **Root cause fixed:** The stock picker used a helper that was only defined in another picker. With any stock in the list, the picker threw an error before it could open, so the button did nothing.
 - **Picker opens first:** The modal now opens before its list is drawn, so a list error can no longer leave the button dead.

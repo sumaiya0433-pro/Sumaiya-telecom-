@@ -1,3 +1,5 @@
+/* ===== v187: Finance/loans/investments no longer lost after update or reload (persistent pending-sync flag) ===== */
+/* ===== v186: Staff sync no longer shows Sync Retry on slow networks (hard stop 75s -> 150s, watchdog 170s) ===== */
 /* ===== v184: Staff with Select Stock permission can read stock and save stock sales ===== */
 // =========================================================
 // FIREBASE CONFIGURATION & CLOUD SYNC INITIALIZATION
@@ -1647,7 +1649,7 @@ function _applyCloudSnapshotInner(d) {
     localStorage.setItem(getStockCatsKey(), JSON.stringify(stockCategoriesConfig));
     renderStockCategoryUI();
   }
-  if (d.notesData && typeof d.notesData === 'object' && !syncLocalDirty) {
+  if (d.notesData && typeof d.notesData === 'object' && !syncLocalDirty && !isSyncPending()) {
     if (!currentRoleContext.isStaff) {
       const moduleOrders = Array.isArray(d.orders) ? d.orders.filter(o => o && o.id) : null;
       notesData = mergeNotesForRestore(notesData, d.notesData);
@@ -1890,7 +1892,7 @@ function applyMergedModules(result) {
 // A Firestore call can hang forever when the network stalls (no error is thrown).
 // Each module gets a time limit; on timeout it is recorded as failed and the sync finishes and retries.
 const SYNC_MODULE_TIMEOUT_MS = 25000;
-const SYNC_WATCHDOG_MS = 90000;
+const SYNC_WATCHDOG_MS = 170000; // v186: slow network par cash + meta + modules milkar 90s se zyada lag jaate hain
 let syncStartedAt = 0;
 function withModuleTimeout(key, p, onFail) {
   let timer = null;
@@ -1958,13 +1960,13 @@ async function runCloudSync(force) {
   // chahe koi await kahin atka ho. Badge kabhi "Syncing..." par nahi rukega.
   const hardStop = setTimeout(() => {
     if (syncStartedAt !== runId) return;
-    slog('HARD STOP: 75s se zyada, status Retry par');
+    slog('HARD STOP: 150s se zyada, status Retry par');
     syncInFlight = false;
     setCloudSyncStatus('⚠️ Sync Retry', '#ff3b30');
     scheduleSyncRetry();
-  }, 75000);
+  }, 150000);
   const startCounter = syncMutationCounter;
-  const wasDirty = syncLocalDirty; syncLocalDirty = false;
+  const wasDirty = syncLocalDirty || isSyncPending(); syncLocalDirty = false;
   const me = currentUser.email || 'user';
   const isOwner = !currentRoleContext.isStaff;
   const now = new Date().toISOString();
@@ -2210,6 +2212,7 @@ async function runCloudSync(force) {
     if (parts.length) { try { showToast(`🔔 New records received — ${parts.join(', ')}`); } catch (e) {} }
 
     if (failed.length === 0) {
+      if (syncMutationCounter === startCounter) clearSyncPending();
       setCloudSyncStatus('☁️ Cloud Synced', '#34c759');
       cloudSyncedOnce = true;
       syncFailStreak = 0;
@@ -2463,8 +2466,16 @@ function safeLoad(key, fallback) {
   return fallback;
 }
 
+// v187: persistent flag. Local changes that are not yet in the cloud survive a page reload / app update.
+// Without this, a fresh page load treats local data as clean and the cloud copy overwrites it (finance loss).
+const SYNC_PENDING_KEY = 'st_sync_pending_v1';
+function markSyncPending() { try { localStorage.setItem(userKey(SYNC_PENDING_KEY), '1'); } catch (e) {} }
+function isSyncPending() { try { return localStorage.getItem(userKey(SYNC_PENDING_KEY)) === '1'; } catch (e) { return false; } }
+function clearSyncPending() { try { localStorage.removeItem(userKey(SYNC_PENDING_KEY)); } catch (e) {} }
+
 function safeSave(key, data) {
   try { recordActivityFromSave(key, data); } catch (e) {} // v91: log Add/Edit/Delete (reads previous state first)
+  markSyncPending();
   try {
     window.localStorage.setItem(userKey(key), JSON.stringify(data));
   } catch (e) {
@@ -3910,7 +3921,9 @@ function normalizeNotesData(x) {
     loanCategories: Array.isArray(src.loanCategories) ? [...new Set(src.loanCategories.map(c => String(c || '').trim()).filter(Boolean))] : [],
     loanCatsHidden: Array.isArray(src.loanCatsHidden) ? [...new Set(src.loanCatsHidden.map(c => String(c || '').trim()).filter(Boolean))] : [],
     loanCatsAt: Number(src.loanCatsAt) || 0,
-    financeDeleted: (src.financeDeleted && typeof src.financeDeleted === 'object' && !Array.isArray(src.financeDeleted)) ? src.financeDeleted : {}
+    financeDeleted: (src.financeDeleted && typeof src.financeDeleted === 'object' && !Array.isArray(src.financeDeleted)) ? src.financeDeleted : {},
+    investDeleted: (src.investDeleted && typeof src.investDeleted === 'object' && !Array.isArray(src.investDeleted)) ? src.investDeleted : {},
+    expenseDeleted: (src.expenseDeleted && typeof src.expenseDeleted === 'object' && !Array.isArray(src.expenseDeleted)) ? src.expenseDeleted : {}
   };
 }
 function loadNotesData() {
@@ -5771,6 +5784,7 @@ function deleteInvestmentEntry(id) {
   if (!iv) return;
   if (!window.confirm(`Delete ${iv.name}?`)) return;
   notesData.investments = notesData.investments.filter(x => x.id !== id);
+  notesData.investDeleted = { ...(notesData.investDeleted || {}), [id]: Date.now() }; // v187: delete wins across devices
   saveNotesData();
   renderFinancePane();
   showToast('Investment deleted!');
@@ -5815,6 +5829,7 @@ function deleteFinanceExpense(id) {
   if (!ex) return;
   if (!window.confirm(`Delete "${ex.title}"?`)) return;
   notesData.expenses = notesData.expenses.filter(x => x.id !== id);
+  notesData.expenseDeleted = { ...(notesData.expenseDeleted || {}), [id]: Date.now() }; // v187
   saveNotesData();
   renderExpensesSection();
   showToast('Expense deleted!');
@@ -13510,5 +13525,19 @@ function mergeNotesForRestore(localRaw, cloudRaw) {
   loc.finance.forEach(consider);
   cloud.finance.forEach(consider);
   out.finance = [...byId.values()];
+  // v187: investments and expenses were replaced by the cloud copy, so local-only items vanished.
+  // Now: union by id, cloud copy wins for the same id, and deleted ids (tombstones) stay deleted.
+  const unionById = (locArr, cloudArr, dead) => {
+    const m = new Map();
+    (locArr || []).forEach(x => { if (x && x.id && !dead[x.id]) m.set(x.id, x); });
+    (cloudArr || []).forEach(x => { if (x && x.id && !dead[x.id]) m.set(x.id, x); });
+    return [...m.values()];
+  };
+  const invDead = { ...(cloud.investDeleted || {}), ...(loc.investDeleted || {}) };
+  const expDead = { ...(cloud.expenseDeleted || {}), ...(loc.expenseDeleted || {}) };
+  out.investDeleted = invDead;
+  out.expenseDeleted = expDead;
+  out.investments = unionById(loc.investments, cloud.investments, invDead);
+  out.expenses = unionById(loc.expenses, cloud.expenses, expDead);
   return out;
 }
