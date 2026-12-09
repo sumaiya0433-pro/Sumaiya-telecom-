@@ -1,3 +1,39 @@
+## v184 — Staff can select stock on sale
+- **Root cause fixed:** A staff account with "📦 Select Stock on Sale" permission could not read the stock list, so the picker showed no items. The permission now grants read access to stock.
+- **Saving a stock sale:** A cashbook entry that includes stock items needs only the Select Stock permission. It no longer also requires Cashbook and Add permissions.
+- **Owner note:** If a staff device still shows "⚠️ Sync Retry", check the Firestore rules for the `stock` module. The rules must allow staff with Select Stock to write stock.
+- Service Worker cache bumped to `sumaiya-telecom-v184-offline`.
+
+## v183 — Loan categories and loans stay saved (cloud merge fix)
+- **Root cause fixed:** A cloud snapshot that arrived after a local change replaced the whole notes data. This brought deleted categories back, removed newly added categories, and could drop recently added loans.
+- **Categories:** Each change is timestamped. The most recently changed list wins, so deletes and additions stick.
+- **Loans:** Local and cloud loans are merged by id. A loan is never dropped because a cloud copy is older. The newest version of each loan wins.
+- **Deleted loans stay deleted:** Deleting a loan leaves a tombstone, so an older cloud copy cannot bring it back.
+- Delete still asks for confirmation. Category delete only moves loans to "Other".
+- Service Worker cache bumped to `sumaiya-telecom-v183-offline`.
+
+## v182 — Loan data safety
+- **No loan is dropped on load:** A loan record without an id is kept and given a new id, instead of being silently removed when the notes data loads.
+- Loan delete still requires confirmation. Category delete only moves loans to "Other", it never removes them.
+- Service Worker cache bumped to `sumaiya-telecom-v182-offline`.
+
+## v181 — Loan categories: delete and add now stay saved
+- **Root cause fixed:** The notes data loader dropped the loan category lists on every load and cloud restore. Deleted categories came back and new ones disappeared. Both lists are now kept.
+- **One-time push:** The corrected category list is sent to the cloud once, so staff devices get it too.
+- Service Worker cache bumped to `sumaiya-telecom-v181-offline`.
+
+## v180 — Shop photo always shows; staff device fix
+- **Default photo embedded in the app:** No longer loads from a file, so cache or file issues cannot break it.
+- **Broken saved photo is reset:** If a saved photo fails to display, it is removed and the default is shown.
+- **Settings status line:** Shows whether the photo is default or custom, and when it was last updated.
+- Service Worker cache bumped to `sumaiya-telecom-v180-offline`.
+
+## v179 — Shop photo reaches staff; broken photo fallback
+- **One-time push:** A photo or tagline set before v178 is now pushed to the cloud automatically once, so staff devices receive it.
+- **Corrupt photo guard:** A stored photo that is incomplete or not a valid image is dropped and the default photo is shown.
+- **Broken image fallback:** If the photo still fails to load, the default photo is shown instead of a broken image.
+- Service Worker cache bumped to `sumaiya-telecom-v179-offline`.
+
 ## v178 — Shop photo & tagline visible to staff; Loan category panel
 - **Staff can see shop photo and tagline:** Photo and tagline are saved in the shared cloud meta document, so every device (including staff) gets them. Newest change wins.
 - **Loan categories panel:** Finance → Loans → **🏷️ Categories** opens a panel with each category as a chip. Tap × to delete. Loans in that category move to "Other". "Other" cannot be deleted. You can add a new category from this panel too.
