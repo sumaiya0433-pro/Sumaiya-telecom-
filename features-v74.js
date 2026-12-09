@@ -1,3 +1,4 @@
+/* ===== v185: Cashbook stock picker fix (effQty scope, modal opens before render) ===== */
 /* =========================================================
  * SUMAIYA TELECOM v74 — Stock selection in Cashbook (+ IN)
  * Loaded after features-v73.js.
@@ -141,14 +142,18 @@ function openStockPicker() {
   stockData.forEach(it => { if (!it.id) { it.id = genId('STK'); changed = true; } });
   if (changed) safeSave('st_stock_ios_v3', stockData);
   document.getElementById('spSearch').value = '';
-  renderStockPicker();
+  // v185: open the modal first, so a render problem can never leave the button doing nothing.
   document.getElementById('stockPickerModal').style.display = 'flex';
+  try { renderStockPicker(); } catch (e) { console.error('Stock picker render failed', e); showToast('Stock list load nahi hui. Page refresh karke try karein.'); }
 }
 function closeStockPicker() {
   const m = document.getElementById('stockPickerModal');
   if (m) m.style.display = 'none';
 }
 function renderStockPicker() {
+  // v185: cashbook picker has no held quantities, so available qty is just the stock qty.
+  // (effQty was only defined inside the section picker, which made this function throw.)
+  const effQty = it => Number(it.qty) || 0;
   const q = (document.getElementById('spSearch').value || '').toLowerCase().trim();
   const baseItems = (Array.isArray(stockData) ? stockData : [])
     .filter(it => it && Number(it.qty) > 0);

@@ -1,3 +1,8 @@
+## v185 — Cashbook "+ Select Stock" opens for owner and staff
+- **Root cause fixed:** The stock picker used a helper that was only defined in another picker. With any stock in the list, the picker threw an error before it could open, so the button did nothing.
+- **Picker opens first:** The modal now opens before its list is drawn, so a list error can no longer leave the button dead.
+- Service Worker cache bumped to `sumaiya-telecom-v185-offline`.
+
 ## v184 — Staff can select stock on sale
 - **Root cause fixed:** A staff account with "📦 Select Stock on Sale" permission could not read the stock list, so the picker showed no items. The permission now grants read access to stock.
 - **Saving a stock sale:** A cashbook entry that includes stock items needs only the Select Stock permission. It no longer also requires Cashbook and Add permissions.
