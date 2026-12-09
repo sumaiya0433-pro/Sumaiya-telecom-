@@ -5307,18 +5307,29 @@ function switchFinanceSubTab(sub) {
   renderFinancePane();
 }
 
-function countElapsedMonthsRetroactive(startDateStr) {
+function countElapsedMonthsRetroactive(startDateStr, maxTenure) {
   if (!startDateStr) return 0;
   const parts = String(startDateStr).split('-').map(Number);
   if (parts.length < 2 || !parts[0] || !parts[1]) return 0;
   const startYear = parts[0];
   const startMonth = parts[1] - 1;
+  const startDay = parts[2] || 1;
   const now = new Date();
   const curYear = now.getFullYear();
   const curMonth = now.getMonth();
-  // Count 1 EMI per calendar month from Start Date's month/year through current month (regardless of day of month)
-  const months = (curYear - startYear) * 12 + (curMonth - startMonth);
-  return Math.max(0, months);
+  const curDay = now.getDate();
+
+  const startDt = new Date(startYear, startMonth, startDay);
+  const todayDt = new Date(curYear, curMonth, curDay);
+  if (startDt > todayDt) return 0;
+
+  let months = (curYear - startYear) * 12 + (curMonth - startMonth);
+  if (curDay >= startDay) {
+    months += 1;
+  }
+  months = Math.max(0, months);
+  if (maxTenure > 0) months = Math.min(months, maxTenure);
+  return months;
 }
 
 const LOAN_DEFAULT_CATS = ['Bank Loan', 'Personal', 'Business', 'Vehicle', 'Home', 'Gold', 'Credit Card', 'Other'];
@@ -5406,30 +5417,37 @@ function updateLoanEmiPreview() {
 }
 
 function calcLoanMetrics(loan) {
-  const total = Math.max(0, Number(loan.totalAmount) || 0);
-  const emi = Math.max(0, Number(loan.monthlyPayment) || 0);
-  const elapsedMonths = countElapsedMonthsRetroactive(loan.startDate);
+  const principal = Math.max(0, Number(loan.totalAmount) || 0);
+  const sc = loanSchedule(loan);
+  const emi = sc.emi > 0 ? sc.emi : Math.max(0, Number(loan.monthlyPayment) || 0);
+  const tenure = sc.n || 0;
+  // Total Payable = Principal + Total Interest (or EMI * Tenure when tenure is set, else Principal)
+  const totalPayable = sc.payable > 0 ? sc.payable : principal;
+  const elapsedMonths = countElapsedMonthsRetroactive(loan.startDate, tenure);
   const manualPaid = (loan.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const retroactivePaid = elapsedMonths * emi;
-  const paid = Math.min(total, Math.max(retroactivePaid, manualPaid));
-  const remaining = Math.max(0, total - paid);
-  return { total, paid, remaining, elapsedMonths };
+  const retroactivePaid = Math.round(elapsedMonths * emi * 100) / 100;
+  const paid = Math.min(totalPayable, Math.max(retroactivePaid, manualPaid));
+  const remaining = Math.max(0, Math.round((totalPayable - paid) * 100) / 100);
+  const pct = totalPayable > 0 ? Math.min(100, Math.round((paid / totalPayable) * 100)) : 0;
+  return { total: principal, totalPayable, interest: sc.interest, tenure, emi, paid, remaining, pct, elapsedMonths };
 }
 
 function getAllLoansSummary() {
   const loans = Array.isArray(notesData.finance) ? notesData.finance : [];
   let totalLoanAmount = 0;
+  let totalPayableAmount = 0;
   let totalPaid = 0;
   let totalDue = 0;
   let totalMonthlyEmi = 0;
   loans.forEach(l => {
     const m = calcLoanMetrics(l);
     totalLoanAmount += m.total;
+    totalPayableAmount += m.totalPayable;
     totalPaid += m.paid;
     totalDue += m.remaining;
-    if (m.remaining > 0) totalMonthlyEmi += (Number(l.monthlyPayment) || 0);
+    if (m.remaining > 0) totalMonthlyEmi += m.emi;
   });
-  return { totalLoanAmount, totalPaid, totalDue, totalMonthlyEmi };
+  return { totalLoanAmount, totalPayableAmount, totalPaid, totalDue, totalMonthlyEmi };
 }
 
 function renderDashboardLoanAnalysis() {
@@ -5480,7 +5498,7 @@ function renderLoansSection() {
   list.innerHTML = shown.map(l => {
     const m = calcLoanMetrics(l);
     const sc = loanSchedule(l);
-    const pct = m.total > 0 ? Math.min(100, Math.round((m.paid / m.total) * 100)) : 0;
+    const pct = m.pct;
 
     return `
       <div class="fin-dark-card">
