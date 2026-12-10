@@ -18,6 +18,7 @@
 let calcStockLines = [];       // [{ stockId, name, qty, sellPrice, unitCost }]
 let calcLastDetailsText = '';  // details text currently appended to #calcNoteInput
 let _calcStockPending = null;  // computed in calcStockPreSave, consumed in calcStockPostSave
+let calcEditLoadedIdx = null;  // v194: index of the cashbook entry whose sale lines were loaded into the picker on Edit
 
 function calcStockLinesTotal(lines) {
   return Math.round(lines.reduce((s, l) => s + l.qty * l.sellPrice, 0) * 100) / 100;
@@ -217,7 +218,13 @@ function removeCalcStockLine(id) {
 function calcStockPreSave(editIdxStr) {
   const isEdit = editIdxStr !== '' && cashData[Number(editIdxStr)];
   const prev = (isEdit && Array.isArray(cashData[Number(editIdxStr)].stockLines)) ? cashData[Number(editIdxStr)].stockLines : [];
-  const newLines = (calcTxType === 'IN' && canUseStockPickerNow()) ? calcStockLines.slice() : [];
+  let newLines = (calcTxType === 'IN' && canUseStockPickerNow()) ? calcStockLines.slice() : [];
+  // v194: Edit without the picker having loaded this entry's sale lines must keep the old sale.
+  // Before this, the picker was empty here, so the sale was reversed and never re-applied
+  // (stock went back up, the Stock OUT log vanished, and the entry was saved as \"Edited\").
+  if (isEdit && prev.length && String(calcEditLoadedIdx) !== String(editIdxStr)) {
+    newLines = prev.map(l => ({ ...l }));
+  }
 
   // Availability as if the previous sale of this entry were already reversed
   const avail = {};
@@ -355,6 +362,7 @@ function syncStockSearchMode() {
     openCashbookCalcModal = function (type) {
       calcStockLines = [];
       calcLastDetailsText = '';
+      calcEditLoadedIdx = null;
       const r = origOpen.apply(this, arguments);
       syncCalcStockButton();
       return r;
@@ -364,6 +372,7 @@ function syncStockSearchMode() {
       const r = origEdit.apply(this, arguments);
       const tx = cashData[realIndex];
       calcStockLines = (tx && Array.isArray(tx.stockLines)) ? tx.stockLines.map(l => Object.assign({}, l)) : [];
+      calcEditLoadedIdx = String(realIndex);
       calcLastDetailsText = calcStockLines.length ? calcStockDetailsText(calcStockLines) : '';
       syncCalcStockButton();
       return r;
@@ -372,6 +381,7 @@ function syncStockSearchMode() {
     closeCashbookCalcModal = function () {
       calcStockLines = [];
       calcLastDetailsText = '';
+      calcEditLoadedIdx = null;
       closeStockPicker();
       return origClose.apply(this, arguments);
     };

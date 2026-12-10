@@ -1,3 +1,9 @@
+## v197 — Staff: Tools & PIN hidden; cashbook stock sale no longer lost on Edit
+- **Staff page:** 🧰 Tools and 🔐 PIN buttons, and the Settings → 7. Tools & PIN section, are hidden for staff accounts (CSS based, so they stay hidden after login or reload).
+- **Root cause (stock):** Editing a cashbook entry that had a stock sale could reverse the sale when the picker had not loaded its lines. The stock came back, the Stock OUT history row disappeared, and the entry was saved as \"Edited\" with no stock link. Edit now keeps the existing sale unless you change the stock items yourself.
+- **Owner check:** On load, the owner sees cashbook stock sales from the last 7 days that have no matching Stock OUT. Confirm once to deduct them. Cancel is remembered for that set.
+- Cache bumped to `sumaiya-telecom-v197-offline`, and features-v194.js is registered.
+
 ## v193 — Live date/time in pickup edit; amounts on the entry date
 - **Edit form:** Date and time show the current live date and time, and keep updating until you change them yourself. Balance date and time show today for unpaid jobs.
 - **Pickup record date stays the same.** Saving an edit no longer changes the pickup date or time. Only amounts use the entry date.
