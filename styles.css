@@ -4327,3 +4327,56 @@ body.dash-hidden #staffSummaryModal {
 
 /* v180 */
 .shop-photo-src-info { word-break: break-word; }
+
+/* ===== v197: Service form — small date/time/warranty/delivery bar, one-line status buttons, status filter chips ===== */
+.svc-top-meta-bar .svc-mini-dt { padding: 1px 4px; }
+.svc-top-meta-bar .svc-mini-dt > span { font-size: 10px; }
+.svc-top-meta-bar .svc-mini-dt-inp { font-size: 10px !important; max-width: 98px; }
+.svc-mini-sel {
+  border: none !important;
+  background: transparent !important;
+  color: var(--text-main) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  padding: 1px 2px !important;
+  margin: 0 !important;
+  height: 22px !important;
+  max-width: 92px;
+  min-width: 0 !important;
+}
+.svc-status-btns {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 8px;
+  flex-wrap: nowrap;
+}
+.svc-st-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 8px;
+  border: 1px solid var(--border-line);
+  background: var(--input-bg);
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.svc-st-btn[data-v="TC_SERVICE"].active { background: rgba(100,116,139,.22); color: #334155; border-color: rgba(100,116,139,.6); }
+.svc-st-btn[data-v="PROCESSING"].active { background: rgba(245,158,11,.20); color: #b45309; border-color: rgba(245,158,11,.6); }
+.svc-st-btn[data-v="COMPLETE"].active   { background: rgba(34,197,94,.20); color: #15803d; border-color: rgba(34,197,94,.6); }
+.svc-st-btn[data-v="FAILED"].active     { background: rgba(239,68,68,.18); color: #b91c1c; border-color: rgba(239,68,68,.6); }
+.svc-st-hidden { display: none !important; }
+.job-status-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: -4px 0 10px;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.job-status-chips .chip-btn { padding: 5px 10px; font-size: 11.5px; }

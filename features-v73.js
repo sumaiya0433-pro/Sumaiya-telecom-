@@ -73,15 +73,37 @@ function jobWarrantySlipRows(job) {
 function jobWarrantyFromForm() {
   const w = document.getElementById('jWarranty') ? document.getElementById('jWarranty').value : '';
   const d = document.getElementById('jDelivDate') ? document.getElementById('jDelivDate').value : '';
+  const tm = document.getElementById('jDelivTime') ? document.getElementById('jDelivTime').value : '';
   const out = {};
   if (w !== '') out.warrantyDays = Number(w);
   if (d) out.deliveryDate = d;
+  if (tm) out.deliveryTime = tm;
   return out;
 }
 function resetJobWarrantyFields() {
   const w = document.getElementById('jWarranty'), d = document.getElementById('jDelivDate');
+  const tm = document.getElementById('jDelivTime');
   if (w) w.value = '';
   if (d) d.value = '';
+  if (tm) tm.value = '';
+}
+// v197: warranty / expected delivery / delivery time inline with date+time (small)
+function editJobWarrantyInlineHtml(item) {
+  return `<div class="svc-mini-dt" title="Warranty Period"><span>🛡️</span><select id="ed_jWarranty" class="svc-mini-sel">${warrantyOptionsHtml(item.warrantyDays)}</select></div>
+        <div class="svc-mini-dt" title="Expected Delivery"><span>📦</span><input type="date" id="ed_jDelivDate" class="svc-mini-dt-inp" value="${escapeHtml(chronoDateKey(item.deliveryDate) || '')}"></div>
+        <div class="svc-mini-dt" title="Delivery Time"><span>⏰</span><input type="time" id="ed_jDelivTime" class="svc-mini-dt-inp" value="${escapeHtml(item.deliveryTime || '')}"></div>`;
+}
+function editJobWaRowHtml(item) {
+  const due = jobDue(item);
+  const name = item.name || 'Customer';
+  const model = item.model || 'device';
+  const readyMsg = `Hello ${name}, your ${model} repair at SUMAIYA TELECOM is complete and ready for pickup. ` +
+    (due > 0 ? `Balance due: ₹${due}.` : 'Fully paid.') + ' Thank you!';
+  const dueMsg = `Hello ${name}, this is a polite reminder from SUMAIYA TELECOM. Pending balance for your ${model} repair is ₹${due}. Kindly clear it at your convenience. Thank you!`;
+  return `<div class="row-split" style="margin-bottom:8px;">
+        ${waBtnHtml('📲 Send Ready Message', '#25D366', item.phone, readyMsg)}
+        ${due > 0 ? waBtnHtml('💸 Send Due Reminder', '#f59e0b', item.phone, dueMsg) : '<div></div>'}
+      </div>`;
 }
 function editJobWarrantyRowHtml(item) {
   const due = jobDue(item);
@@ -169,7 +191,7 @@ function jobExtraInfoHtml(job) {
       : (w.status === 'none' ? '🛡️ No Warranty' : '🛡️ Warranty not set'));
   const dl = job.delivered
     ? `<span class="chip chip-static" style="background:rgba(34,197,94,0.16);color:#4ade80;">✅ Delivered ${displayIso(job.deliveredDate)}</span>`
-    : (job.deliveryDate ? `<span class="chip chip-static">📦 Expected ${displayIso(chronoDateKey(job.deliveryDate))}</span>` : '');
+    : (job.deliveryDate ? `<span class="chip chip-static">📦 Expected ${displayIso(chronoDateKey(job.deliveryDate))}${job.deliveryTime ? ' ⏰ ' + escapeHtml(time24To12(job.deliveryTime)) : ''}</span>` : '');
   return `<div class="chip-row" style="margin-top:4px;">${dl}<span class="chip chip-static" style="${wStyle}">${wText}</span></div>`;
 }
 

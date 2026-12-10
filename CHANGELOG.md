@@ -1,3 +1,28 @@
+## v201 — Old service edits post to today's Cashbook
+- **Amount added later:** When a paid job's total changes on edit (e.g. ₹100 extra), the old Remaining Due entry keeps its date. Only the difference goes to the Cashbook as an Extra (or Refund) entry, dated on the edit's Entry Date.
+- **Add-In stock:** Stock OUT and its cashbook entry are dated on the edit's Entry Date (from v200).
+- **Delete:** Deleting the job removes its Extra entries too. Deleting an Extra entry by hand does not bring it back on the next edit.
+- Cache bumped to `sumaiya-telecom-v201-offline`, and features-v201.js is registered.
+
+## v200 — Service Add-In entry uses the date of the edit
+- **Edit service:** When Add-In stock or amount is added or changed, the cashbook entry and the stock OUT log use the Entry Date and Time from the edit form. Before, they used the pickup date.
+- The pickup record date does not change, and the advance entry keeps its own date (as in v193).
+- Cache bumped to `sumaiya-telecom-v200-offline`, and `app.js?v=200`.
+
+## v199 — Edit: WhatsApp buttons removed; Service Add-In stock returns on delete
+- **Edit service:** Send Ready Message and Send Due Reminder buttons are removed from the Edit form.
+- **Job delete (Pickup/Delivery):** Stock picked as Add-In returns to Stock. The job goes to the Recycle Bin with its parts list.
+- **Add-In cashbook entry delete:** Stock returns, and the job no longer links to that entry. A second delete does not return stock twice.
+- **Job restore from Recycle Bin:** Add-In stock is taken out of Stock again (only the quantity that is still available).
+- Cache bumped to `sumaiya-telecom-v199-offline`, and features-v199.js is registered.
+
+## v198 — Service: status filter chips, compact date/warranty bar, one-line status buttons
+- **Pickup / Delivery filter:** A status row under the Pickup and Delivery tabs shows All, Processing, Complete and Failed, each with a count. Pick one to show only those jobs. Each tab remembers its own choice.
+- **Add / Edit service:** Warranty Period, Expected Delivery and Delivery Time are small fields beside the date and time. Delivery Time is now saved on new jobs too.
+- **Status buttons:** Tc, Processing, Complete and Failed are shown as one compact line of buttons right below the Remaining Due strip. The hidden status dropdown still holds the value.
+- **Job card:** Expected delivery shows the delivery time when it is set.
+- Cache bumped to `sumaiya-telecom-v198-offline`, and `app.js?v=198`.
+
 ## v197 — Staff: Tools & PIN hidden; cashbook stock sale no longer lost on Edit
 - **Staff page:** 🧰 Tools and 🔐 PIN buttons, and the Settings → 7. Tools & PIN section, are hidden for staff accounts (CSS based, so they stay hidden after login or reload).
 - **Root cause (stock):** Editing a cashbook entry that had a stock sale could reverse the sale when the picker had not loaded its lines. The stock came back, the Stock OUT history row disappeared, and the entry was saved as \"Edited\" with no stock link. Edit now keeps the existing sale unless you change the stock items yourself.

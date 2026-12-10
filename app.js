@@ -2697,6 +2697,7 @@ function restoreFromRecycleBin(idx) {
 
   if (bin.itemType === 'job') {
     jobsData.unshift(bin.rawItem);
+    if (!isTcJob(bin.rawItem)) reapplyJobAddInStock(bin.rawItem); // v199
     if (isTcJob(bin.rawItem)) syncTcSupplierPayments(bin.rawItem); else syncServiceSupplierLedger(bin.rawItem);
     recordJobAdvanceCash(bin.rawItem); settleJobBalanceCash(bin.rawItem); // Cashbook entries come back with the job
     safeSave('st_cash_ios_v3', cashData); renderCashCards();
@@ -3994,6 +3995,29 @@ function serviceStatusOptionsHtml(sel) {
   return '<option value="" disabled' + (sel ? '' : ' selected') + '>— Select status —</option>' +
     Object.keys(SERVICE_STATUS_OPTS).map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${SERVICE_STATUS_OPTS[k].label}</option>`).join('');
 }
+// v197: compact status buttons (one line). The hidden <select> stays the source of truth.
+const SVC_STATUS_BTNS = [
+  { v: 'TC_SERVICE', t: '🔧 Tc' }, { v: 'PROCESSING', t: '⏳ Processing' },
+  { v: 'COMPLETE', t: '✅ Complete' }, { v: 'FAILED', t: '❌ Failed' }
+];
+function svcStatusBtnsHtml(selId, sel) {
+  const btns = SVC_STATUS_BTNS.map(b =>
+    `<button type="button" class="svc-st-btn${b.v === sel ? ' active' : ''}" data-v="${b.v}" onclick="pickSvcStatusBtn('${selId}','${b.v}')">${b.t}</button>`).join('');
+  return `<div class="svc-status-btns" data-sel="${selId}">${btns}</div>` +
+    `<select id="${selId}" class="svc-st-hidden" aria-hidden="true">${serviceStatusOptionsHtml(sel)}</select>`;
+}
+function pickSvcStatusBtn(selId, v) {
+  const s = document.getElementById(selId);
+  if (s) s.value = v;
+  syncSvcStatusBtns(selId);
+}
+function syncSvcStatusBtns(selId) {
+  const s = document.getElementById(selId);
+  const host = document.querySelector(`.svc-status-btns[data-sel="${selId}"]`);
+  if (!host) return;
+  const cur = s ? s.value : '';
+  host.querySelectorAll('.svc-st-btn').forEach(b => b.classList.toggle('active', b.dataset.v === cur));
+}
 function supplierOptionsHtml(selId) {
   const sups = (Array.isArray(partiesData) ? partiesData : []).filter(p => p && p.type === 'SUPPLIER');
   return '<option value="">— None —</option>' + sups.map(p =>
@@ -4273,6 +4297,8 @@ function unlinkJobCashEntries(job) {
   if (!job) return;
   // Balance entries always go with the job. The advance entry goes unless the job's toggle keeps it (default: removed).
   removeCashEntry(job.deliveryCashId); job.deliveryCashId = '';
+  (Array.isArray(job.adjCashIds) ? job.adjCashIds : []).forEach(id => removeCashEntry(id)); // v201
+  job.adjCashIds = []; job.adjTotal = 0;
   if (job.addInCashId) { removeCashEntry(job.addInCashId); job.addInCashId = ''; }
   if (job.removeAdvOnDelete !== false) { removeCashEntry(job.advCashId); job.advCashId = ''; }
   safeSave('st_cash_ios_v3', cashData);
@@ -4433,7 +4459,7 @@ function activateEditJobDueCollect() {
   const paySel = document.getElementById('ed_jPay');
   if (paySel) paySel.value = 'PAID';
   const stSel = document.getElementById('ed_jStatus');
-  if (stSel && !stSel.value) stSel.value = 'COMPLETE';
+  if (stSel && !stSel.value) { stSel.value = 'COMPLETE'; syncSvcStatusBtns('ed_jStatus'); }
   const svcSel = document.getElementById('ed_jSvc');
   if (svcSel && !isTcJob(jobsData[activeEditIndex])) svcSel.value = 'PICKUP';
   const bc = document.getElementById('ed_bCash');
@@ -9548,6 +9574,7 @@ function saveNewJobTicket() {
   ['jCustName', 'jPhone', 'jModel', 'jFault', 'jCost', 'jAdv', 'jFile', 'jPassword', 'jNote', 'jCashAmt', 'jOnlAmt', 'jBCash', 'jBOnl'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
   recalcJobAddDue();
   const jSt = document.getElementById('jStatus'); if (jSt) jSt.value = '';
+  syncSvcStatusBtns('jStatus');
   resetJobWarrantyFields();
   document.getElementById('jPreviewImg').style.display = 'none';
   pendingJobPhoto = '';
@@ -9581,6 +9608,11 @@ function renderJobCards() {
 // Category state: Job Sheets -> Pickup / Delivery / Dashboard, Tc Service -> Submit / Collect
 let jobCatView = 'PICKUP';
 let tcCatView = 'SUBMIT';
+let jobStatusFilter = { PICKUP: 'ALL', DELIVERY: 'ALL' }; // v197: Processing / Complete / Failed per view
+function setJobStatusFilter(cat, key) {
+  jobStatusFilter[cat] = key;
+  renderJobListInto('jobTicketsList', false);
+}
 let svcDashMonth = ''; // '' = All Time, 'YYYY-MM' = specific month
 
 function setSvcDashMonth(val) {
@@ -9626,17 +9658,27 @@ function renderJobListInto(boxId, tc) {
   const activeCat = tc ? tcCatView : jobCatView;
 
   const counts = {};
+  const statusCounts = {};
   cats.forEach(c => { counts[c.key] = 0; });
   const rows = [];
   jobsData.forEach((job, idx) => {
     if (isTcJob(job) !== tc) return;
     const k = jobCatKeyOf(job, tc);
     counts[k] = (counts[k] || 0) + 1;
+    if (!tc && k === activeCat) { const sk = normalizeServiceStatus(job) || 'NONE'; statusCounts[sk] = (statusCounts[sk] || 0) + 1; }
     if (k === activeCat) rows.push({ job, idx });
   });
   if (!tc && jobQuickFilter !== 'ALL') {
     rows.length = 0;
     jobsData.forEach((job, idx) => { if (jobQuickMatch(job, jobQuickFilter)) rows.push({ job, idx }); });
+  }
+  if (!tc && (activeCat === 'PICKUP' || activeCat === 'DELIVERY')) {
+    const sf = jobStatusFilter[activeCat] || 'ALL';
+    if (sf !== 'ALL') {
+      const kept = rows.filter(r => normalizeServiceStatus(r.job) === sf);
+      rows.length = 0;
+      kept.forEach(r => rows.push(r));
+    }
   }
   rows.sort((a, b) => chronoCompareDesc(a.job, b.job));
 
@@ -9647,6 +9689,25 @@ function renderJobListInto(boxId, tc) {
     bar.innerHTML = cats.map(c =>
       `<button type="button" class="chip-btn${c.key === activeCat ? ' active' : ''}" onclick="setJobCatView('${c.key}', ${tc ? 'true' : 'false'})">${c.label} (${counts[c.key] || 0})</button>`
     ).join('') + dashChip + (tc ? '' : jobQuickChipsHtml());
+  }
+
+  const sBar = document.getElementById('jobStatusBar');
+  if (sBar) {
+    const showSt = !tc && (activeCat === 'PICKUP' || activeCat === 'DELIVERY');
+    sBar.style.display = showSt ? 'flex' : 'none';
+    if (showSt) {
+      const cur = jobStatusFilter[activeCat] || 'ALL';
+      const opts = [
+        ['ALL', '📋 All', counts[activeCat] || 0],
+        ['PROCESSING', '⏳ Processing', statusCounts.PROCESSING || 0],
+        ['COMPLETE', '✅ Complete', statusCounts.COMPLETE || 0],
+        ['FAILED', '❌ Failed', statusCounts.FAILED || 0]
+      ];
+      sBar.innerHTML = opts.map(([k, l, n]) =>
+        `<button type="button" class="chip-btn${cur === k ? ' active' : ''}" onclick="setJobStatusFilter('${activeCat}','${k}')">${l} (${n})</button>`).join('');
+    } else {
+      sBar.innerHTML = '';
+    }
   }
 
   if (!tc && activeCat === 'DASHBOARD' && canViewDashboards()) {
@@ -10441,6 +10502,7 @@ function openEditModal(type, index) {
       <div class="svc-top-meta-bar">
         <div class="svc-mini-dt"><span>📅</span><input type="date" id="ed_jDate" class="svc-mini-dt-inp" data-live="1" value="${escapeHtml(getTodayString())}"></div>
         <div class="svc-mini-dt"><span>🕒</span><input type="time" id="ed_jTime" class="svc-mini-dt-inp" data-live="1" value="${time12To24(getCurrentTime12H())}"></div>
+        ${_tc ? '' : editJobWarrantyInlineHtml(item)}
       </div>
       <input type="text" id="ed_jName" class="input-ctrl" placeholder="${_tc ? 'Technician Name' : 'Customer Name'}" value="${escapeHtml(item.name)}">
       <input type="tel" id="ed_jPhone" class="input-ctrl" value="${escapeHtml(item.phone)}">
@@ -10466,7 +10528,7 @@ function openEditModal(type, index) {
                💰 Collect Due (<span id="ed_jCollectDueAmt">₹${initDue.toLocaleString('en-IN')}</span>)
              </button>
            </div>`}
-      ${_tc ? '' : editJobWarrantyRowHtml(item)}
+      ${svcStatusBtnsHtml('ed_jStatus', normalizeServiceStatus(item))}
       ${_tc ? '' : `
       <div style="margin:6px 0; padding:8px 10px; border-radius:10px; background:rgba(16,185,129,0.09); border:1px solid rgba(16,185,129,0.38);">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -10487,10 +10549,6 @@ function openEditModal(type, index) {
             <button type="button" class="mini-btn${item.svc === 'DELIVERY' ? ' active' : ''}" data-v="DELIVERY" onclick="setEditJobSvc('DELIVERY')">🚚 Delivery</button>
           </div>
           <input type="hidden" id="ed_jSvc" value="${item.svc === 'DELIVERY' ? 'DELIVERY' : 'PICKUP'}">`}
-      </div>
-      <div class="svc-status-row" style="margin:6px 0;">
-        <label class="field-lbl" style="margin-bottom:0;">🔖 Service Status *</label>
-        <select id="ed_jStatus" class="select-ctrl" style="margin-bottom:0;">${serviceStatusOptionsHtml(normalizeServiceStatus(item))}</select>
       </div>
       ${_tc ? '' : jobPayFieldsEditHtml(item)}
       ${_tc ? '' : `<button type="button" class="btn-customize-mini" style="margin:6px 0;" onclick="copyServiceToTcSubmit(${index})">📋 Copy to Tc Service (Submit)</button>`}
@@ -10637,6 +10695,7 @@ function submitEditForm() {
       t.outcome = '';
       if (stSel && stSel.value === 'COMPLETE') {
         stSel.value = 'PROCESSING';
+        syncSvcStatusBtns('ed_jStatus');
       }
     }
     // v87: Repairing status is no longer edited here; the stored value is left untouched.
@@ -10675,11 +10734,17 @@ function submitEditForm() {
       if (!nowPaid) { t.balDate = ''; t.balTime = ''; }
       else if (bdEl && bdEl.value && (!wasPaidBefore || !t.balDate)) t.balDate = bdEl.value;
       if (nowPaid && btEl && btEl.value && (!wasPaidBefore || !t.balTime)) t.balTime = time24To12(btEl.value);
+      // v200: Add-In (stock/amount) badla ho to uski date/time form ki entry date/time hogi (purani pickup date nahi)
+      {
+        const sigOf = arr => (Array.isArray(arr) ? arr : []).map(x => `${x.stockId}:${x.qty}:${x.sellPrice}`).sort().join('|');
+        const nextAddIn = (typeof getSecStockList === 'function') ? getSecStockList('SERVICE_EDIT') : [];
+        if (sigOf(t.stockLines) !== sigOf(nextAddIn)) { t.addInDate = entryDate; t.addInTime = entryTime; }
+      }
       if (typeof applyServiceEditAddInStock === 'function') {
         applyServiceEditAddInStock(t);
       }
       recordJobAdvanceCash(t);   // advance -> Cashbook (one entry, updated in place)
-      settleJobBalanceCash(t);   // Full Paid -> balance on the delivery date (or today)
+      settleEditBalanceCash(t, entryDate, entryTime);   // v201: balance purani date par; naya farak aaj ki date par
       safeSave('st_cash_ios_v3', cashData);
       renderCashCards();
     }
@@ -10752,6 +10817,7 @@ function proceedDeleteRecord() {
     if (item && !isTcJob(item)) syncServiceSupplierLedger({ id: item.id, pay: 'UNPAID' }); // rollback Service supplier credit
     if (item && isTcJob(item)) syncTcSupplierPayments({ id: item.id, supplierId: '' }); // remove Tc supplier payments
     if (item) { unlinkJobCashEntries(item); renderCashCards(); } // Cashbook entries of this job go too
+    if (item && !isTcJob(item)) returnJobAddInStock(item, false); // v199: Add-In stock wapas
     jobsData.splice(pendingDeleteIndex, 1); safeSave('st_jobs_ios_v3', jobsData); renderJobCards();
   } else if (pendingDeleteType === 'party') {
     const item = partiesData[pendingDeleteIndex];
@@ -10774,7 +10840,15 @@ function proceedDeleteRecord() {
       moveItemToRecycleBin('Cashbook Entry', 'cash', `${item.type} ₹${item.amt} (${item.mode})`, `${item.date} | ${item.desc || ''}`, item);
       // Record in local deleted IDs & delete from Firestore cash_entries immediately so staff devices drop it on sync
       syncCashEntryToCloud(item, true);
-      calcStockReverseForEntry(item);
+      const ownerJob = item.linkedJobId ? jobsData.find(j => j && j.id === item.linkedJobId) : null;
+      if (ownerJob && ownerJob.addInCashId === item.id) {
+        // Service Add-In entry: job ka stock wapas, aur job se link hat jaye
+        returnJobAddInStock(ownerJob, true);
+        ownerJob.addInCashId = '';
+        safeSave('st_jobs_ios_v3', jobsData);
+      } else {
+        calcStockReverseForEntry(item);
+      }
     }
     cashData.splice(pendingDeleteIndex, 1); safeSave('st_cash_ios_v3', cashData); renderCashCards();
   }

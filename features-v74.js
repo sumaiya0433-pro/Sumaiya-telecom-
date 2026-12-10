@@ -847,7 +847,7 @@ function applyServiceEditAddInStock(job) {
     const sellQty = Math.min(Math.max(1, Number(l.qty) || 1), Math.max(0, Number(it.qty) || 0));
     if (sellQty <= 0) return;
     it.qty = (Number(it.qty) || 0) - sellQty;
-    stockLogPush(it, 'OUT', sellQty, `Service Add-In: ${job.model || ''} (${job.name || ''})`, it.cost, job.date || getTodayString(), l.sellPrice);
+    stockLogPush(it, 'OUT', sellQty, `Service Add-In: ${job.model || ''} (${job.name || ''})`, it.cost, job.addInDate || job.date || getTodayString(), l.sellPrice);
     const lg = it.log[it.log.length - 1];
     if (lg) lg.refId = job.id;
     stampEditActor(it);
@@ -865,7 +865,7 @@ function applyServiceEditAddInStock(job) {
     if (existingAddIn) {
       setCashEntryFields(existingAddIn, {
         type: 'IN', mode: 'CASH', amt: addInTotal,
-        date: job.date || getTodayString(), time: job.time || getCurrentTime12H(),
+        date: job.addInDate || job.date || getTodayString(), time: job.addInTime || job.time || getCurrentTime12H(),
         desc, linkedJobId: job.id, stockLines: applied
       });
       Object.assign(existingAddIn, currentActorStamp());
@@ -874,7 +874,7 @@ function applyServiceEditAddInStock(job) {
       const tx = {
         ...currentActorStamp(),
         id: genId('TX'), linkedJobId: job.id,
-        date: job.date || getTodayString(), time: job.time || getCurrentTime12H(),
+        date: job.addInDate || job.date || getTodayString(), time: job.addInTime || job.time || getCurrentTime12H(),
         type: 'IN', mode: 'CASH', amt: addInTotal, desc, stockLines: applied
       };
       cashData.unshift(tx);

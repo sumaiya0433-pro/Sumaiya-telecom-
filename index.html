@@ -218,6 +218,18 @@
           <span>🕒</span>
           <input type="time" id="jTime" class="svc-mini-dt-inp" aria-label="Service Time">
         </div>
+        <div class="svc-mini-dt" title="Warranty Period">
+          <span>🛡️</span>
+          <select id="jWarranty" class="svc-mini-sel"></select>
+        </div>
+        <div class="svc-mini-dt" title="Expected Delivery">
+          <span>📦</span>
+          <input type="date" id="jDelivDate" class="svc-mini-dt-inp" aria-label="Expected Delivery">
+        </div>
+        <div class="svc-mini-dt" title="Delivery Time">
+          <span>⏰</span>
+          <input type="time" id="jDelivTime" class="svc-mini-dt-inp" aria-label="Delivery Time">
+        </div>
         <div style="display:flex; gap:4px; margin-left:auto;">
           <button type="button" id="jSelectStockBtn" class="btn-customize-mini" style="padding:4px 7px; font-size:10.5px; color:#4ade80; border-color:rgba(74,222,128,0.4);" onclick="openSectionStockPicker('SERVICE_ADD')">📦 Stock<span id="jSelStockCount"></span></button>
           <button type="button" class="btn-customize-mini" style="padding:4px 7px; font-size:10.5px;" onclick="pickPhoneContactForJob()">📱 Contacts</button>
@@ -246,10 +258,19 @@
           💰 Collect Due (<span id="jAddCollectDueAmt">₹0</span>)
         </button>
       </div>
-      <div class="row-split">
-        <div><label class="field-lbl">🛡️ Warranty Period</label><select id="jWarranty" class="select-ctrl"></select></div>
-        <div><label class="field-lbl">📦 Expected Delivery</label><input type="date" id="jDelivDate" class="input-ctrl"></div>
+      <div class="svc-status-btns" data-sel="jStatus">
+        <button type="button" class="svc-st-btn" data-v="TC_SERVICE" onclick="pickSvcStatusBtn('jStatus','TC_SERVICE')">🔧 Tc</button>
+        <button type="button" class="svc-st-btn" data-v="PROCESSING" onclick="pickSvcStatusBtn('jStatus','PROCESSING')">⏳ Processing</button>
+        <button type="button" class="svc-st-btn" data-v="COMPLETE" onclick="pickSvcStatusBtn('jStatus','COMPLETE')">✅ Complete</button>
+        <button type="button" class="svc-st-btn" data-v="FAILED" onclick="pickSvcStatusBtn('jStatus','FAILED')">❌ Failed</button>
       </div>
+      <select id="jStatus" class="svc-st-hidden" aria-hidden="true">
+        <option value="" selected disabled>— Select status —</option>
+        <option value="TC_SERVICE">Tc Service</option>
+        <option value="PROCESSING">Processing</option>
+        <option value="COMPLETE">Complete</option>
+        <option value="FAILED">Failed</option>
+      </select>
       <div class="mini-row"><span class="mini-lbl">Payment</span>
         <div class="mini-seg" id="jPaySeg">
           <button type="button" class="mini-btn active" data-v="UNPAID" onclick="setJobSeg('pay','UNPAID')">Unpaid</button>
@@ -302,16 +323,6 @@
         </div>
       </div>
       <input type="text" id="jPassword" class="input-ctrl" style="display:none;" placeholder="Phone Password / PIN">
-      <div class="svc-status-row">
-        <label class="field-lbl" style="margin-bottom:0;">🔖 Service Status *</label>
-        <select id="jStatus" class="select-ctrl" style="margin-bottom:0;">
-          <option value="" selected disabled>— Select status —</option>
-          <option value="TC_SERVICE">Tc Service</option>
-          <option value="PROCESSING">Processing</option>
-          <option value="COMPLETE">Complete</option>
-          <option value="FAILED">Failed</option>
-        </select>
-      </div>
       <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0;"><input type="checkbox" id="jDelAdv" checked style="width:auto;margin:0;"> 🗑️ Job delete par advance entry bhi Cashbook se hataye</label>
       <label class="field-lbl">📝 Notes</label>
       <textarea id="jNote" class="input-ctrl" rows="3" placeholder="Extra details (optional)" style="resize:vertical;"></textarea>
@@ -324,6 +335,7 @@
       <button class="btn-main-action" onclick="saveNewJobTicket()">+ Save Service</button>
     </div>
     </div>
+    <div class="job-status-chips" id="jobStatusBar" style="display:none;"></div>
     <div class="items-container" id="jobTicketsList"></div>
   </main>
 
@@ -2383,7 +2395,7 @@
 
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
-<script src="app.js?v=193"></script>
+<script src="app.js?v=201"></script>
 <script src="features-v73.js"></script>
 <script src="features-v74.js"></script>
 <script src="features-v76.js"></script>
@@ -2490,6 +2502,8 @@
   <script src="features-v191.js"></script>
   <script src="features-v193.js"></script>
   <script src="features-v194.js"></script>
+  <script src="features-v199.js"></script>
+  <script src="features-v201.js"></script>
 
 <!-- =========================================================
      REMAINING DUE PAYMENT COLLECTION MODAL (v109: Cash + Online 2-Type Support)
