@@ -107,7 +107,7 @@
       </div>
       <div class="shop-avatar-wrap"><img id="shopAvatarImg" src="icons/shop-avatar.png" alt="Shop owner" class="shop-avatar-img" onerror="shopAvatarFailed(this)"><span class="shop-tag-line"><span id="shopTagIco" class="shop-tag-ico">🧑‍🔧</span><span id="shopTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span></span></div>
       <div class="brand-line"></div>
-      <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span></div>
+      <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span><button type="button" id="syncGearBtn" class="sync-gear-btn" title="Settings" aria-label="Open Settings" onclick="openSettingsFromGear()">⚙️</button></div>
       <!-- hidden (kept for app logic, not shown on page) -->
       <div style="display:none;"><b id="activeUserLabel">User</b><span id="activeRoleBadge" class="role-badge role-owner">OWNER</span></div>
     </div>
@@ -2395,7 +2395,7 @@
 
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
-<script src="app.js?v=201"></script>
+<script src="app.js?v=203"></script>
 <script src="features-v73.js"></script>
 <script src="features-v74.js"></script>
 <script src="features-v76.js"></script>
@@ -2504,6 +2504,8 @@
   <script src="features-v194.js"></script>
   <script src="features-v199.js"></script>
   <script src="features-v201.js"></script>
+  <script src="features-v202.js"></script>
+  <script src="features-v203.js"></script>
 
 <!-- =========================================================
      REMAINING DUE PAYMENT COLLECTION MODAL (v109: Cash + Online 2-Type Support)

@@ -1,3 +1,13 @@
+## v203 — ⚙️ Settings shortcut beside Cloud Sync
+- A small ⚙️ button sits beside the cloud sync status in the header. One tap opens Settings.
+- Hidden for accounts without Settings permission.
+- Cache bumped to `sumaiya-telecom-v203-offline`, and features-v203.js is registered.
+
+## v202 — Settings: 8. Quick Settings and 9. Tagline
+- **8. ⚡ Quick Settings:** One screen with theme swatches, layout switch (Auto / Mobile / Desktop), and tiles for Tagline, Tools & PIN, Recycle Bin (with count), Drive, Running animation toggle, Backup file download, and Sync log copy. A row of chips jumps to any section 1–9.
+- **9. 🏷️ Tagline:** The tagline card moved here from the top of Settings, with a live preview. Behaviour is unchanged.
+- Cache bumped to `sumaiya-telecom-v202-offline`, and features-v202.js is registered.
+
 ## v201 — Old service edits post to today's Cashbook
 - **Amount added later:** When a paid job's total changes on edit (e.g. ₹100 extra), the old Remaining Due entry keeps its date. Only the difference goes to the Cashbook as an Extra (or Refund) entry, dated on the edit's Entry Date.
 - **Add-In stock:** Stock OUT and its cashbook entry are dated on the edit's Entry Date (from v200).
