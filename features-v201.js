@@ -6,7 +6,7 @@
 function settleEditBalanceCash(job, dateStr, timeStr) {
   const balEntry = job.deliveryCashId ? cashData.find(x => x && x.id === job.deliveryCashId) : null;
   // Pehli baar paid / TC / unpaid: purana settle logic (balance entry banegi ya hategi)
-  if (isTcJob(job) || job.pay !== 'PAID' || !balEntry) { settleJobBalanceCash(job); return; }
+  if (isTcJob(job) || svcPayNorm(job.pay) !== 'PAID' || job.svc !== 'DELIVERY' || !balEntry) { settleJobBalanceCash(job); return; }
 
   const collected = (Number(balEntry.amt) || 0) + (Number(job.adjTotal) || 0);
   const target = jobBalanceAmt(job);

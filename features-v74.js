@@ -857,31 +857,9 @@ function applyServiceEditAddInStock(job) {
   if (applied.length) job.stockLines = applied;
   else delete job.stockLines;
 
-  // 3) Sync Cashbook IN entry for the Add-In amount when job is not yet PAID/ADVANCE (PAID/ADVANCE already records to Cashbook)
-  const addInTotal = calcStockLinesTotal(applied);
-  const existingAddIn = job.addInCashId ? cashData.find(x => x && x.id === job.addInCashId) : null;
-  if (addInTotal > 0 && svcPayNorm(job.pay) === 'UNPAID') {
-    const desc = `Service Add-In: ${job.model || ''} (${job.name || ''}) | ${calcStockDetailsText(applied)}`;
-    if (existingAddIn) {
-      setCashEntryFields(existingAddIn, {
-        type: 'IN', mode: 'CASH', amt: addInTotal,
-        date: job.addInDate || job.date || getTodayString(), time: job.addInTime || job.time || getCurrentTime12H(),
-        desc, linkedJobId: job.id, stockLines: applied
-      });
-      Object.assign(existingAddIn, currentActorStamp());
-      syncCashEntryToCloud(existingAddIn, false);
-    } else {
-      const tx = {
-        ...currentActorStamp(),
-        id: genId('TX'), linkedJobId: job.id,
-        date: job.addInDate || job.date || getTodayString(), time: job.addInTime || job.time || getCurrentTime12H(),
-        type: 'IN', mode: 'CASH', amt: addInTotal, desc, stockLines: applied
-      };
-      cashData.unshift(tx);
-      job.addInCashId = tx.id;
-      syncCashEntryToCloud(tx, false);
-    }
-  } else if (existingAddIn) {
+  // 3) Never create Cashbook IN entries on Unpaid / Add-In stock updates.
+  //    Clean up any legacy addInCashId entry if present.
+  if (job.addInCashId) {
     removeCashEntry(job.addInCashId);
     job.addInCashId = '';
   }

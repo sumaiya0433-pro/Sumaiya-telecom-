@@ -4274,14 +4274,15 @@ function recordJobAdvanceCash(job) {
     syncCashEntryToCloud(entry, false);
   }
 }
-// Full Paid -> the balance (total minus advance) goes to the Cashbook, dated on the delivery date when one is set.
+// Full Paid + Delivery -> the balance (total minus advance) goes to the Cashbook.
 function settleJobBalanceCash(job) {
   const bal = jobBalanceAmt(job);
   const existing = job.deliveryCashId ? cashData.find(x => x && x.id === job.deliveryCashId) : null;
   // Supplier TC entries go ONLY to Supplier Khata — never to Cashbook!
   const tcSupplierOnly = isTcJob(job) && !!(job && job.supplierId);
   const tcNotDue = isTcJob(job) && job.svc !== 'COLLECT'; // Tc balance is collected at COLLECT
-  if (tcSupplierOnly || tcNotDue || job.pay !== 'PAID' || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
+  const svcNotPaidOrDelivered = !isTcJob(job) && (svcPayNorm(job.pay) !== 'PAID' || job.svc !== 'DELIVERY');
+  if (tcSupplierOnly || tcNotDue || svcNotPaidOrDelivered || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
   // v205: Non-TC job ki planned delivery date (Expected Delivery) cashbook date nahi banegi — payment ki asli date (aaj) lagti hai
@@ -9530,7 +9531,7 @@ function submitJobDueCollection() {
   renderJobCards();
   renderCashCards();
   refreshDashboard();
-  showToast(`✅ Remaining ₹${due} Cashbook mein save ho gaya!`);
+  showToast(job.svc === 'DELIVERY' ? `✅ Remaining ₹${due} Cashbook mein save ho gaya!` : `✅ Paid mark ho gaya! Cashbook mein entry Delivery mark karne par hogi.`);
 }
 
 function saveNewJobTicket() {
