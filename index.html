@@ -978,16 +978,8 @@
   </main>
   <main id="paneSettings" style="display: none;">
     <!-- v56: compact quick settings (Clock / UPI buttons + Hide Clock) -->
+    <input type="checkbox" id="chkHideClock" style="display:none;" aria-hidden="true" onchange="toggleHideClockFromSettings(this.checked)">
     <div class="cloud-card settings-quick-card" style="margin-bottom:10px; padding:12px;">
-      <div style="font-weight:800; font-size:13px; color:var(--accent); margin-bottom:8px;">⚙️ Quick Settings</div>
-      <div class="set-quick-grid">
-        <button type="button" class="set-quick-btn" onclick="openClockCustomizeModal()"><span class="set-q-ico">🕒</span><span>Clock Settings</span></button>
-        <button type="button" class="set-quick-btn" onclick="openUpiSettingsModal()"><span class="set-q-ico">💳</span><span>UPI ID Settings</span></button>
-      </div>
-      <div class="toggle-row" style="margin-top:10px;">
-        <span>🕒 Hide Clock on main page</span>
-        <input type="checkbox" id="chkHideClock" onchange="toggleHideClockFromSettings(this.checked)">
-      </div>
       <div class="shop-photo-set">
         <div class="shop-photo-set-preview"><img id="shopPhotoPreview" src="icons/shop-avatar.png" alt="Shop photo" onerror="shopAvatarFailed(this)"></div>
         <div class="shop-photo-set-body">
@@ -2506,6 +2498,7 @@
   <script src="features-v201.js"></script>
   <script src="features-v202.js"></script>
   <script src="features-v203.js"></script>
+  <script src="features-v209.js"></script>
 
 <!-- =========================================================
      REMAINING DUE PAYMENT COLLECTION MODAL (v109: Cash + Online 2-Type Support)

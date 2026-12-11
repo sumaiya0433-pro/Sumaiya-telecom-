@@ -4493,3 +4493,29 @@ body.dash-hidden #staffSummaryModal {
 }
 .sync-gear-btn:hover { background: rgba(251,191,36,.25); transform: rotate(45deg); }
 .sync-gear-btn:active { transform: scale(.9); }
+
+/* ===== v209: Settings numbered buttons 10 / 11 / 12 ===== */
+.set-num-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 10px; }
+.set-num-btn {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 10px 9px; border-radius: 14px; cursor: pointer; text-align: left;
+  border: 1px solid var(--border-line); background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.01)), var(--input-bg);
+  color: var(--text-main); font-size: 11.5px; font-weight: 800; min-width: 0;
+  transition: transform .15s, border-color .15s, box-shadow .15s;
+}
+.set-num-btn:hover { border-color: var(--accent); box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+.set-num-btn:active { transform: scale(.97); }
+.set-num {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 6px;
+  border-radius: 7px; font-size: 10.5px; font-weight: 900;
+  background: linear-gradient(135deg, #fbbf24, #f97316); color: #1c1917;
+}
+.set-num-ico { font-size: 15px; line-height: 1; }
+.set-num-lbl { line-height: 1.2; }
+.set-num-state { font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 999px; background: rgba(148,163,184,.25); color: var(--text-sub); }
+.set-num-btn.on { border-color: rgba(34,197,94,.6); }
+.set-num-btn.on .set-num-state { background: rgba(34,197,94,.22); color: #15803d; }
+
+/* ===== v209: 10 / 11 / 12 sub-tab buttons (chhote, 9. Tagline ke side mein) ===== */
+.settings-sub-num { font-size: 11px !important; }
+#setNumHideBtn.on { color: #15803d; border-color: rgba(34,197,94,.6); background: rgba(34,197,94,.14); }

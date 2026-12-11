@@ -1,3 +1,9 @@
+## v209 — Settings: 10 / 11 / 12 sub-tab buttons
+- Clock Settings (10), UPI ID Settings (11) and Hide Clock (12) are small sub-tab buttons placed right after 9. Tagline.
+- Hide Clock button shows On / Off and toggles the clock on the main page.
+- Shop Photo section is unchanged.
+- Cache bumped to `sumaiya-telecom-v209-offline`, and features-v209.js is registered.
+
 ## v208 — Old amount keeps its date when a new amount is added
 - When a new amount is added to a paid job on edit, the old payment entry stays on its original date. The new amount goes to today as a separate Extra entry.
 - If the amount was never changed, the payment entry still moves to the edit date (v207).
