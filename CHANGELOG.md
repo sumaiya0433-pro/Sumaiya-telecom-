@@ -1,3 +1,10 @@
+## v210 — Job photos stored separately in the cloud (fixes Sync Retry)
+- **Cause:** All jobs were saved in one cloud document (1 MB limit). With photos inside, it grew to 1–1.5 MB, so every save failed and the app showed "Sync Retry".
+- **Fix:** Job photos are uploaded to `sumaiya_telecom_shops/{shop}/photos/{id}`. The jobs document keeps only a small reference. Local data stays complete.
+- **Safety:** If a photo cannot be loaded, the sync stops and retries. A photo is never replaced by an empty value.
+- **Firestore Rules:** Add the `photos` block (see the rules note) and publish before deploying.
+- Cache bumped to `sumaiya-telecom-v210-offline`, and `app.js?v=210`.
+
 ## v209 — Settings: 10 / 11 / 12 sub-tab buttons
 - Clock Settings (10), UPI ID Settings (11) and Hide Clock (12) are small sub-tab buttons placed right after 9. Tagline.
 - Hide Clock button shows On / Off and toggles the clock on the main page.

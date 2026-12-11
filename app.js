@@ -1989,6 +1989,11 @@ async function runCloudSync(force) {
     const localSnap = {};
     normalizeBinIds(recycleBinData);
     mods.forEach(m => { localSnap[m.field] = moduleLocalItems(m.field).slice(); });
+    // v210: job photos ko cloud ke photos collection mein sync karo (jobs doc 1 MB se chhota rahe)
+    if (mods.some(m => m.key === 'jobs')) {
+      try { await photoPreSync(docRef, localSnap.jobs || [], canWriteModule(SHOP_MODULES.find(m => m.key === 'jobs'))); }
+      catch (e) { console.warn('v210 photo presync failed', e); }
+    }
 
     await Promise.all(mods.map(mod => withModuleTimeout(mod.key, (async () => {
       const dataRef = docRef.collection('data').doc(mod.key);
@@ -2001,6 +2006,7 @@ async function runCloudSync(force) {
           result = await fbDb.runTransaction(async tx => {
             const snap = await tx.get(dataRef);
             let cloud = (snap.exists && Array.isArray((snap.data() || {}).items)) ? snap.data().items : null;
+            if (mod.field === 'jobs' && Array.isArray(cloud)) cloud = photoResolveSync(cloud); // v210
             if (cloud === null && isOwner && Array.isArray(metaCloud[mod.field])) cloud = metaCloud[mod.field]; // old single-document data
             const legacyOrders = (mod.field === 'orders' && metaCloud.notesData && Array.isArray(metaCloud.notesData.orders)) ? metaCloud.notesData.orders : null;
             if (cloud === null && legacyOrders) cloud = legacyOrders; // v81 legacy orders migration
@@ -2054,7 +2060,7 @@ async function runCloudSync(force) {
             }
             if (changed) tx.set(dataRef, mod.field === 'recycleBin'
               ? { items: mod.field === 'recycleBin' ? m : cleanForCloud(m), updatedAt: now, purgedIds: purgeIds }
-              : { items: cleanForCloud(m), updatedAt: now });
+              : { items: mod.field === 'jobs' ? photoOffloadSync(cleanForCloud(m), photoKnownSet()) : cleanForCloud(m), updatedAt: now }); // v210
             return { m, cloud, purgeIds, purgeAll: purgeAllNow };
           });
         } else {
@@ -2063,7 +2069,7 @@ async function runCloudSync(force) {
           const items = (snap.data() || {}).items;
           if (!Array.isArray(items)) return;
           if (mod.field === 'recycleBin') normalizeBinIds(items);
-          result = { m: items, cloud: items };
+          result = { m: mod.field === 'jobs' ? photoResolveSync(items) : items, cloud: items }; // v210
         }
         merged[mod.field] = result.m;
         if (mod.field === 'recycleBin' && Array.isArray(result.purgeIds)) {
