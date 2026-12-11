@@ -1,3 +1,32 @@
+## v208 — Old amount keeps its date when a new amount is added
+- When a new amount is added to a paid job on edit, the old payment entry stays on its original date. The new amount goes to today as a separate Extra entry.
+- If the amount was never changed, the payment entry still moves to the edit date (v207).
+- Cache bumped to `sumaiya-telecom-v208-offline`, and `app.js?v=208`.
+
+## v207 — Edited payment entry moves to today automatically
+- Every time you save an edit on a paid job, its Remaining Due entry in the Cashbook moves to the edit's Entry Date (today). No manual Balance date change is needed.
+- The amount does not change. Extra amounts still go to today as separate entries.
+- Advance entries and Add-In stock entries keep their rules (v200, v193).
+- Cache bumped to `sumaiya-telecom-v207-offline`, and `app.js?v=207`.
+
+## v206 — Balance date can be changed on already-paid jobs
+- **Bug:** On a job that was already Paid, the Balance date in Edit was ignored on save. The old cashbook date stayed.
+- **Fix:** If you change the Balance date in Edit, the existing Remaining Due entry moves to that date. The amount stays the same.
+- Extra amounts added later still go to today's Cashbook as Extra (v201).
+- Cache bumped to `sumaiya-telecom-v206-offline`, and `app.js?v=206`.
+
+## v205 — Payment entry uses the day it was saved
+- **Bug:** When a job's Remaining Due was paid on a later day, the cashbook entry took the old Expected Delivery date (e.g. pickup day) instead of the payment day.
+- **Fix:** The payment date is now the Entry Date of the edit (today), unless a Balance date is set explicitly. Expected Delivery no longer sets the cashbook date for non-Tc jobs. Tc jobs are unchanged.
+- Works the same for owner and staff.
+- Cache bumped to `sumaiya-telecom-v205-offline`, and `app.js?v=205`.
+
+## v204 — Shop UPI (poster QR) shown to staff too
+- **Shop UPI:** When a user has not saved a UPI ID, the QR uses the shop UPI `9679100433-5@ybl` with payee `SUMAIYA TELECOM` (same as the poster).
+- **Staff:** Staff see the owner's saved UPI (or the shop UPI) in the UPI QR, read-only. A UPI ID the staff member saves for themselves still takes priority.
+- Owner can still change the UPI ID in UPI ID Settings.
+- Cache bumped to `sumaiya-telecom-v204-offline`, and `app.js?v=204`.
+
 ## v203 — ⚙️ Settings shortcut beside Cloud Sync
 - A small ⚙️ button sits beside the cloud sync status in the header. One tap opens Settings.
 - Hidden for accounts without Settings permission.

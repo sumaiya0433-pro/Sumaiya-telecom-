@@ -11,6 +11,18 @@ function settleEditBalanceCash(job, dateStr, timeStr) {
   const collected = (Number(balEntry.amt) || 0) + (Number(job.adjTotal) || 0);
   const target = jobBalanceAmt(job);
   const diff = Math.round((target - collected) * 100) / 100;
+
+  // v208: Purana amount apni date par rahe. Date sirf tab aaj hoti hai jab amount kabhi nahi badla
+  // (koi adjustment nahi). Naya amount add/refund ho to purani entry ki date nahi badalti.
+  const noAdjustmentEver = !(Number(job.adjTotal) || 0) && !diff;
+  if (noAdjustmentEver && dateStr && balEntry.date !== dateStr) {
+    balEntry.date = dateStr;
+    if (timeStr) balEntry.time = timeStr;
+    job.balDate = dateStr;
+    if (timeStr) job.balTime = timeStr;
+    Object.assign(balEntry, currentActorStamp());
+    syncCashEntryToCloud(balEntry, false);
+  }
   if (!diff) return;
 
   const abs = Math.abs(diff);

@@ -4278,7 +4278,8 @@ function settleJobBalanceCash(job) {
   if (tcSupplierOnly || tcNotDue || job.pay !== 'PAID' || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
-  const date = chronoDateKey(job.balDate) || delivDate || (existing ? existing.date : '') || getTodayString();
+  // v205: Non-TC job ki planned delivery date (Expected Delivery) cashbook date nahi banegi — payment ki asli date (aaj) lagti hai
+  const date = chronoDateKey(job.balDate) || (isTcJob(job) ? delivDate : '') || (existing ? existing.date : '') || getTodayString();
   const payTime = (job.balTime && String(job.balTime).trim()) ? String(job.balTime).trim() : ((existing && existing.time) || getCurrentTime12H());
   const desc = `${isTcJob(job) ? 'Tc balance' : 'Remaining Due' + (job.svc === 'DELIVERY' ? ' (Delivery)' : '')}: ${job.model || ''} (${job.name || ''})` + (f.mode === 'SPLIT' ? ` | Cash ₹${f.cashAmt} + Online ₹${f.onlineAmt}` : '');
   if (existing) {
@@ -10732,7 +10733,8 @@ function submitEditForm() {
       // taaki delivery/payment ka cashbook date pickup wali purani date na le.
       const nowPaid = svcPayNorm(t.pay) === 'PAID';
       if (!nowPaid) { t.balDate = ''; t.balTime = ''; }
-      else if (bdEl && bdEl.value && (!wasPaidBefore || !t.balDate)) t.balDate = bdEl.value;
+      else if (!wasPaidBefore || !t.balDate) t.balDate = (bdEl && bdEl.value) || entryDate; // v205: pehli baar paid hua to aaj (Entry Date) hi payment date
+      else if (bdEl && bdEl.value && bdEl.value !== chronoDateKey(t.balDate)) t.balDate = bdEl.value; // v206: already paid job ki balance date user ne badli
       if (nowPaid && btEl && btEl.value && (!wasPaidBefore || !t.balTime)) t.balTime = time24To12(btEl.value);
       // v200: Add-In (stock/amount) badla ho to uski date/time form ki entry date/time hogi (purani pickup date nahi)
       {
@@ -12162,17 +12164,34 @@ function upiUserAccountKey(base) {
   return `${base}_actor_${actorId}`;
 }
 
+// v204: Shop ka UPI (poster wala). Jab koi user apna UPI save na kare to yahi dikhta hai,
+// aur staff ko owner ka saved UPI cloud se milta hai (readShopUpi).
+const SHOP_UPI_DEFAULT = { upiId: '9679100433-5@ybl', payee: 'SUMAIYA TELECOM' };
+function readShopUpi() {
+  try {
+    const raw = localStorage.getItem(userKey('st_upi_shop_v1'));
+    const o = raw ? JSON.parse(raw) : null;
+    return (o && o.upiId) ? o : null;
+  } catch (e) { return null; }
+}
 function getUpiPrefs() {
+  let p;
   try {
     const raw = localStorage.getItem(upiUserAccountKey('st_upi_prefs_v2')) || localStorage.getItem(userKey('st_upi_prefs_v1'));
     const parsed = raw ? JSON.parse(raw) : {};
     const defPayee = (currentRoleContext && currentRoleContext.isStaff && currentUser && currentUser.name)
       ? currentUser.name
       : 'Sumaiya Telecom';
-    return Object.assign({}, { upiId: '', payee: defPayee, voice: true }, parsed);
+    p = Object.assign({}, { upiId: '', payee: defPayee, voice: true }, parsed);
   } catch (e) {
-    return Object.assign({}, UPI_PREF_DEFAULT);
+    p = Object.assign({}, UPI_PREF_DEFAULT);
   }
+  if (!p.upiId) {
+    // Apna UPI nahi hai: shop ka UPI (owner ka saved, warna default)
+    const shop = readShopUpi() || SHOP_UPI_DEFAULT;
+    p = Object.assign({}, p, { upiId: shop.upiId, payee: shop.payee || SHOP_UPI_DEFAULT.payee });
+  }
+  return p;
 }
 
 
@@ -12565,7 +12584,14 @@ function buildUpiSharedForCloud() {
 // Each user manages their own UPI ID & QR; only fall back to shop doc if user has never set their own
 function reconcileUpiFromCloud(src) {
   if (!src || typeof src !== 'object') return;
-  if (currentRoleContext && currentRoleContext.isStaff) return;
+  if (currentRoleContext && currentRoleContext.isStaff) {
+    // v204: staff ko owner ka shop UPI read-only mein chahiye (apna UPI staff khud save kar sakta hai)
+    if (src.upiPrefs && typeof src.upiPrefs === 'object' && src.upiPrefs.upiId) {
+      try { localStorage.setItem(userKey('st_upi_shop_v1'), JSON.stringify({ upiId: String(src.upiPrefs.upiId), payee: String(src.upiPrefs.payee || SHOP_UPI_DEFAULT.payee) })); } catch (e) {}
+      try { refreshUpiUiIfOpen(); } catch (e) {}
+    }
+    return;
+  }
   let changed = false;
   if (src.upiPrefs && typeof src.upiPrefs === 'object') {
     if (Number(src.upiPrefs._at || 0) > Number(getUpiPrefs()._at || 0)) {
