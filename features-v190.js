@@ -45,6 +45,38 @@
     return PIN_KEY + '_' + uid;
   }
   function storedHash() { try { return localStorage.getItem(pinKey()) || ''; } catch (e) { return ''; } }
+
+  // ---- Cloud sync (owner only): hash owner-only Firestore doc mein rakhte hain, taaki
+  // ek hi owner account ke saare owner devices par PIN same rahe. Staff devices par ye doc nahi padh sakte.
+  function ownerSecureRef() {
+    try {
+      const u = (typeof fbAuth !== 'undefined' && fbAuth) ? fbAuth.currentUser : null;
+      if (!u || typeof fbDb === 'undefined' || !fbDb) return null;
+      return fbDb.collection('sumaiya_telecom_secure').doc(u.uid);
+    } catch (e) { return null; }
+  }
+  async function pushPinToCloud(hash) {
+    const ref = ownerSecureRef(); if (!ref) return;
+    try { await ref.set({ pinHash: hash || '', updatedAt: Date.now() }); }
+    catch (e) { console.warn('PIN cloud sync failed', e); }
+  }
+  // Legacy (SHA-256) PIN ko successful unlock par PBKDF2 mein badal dete hain
+  async function upgradePinIfLegacy(pin) {
+    if (!pinRecordIsLegacy(storedHash())) return;
+    const rec = await makePinRecord(pin);
+    localStorage.setItem(pinKey(), rec);
+    await pushPinToCloud(rec);
+  }
+  // Local PIN na ho to cloud se laata hai. Missing ho to false.
+  async function pullPinFromCloud() {
+    if (storedHash() || isStaffNow()) return;
+    const ref = ownerSecureRef(); if (!ref) return;
+    try {
+      const snap = await ref.get();
+      const h = snap.exists ? (snap.data().pinHash || '') : '';
+      if (h) localStorage.setItem(pinKey(), h);
+    } catch (e) { console.warn('PIN cloud pull failed', e); }
+  }
   function isStaffNow() { return !!(typeof currentRoleContext !== 'undefined' && currentRoleContext && currentRoleContext.isStaff); }
   async function hashPin(pin) {
     const data = new TextEncoder().encode('sumaiya-pin|' + pin);
@@ -86,12 +118,13 @@
 
   // Lock check: agar PIN set hai aur session unlocked nahi hai to PIN maango
   async function requirePin(actionLabel) {
+    if (!storedHash()) await pullPinFromCloud();    // dusre owner device se set PIN
     if (!storedHash()) return true;                 // PIN set hi nahi hai
     if (Date.now() < unlockedUntil) return true;
     for (let tries = 0; tries < 3; tries++) {
       const pin = await askPinDialog('PIN daalein', { extra: actionLabel });
       if (pin === null) return false;
-      if ((await hashPin(pin)) === storedHash()) { unlockedUntil = Date.now() + WINDOW_MS; return true; }
+      if (await verifyPinRecord(pin, storedHash())) { await upgradePinIfLegacy(pin); unlockedUntil = Date.now() + WINDOW_MS; return true; }
       toast('❌ Galat PIN');
     }
     return false;
@@ -117,16 +150,18 @@
   // PIN set / change / remove (sirf owner device par)
   async function managePin() {
     if (isStaffNow()) return toast('Sirf owner PIN set ya badal sakte hain.');
+    await pullPinFromCloud();                       // doosre device ka PIN pehle se ho to usi ko badlein
     if (storedHash()) {
       const cur = await askPinDialog('Purana PIN daalein', { placeholder: 'Purana PIN' });
       if (cur === null) return;
-      if ((await hashPin(cur)) !== storedHash()) return toast('❌ Galat PIN');
+      if (!(await verifyPinRecord(cur, storedHash()))) return toast('❌ Galat PIN');
       const act = await askPinDialog('Naya PIN daalein (khali chhodne ke liye Cancel, phir "Remove")', { placeholder: 'Naya PIN' });
       if (act === null) {
-        if (confirm('PIN hata dein? (Cashbook aur finance delete/edit phir khule honge)')) { localStorage.removeItem(pinKey()); toast('PIN hata diya gaya.'); }
+        if (confirm('PIN hata dein? (Cashbook aur finance delete/edit phir khule honge)')) { localStorage.removeItem(pinKey()); await pushPinToCloud(''); toast('PIN hata diya gaya.'); }
         return;
       }
-      localStorage.setItem(pinKey(), await hashPin(act)); unlockedUntil = 0; toast('PIN badal diya gaya.');
+      const newHash = await makePinRecord(act);
+      localStorage.setItem(pinKey(), newHash); await pushPinToCloud(newHash); unlockedUntil = 0; toast('PIN badal diya gaya.');
       return;
     }
     const a = await askPinDialog('Naya PIN banayein (4-6 digit)', { placeholder: 'PIN' });
@@ -134,7 +169,9 @@
     const b = await askPinDialog('Dobara same PIN daalein', { placeholder: 'PIN' });
     if (b === null) return;
     if (a !== b) return toast('PIN match nahi hua.');
-    localStorage.setItem(pinKey(), await hashPin(a));
+    const setHash = await makePinRecord(a);
+    localStorage.setItem(pinKey(), setHash);
+    await pushPinToCloud(setHash);
     unlockedUntil = 0;
     toast('🔐 PIN set ho gaya.');
   }

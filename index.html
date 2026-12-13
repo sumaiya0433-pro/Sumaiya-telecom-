@@ -45,6 +45,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+<script>window.SUMAIYA_RECAPTCHA_SITE_KEY = '';</script>
+<script src="brand-assets.js"></script>
+<script src="pin-crypto.js"></script>
+<script src="appcheck-init.js"></script>
 </head>
 <body data-theme="amber">
 
@@ -577,8 +582,8 @@
       <div class="note-gloss-bar" style="grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;">
         <button type="button" class="note-gloss-btn active" id="btnOrderTabCat" style="padding:7px 4px; font-size:10.5px;" onclick="toggleNoteCatDrawer()">📂 Category</button>
         <button type="button" class="note-gloss-btn primary" id="btnAddOrder" style="padding:7px 4px; font-size:10.5px;" onclick="openNoteForm(null)">➕ Add Order</button>
-        <button type="button" class="note-gloss-btn" id="btnOrderTopReturn" style="padding:7px 4px; font-size:10.5px;" onclick="selectOrderStatusFilter('Return Order')">↩️ Return</button>
-        <button type="button" class="note-gloss-btn" id="btnOrderTopDelivery" style="padding:7px 4px; font-size:10.5px;" onclick="selectOrderStatusFilter('Delivery Order')">🚚 Delivery</button>
+        <button type="button" class="note-gloss-btn" id="btnOrderTopCancel" style="padding:7px 4px; font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="selectOrderStatusFilter('Cancel Order')">❌ Cancel</button>
+        <button type="button" class="note-gloss-btn" id="btnOrderTopDelivery" style="padding:7px 4px; font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="selectOrderStatusFilter('Delivery Order')">🚚 Delivery</button>
       </div>
       <div id="orderStatusBar" class="filter-chips" style="margin-bottom:8px; overflow-x:auto;"></div>
       <div id="orderCatDrawer" class="note-cat-drawer" style="display:none;">
@@ -2197,7 +2202,7 @@
       </div>
 
       <!-- Remaining Due Collection Box (shown when Order is Completed and Due > 0) -->
-      <div id="orderDueCollectBox" style="display:none; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.42); border-radius:10px; padding:10px; margin-bottom:10px;">
+      <div id="orderDueCollectBox" class="ord-due-box" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
           <span style="font-size:12px; font-weight:800; color:#4ade80;">💰 Remaining Due Payment Collection</span>
           <b id="orderDueCollectTag" style="font-size:13px; color:#fbbf24;">₹0</b>
@@ -2211,10 +2216,7 @@
               <option value="SPLIT">Cash + Online</option>
             </select>
           </div>
-          <div>
-            <label class="field-lbl">Due Received Date</label>
-            <input type="date" id="orderDuePayDate" class="input-ctrl" style="margin-bottom:0;">
-          </div>
+          <div><label class="field-lbl">Paid date</label><div class="ord-paid-date">📅 Save ki din (<span id="orderPaidDateTxt">aaj</span>)</div><input type="hidden" id="orderDuePayDate"></div>
         </div>
         <div id="orderDueSplitWrap" class="row-split" style="display:none; margin-top:8px; margin-bottom:0;">
           <div>
@@ -2240,15 +2242,33 @@
         <select id="orderCat" class="select-ctrl"></select>
       </div>
 
-      <label class="field-lbl">Order Status</label>
-      <input type="hidden" id="orderStatusInput" value="Order Book">
-      <div id="orderStatusEditOnly" class="order-status-btn-row" style="grid-template-columns: repeat(3, 1fr);">
-        <button type="button" class="order-status-btn active" data-status="Order Book" onclick="selectOrderStatus('Order Book')">📘 Order Book</button>
-        <button type="button" class="order-status-btn" data-status="Collect Order" onclick="selectOrderStatus('Collect Order')">📦 Collect Order</button>
-        <button type="button" class="order-status-btn" data-status="Complete Order" onclick="selectOrderStatus('Complete Order')">✅ Complete Order</button>
-        <button type="button" class="order-status-btn" data-status="Cancel Order" onclick="selectOrderStatus('Cancel Order')">❌ Cancel Order</button>
-        <button type="button" class="order-status-btn" data-status="Return Order" onclick="selectOrderStatus('Return Order')">↩️ Return</button>
-        <button type="button" class="order-status-btn" data-status="Delivery Order" onclick="selectOrderStatus('Delivery Order')">🚚 Delivery</button>
+      <div class="ord-cmp-card">
+        <input type="hidden" id="orderStatusInput" value="Order Book">
+        <input type="hidden" id="orderPaidInput" value="0">
+
+        <!-- Row 1: status (edit mode only) -->
+        <div id="orderStatusEditOnly" class="ord-cmp-row">
+          <span class="ord-cmp-lbl">Status</span>
+          <button type="button" class="ord-chip ord-stat active" data-tone="blue" data-status="Order Book" onclick="selectOrderStatus('Order Book')">📘 Order Book</button>
+          <button type="button" class="ord-chip ord-stat" data-tone="amber" data-status="Collect Order" onclick="selectOrderStatus('Collect Order')">📦 Collect</button>
+          <button type="button" class="ord-chip ord-stat" data-tone="green" data-status="Complete Order" onclick="selectOrderStatus('Complete Order')">✅ Complete</button>
+        </div>
+
+        <!-- Row 2: payment state (Unpaid / Advance / Full) -->
+        <div class="ord-cmp-row">
+          <span class="ord-cmp-lbl">Payment</span>
+          <button type="button" class="ord-chip ord-pay" data-tone="red" data-state="UNPAID" onclick="setOrderPayState('UNPAID')">⏳ Unpaid</button>
+          <button type="button" class="ord-chip ord-pay" data-tone="amber" data-state="ADVANCE" onclick="setOrderPayState('ADVANCE')">🟡 Advance</button>
+          <button type="button" class="ord-chip ord-pay" data-tone="green" data-state="FULL" onclick="setOrderPayState('FULL')">✅ Full Paid</button>
+        </div>
+        <div id="ordPayStateTxt" class="ord-pay-state"></div>
+
+        <!-- Row 3: actions (edit mode only), separate from status -->
+        <div id="orderActionRow" class="ord-cmp-row" style="display:none;">
+          <span class="ord-cmp-lbl">Action</span>
+          <button type="button" class="ord-chip ord-act" data-tone="blue" data-action-status="Delivery Order" onclick="orderApplyAction('Delivery Order')">🚚 Delivery</button>
+          <button type="button" class="ord-chip ord-act" data-tone="red" data-action-status="Cancel Order" onclick="orderApplyAction('Cancel Order')">❌ Cancel</button>
+        </div>
       </div>
 
       <div class="modal-btn-row" style="margin-top:12px;">
@@ -2387,7 +2407,7 @@
 
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
-<script src="app.js?v=210"></script>
+<script src="app.js?v=218"></script>
 <script src="features-v73.js"></script>
 <script src="features-v74.js"></script>
 <script src="features-v76.js"></script>

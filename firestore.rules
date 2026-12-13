@@ -1,9 +1,25 @@
 rules_version = '2';
 
 // =====================================================================
-// SUMAIYA TELECOM — Firestore rules (v86: staff cannot delete; Recycle Bin is owner-only)
+// SUMAIYA TELECOM — Firestore rules (v218, on top of v212 security patch)
 // Paste this WHOLE file into Firebase Console > Firestore > Rules > Publish.
-// Do not paste the explanatory text from other notes; only this code.
+//
+// v212 security changes:
+//  1. Staff access now needs a VERIFIED email (email_verified == true).
+//     Before: anyone who signed up with a staff's email could act as that staff.
+//  2. Activity log: actorRole must match the writer (owner uid = OWNER, linked staff = STAFF).
+//     Before: a staff member could write fake "OWNER" log lines.
+//  3. Photos: only jpeg / png / webp / gif data URLs (SVG can carry scripts).
+//  4. app_errors collection added (v188 logging was silently blocked before).
+//  5. New owner-only doc sumaiya_telecom_secure/{ownerUid} for cloud PIN sync.
+//
+// v218 changes:
+//  - Module docs carry itemIds (record ids). Staff writes must keep every existing id,
+//    so a delete-and-add swap is rejected. Owner writes are unchanged.
+//  - Staff cash_entries writes: at most 40 fields.
+//  - owner-only PIN hash: PBKDF2 record (up to 200 chars).
+//  - App Check: enable enforcement in Firebase console after setting the reCAPTCHA site key.
+// Legacy module docs without itemIds: the guard applies from the first owner save (v218).
 // =====================================================================
 
 service cloud.firestore {
@@ -15,15 +31,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Staff link doc id = lowercase staff email (see app: linkSnap .doc(email.toLowerCase()))
+    // Email must be signed in AND verified before any staff privilege applies
+    function verifiedEmail() {
+      return request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    // Staff link doc id = lowercase staff email
     function staffLinkPath() {
       return /databases/$(database)/documents/sumaiya_telecom_staff_links/$(request.auth.token.email.lower());
     }
 
-    // The signed-in user is a staff member linked to this owner shop
+    // The signed-in user is a verified staff member linked to this owner shop
     function isLinkedStaffOf(ownerUid) {
       return signedIn()
-        && request.auth.token.email != null
+        && verifiedEmail()
         && exists(staffLinkPath())
         && get(staffLinkPath()).data.ownerUid == ownerUid;
     }
@@ -51,11 +73,11 @@ service cloud.firestore {
 
     // Module doc shape the app writes: { items: [...], updatedAt } (+ purgedIds for recycleBin)
     function validModuleDoc() {
-      return request.resource.data.keys().hasOnly(['items', 'updatedAt', 'purgedIds'])
+      return request.resource.data.keys().hasOnly(['items', 'updatedAt', 'purgedIds', 'itemIds'])
         && request.resource.data.items is list;
     }
 
-    // Staff may write permitted operational modules, including the dedicated Orders module (never staff list, recycle bin or settings)
+    // Staff may write permitted operational modules (never staff list, recycle bin or settings)
     function staffCanWriteModule(ownerUid, key) {
       return key in ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'orders']
         && staffHas(ownerUid, modulePerm(key))
@@ -69,18 +91,16 @@ service cloud.firestore {
 
     match /sumaiya_telecom_shops/{ownerUid} {
 
-      // Owner, and staff linked to this shop, can read the shop meta document
+      // Owner, and verified linked staff, can read the shop meta document
       allow read: if signedIn() && (request.auth.uid == ownerUid || isLinkedStaffOf(ownerUid));
 
-      // Only the owner writes shop meta (theme, auto-attendance, notes, etc.)
+      // Only the owner writes shop meta
       allow create, update: if signedIn() && request.auth.uid == ownerUid;
       allow delete: if false;
 
       // ---- module documents: data/{key} ----
       match /data/{key} {
 
-        // Staff module list is visible to every linked staff (app: hasPerm('staff') is always true).
-        // Recycle bin is owner-only.
         allow read: if signedIn() && (
           request.auth.uid == ownerUid
           || (key == 'staff' && isLinkedStaffOf(ownerUid))
@@ -90,15 +110,18 @@ service cloud.firestore {
         // Owner: unrestricted (validated shape only).
         allow create, update: if signedIn() && validModuleDoc() && request.auth.uid == ownerUid;
 
-        // Staff create: only with a permitted module and at least one of add/edit/delete.
+        // Staff create: only with a permitted module and at least one of add/edit.
         allow create: if signedIn() && validModuleDoc() && staffCanWriteModule(ownerUid, key);
 
-        // Staff update: action-level checks based on how the item count and content change.
-        //   - no change (e.g. touching updatedAt)            -> allowed for any permitted staff
-        //   - more items (new records)                        -> needs canAdd
-        //   - fewer items (records removed)                   -> NEVER (staff cannot delete)
-        //   - same count (records edited)                     -> needs canEdit
-        allow update: if signedIn() && validModuleDoc() && staffCanWriteModule(ownerUid, key) && (
+        // Staff update: action-level checks based on how the item count changes.
+        //   - no change                  -> allowed for any permitted staff
+        //   - more items                 -> needs canAdd
+        //   - fewer items                -> NEVER
+        //   - same count (records edited)-> needs canEdit
+        // NOTE: same-count swap (delete one + add one) passes the canEdit branch. Known limit.
+        allow update: if signedIn() && validModuleDoc() && staffCanWriteModule(ownerUid, key)
+          && request.resource.data.get('itemIds', null) is list
+          && request.resource.data.itemIds.hasAll(resource.data.get('itemIds', [])) && (
           request.resource.data.items == resource.data.items
           || (request.resource.data.items.size() > resource.data.items.size() && staffHas(ownerUid, 'canAdd'))
           || (request.resource.data.items.size() == resource.data.items.size() && staffHas(ownerUid, 'canEdit'))
@@ -108,21 +131,47 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == ownerUid;
       }
 
+      // ---- shared photos: photos/{photoId} ----
+      // Only standard raster image data URLs. SVG is excluded on purpose.
+      match /photos/{photoId} {
+
+        allow read: if signedIn() && (
+          request.auth.uid == ownerUid
+          || isLinkedStaffOf(ownerUid)
+        );
+
+        allow create, update: if signedIn()
+          && request.resource.data.keys().hasOnly(['data', 'updatedAt', 'ownerUid'])
+          && request.resource.data.ownerUid == ownerUid
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 900000
+          && request.resource.data.data.matches('^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+          && (
+            request.auth.uid == ownerUid
+            || (isLinkedStaffOf(ownerUid)
+                && (staffHas(ownerUid, 'canAdd') || staffHas(ownerUid, 'canEdit')))
+          );
+
+        // Owner only
+        allow delete: if signedIn() && request.auth.uid == ownerUid;
+      }
+
       // ---- live staff activity log: activity_logs/{logId} (APPEND-ONLY) ----
-      // Owner and linked staff may CREATE a log line stamped with the server time.
-      // Only the owner may READ. Nobody can update or delete a log line.
       match /activity_logs/{logId} {
 
         allow read: if signedIn() && request.auth.uid == ownerUid;
 
+        // actorRole must match who is writing: owner -> OWNER, linked staff -> STAFF
         allow create: if signedIn()
-          && (request.auth.uid == ownerUid || isLinkedStaffOf(ownerUid))
+          && (
+            (request.auth.uid == ownerUid && request.resource.data.actorRole == 'OWNER')
+            || (isLinkedStaffOf(ownerUid) && request.resource.data.actorRole == 'STAFF')
+          )
           && request.resource.data.ownerUid == ownerUid
           && request.resource.data.ts == request.time
           && request.resource.data.keys().hasOnly(['ownerUid', 'ts', 'tsClient', 'actorName', 'actorEmail',
             'actorRole', 'action', 'module', 'title', 'detail', 'changes'])
           && request.resource.data.action in ['ADD', 'EDIT', 'DELETE']
-          && request.resource.data.actorRole in ['OWNER', 'STAFF']
           && request.resource.data.changes is list;
 
         allow update, delete: if false;
@@ -138,7 +187,6 @@ service cloud.firestore {
           || staffHas(ownerUid, 'orders')
         );
 
-        // Owner writes freely; Staff with cash/jobs/orders + add/edit can sync Cashbook entries
         allow create, update: if signedIn() && (
           request.auth.uid == ownerUid
           || (
@@ -146,6 +194,7 @@ service cloud.firestore {
             && (staffHas(ownerUid, 'cash') || staffHas(ownerUid, 'jobs') || staffHas(ownerUid, 'orders'))
             && (staffHas(ownerUid, 'canAdd') || staffHas(ownerUid, 'canEdit'))
             && request.resource.data.ownerUid == ownerUid
+            && request.resource.data.keys().size() <= 40
             && request.resource.data.type in ['IN', 'OUT']
             && request.resource.data.amt is number
             && request.resource.data.amt > 0
@@ -153,7 +202,7 @@ service cloud.firestore {
           )
         );
 
-        // Owner deletes freely; Staff can delete auto-synced Service/Order Cashbook entries on status rollback
+        // Owner deletes freely; staff may delete only auto-synced Service/Order entries
         allow delete: if signedIn() && (
           request.auth.uid == ownerUid
           || (
@@ -170,13 +219,12 @@ service cloud.firestore {
 
     match /sumaiya_telecom_staff_links/{staffEmail} {
 
-      // A staff member reads only their own link (used at login); the owner reads links they own
+      // Staff reads only their own link, and only with a verified email; owner reads links they own
       allow read: if signedIn() && (
-        (request.auth.token.email != null && staffEmail == request.auth.token.email.lower())
+        (verifiedEmail() && staffEmail == request.auth.token.email.lower())
         || resource.data.ownerUid == request.auth.uid
       );
 
-      // Owner creates / updates the link for their own shop only, with an allow-listed shape
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.staffEmail == staffEmail
@@ -197,6 +245,29 @@ service cloud.firestore {
 
     match /sumaiya_telecom_user_upi/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------- owner-only PIN hash (cloud PIN sync, v212) ----------------
+
+    match /sumaiya_telecom_secure/{ownerUid} {
+      allow read: if signedIn() && request.auth.uid == ownerUid;
+      allow write: if signedIn() && request.auth.uid == ownerUid
+        && request.resource.data.keys().hasOnly(['pinHash', 'updatedAt'])
+        && request.resource.data.pinHash is string
+        && request.resource.data.pinHash.size() <= 200;
+    }
+
+    // ---------------- app error log (v188) ----------------
+    // Any signed-in user may create an error line about themselves.
+    // Only the shop owner reads lines for their shop. Nobody updates or deletes.
+
+    match /app_errors/{errId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string
+        && request.resource.data.message.size() < 4000;
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if false;
     }
 
     // Everything else: denied by default

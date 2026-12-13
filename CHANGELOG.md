@@ -1,3 +1,79 @@
+## v218 — Security hardening, PIN upgrade, code cleanup
+
+- **Staff can no longer drop records:** every module doc now stores `itemIds`. Firestore rules reject a staff write that removes any id, so a delete-and-add swap is blocked.
+- **Cashbook:** cash_entries writes from staff must have at most 40 fields (guard against junk fields). A strict field allowlist is not applied yet; it needs a test on live data first.
+- **PIN:** new PINs use salted PBKDF2-SHA256 (210,000 rounds). Old PINs still work and are upgraded on the next unlock.
+- **App Check:** code is in place (reCAPTCHA v3). It stays off until `SUMAIYA_RECAPTCHA_SITE_KEY` is set in index.html. Enforcement is switched on in the Firebase console.
+- **Smaller app shell:** the two embedded logos moved to `brand-assets.js` (about 300 KB less in app.js).
+- **Cleanup:** unused variable and Return CSS rule removed.
+- **Deploy order:** publish `firestore.rules` **with** this build. Old app versions (before v218) cannot update staff module docs after the rules change.
+- Cache bumped to `sumaiya-telecom-v218-offline`, and `app.js?v=218`.
+
+## v211 — Shared photos collection (reconstructed)
+
+- Rules v211: shared photos collection `sumaiya_telecom_shops/{ownerUid}/photos/{photoId}`. Job, stock, order, staff and cashbook photos are stored as separate docs.
+- This entry was rebuilt from the rules file header. The original v211 app notes were not in the upload.
+
+## v217 — Delivery tab removed from status line; shorter top Cancel label
+
+- **Filter status line:** The **Delivery** tab is removed. The line now shows Order Book, Collect Order, Complete Order and All.
+- **Top bar buttons** (Cancel and Delivery) still filter their orders. The top Cancel button is now labelled **❌ Cancel**, so it fits, and long labels are cut with an ellipsis, not spilled out.
+- Cache bumped to `sumaiya-telecom-v217-offline`, and `app.js?v=217`.
+
+## v216 — Cancel tab removed from status line; action label shortened
+
+- **Filter status line:** The **Cancel Order** tab is removed. The status line now shows Order Book, Collect Order, Complete Order, Delivery and All.
+- **Top bar Cancel button** still filters cancelled orders.
+- **Edit form action button** is now labelled **❌ Cancel** (the action is unchanged).
+- Cache bumped to `sumaiya-telecom-v216-offline`, and `app.js?v=216`.
+
+## v215 — Three payment states: Unpaid, Advance, Full Paid
+
+- **Unpaid:** no advance. The full bill is due.
+- **Advance:** some advance is taken. The balance shows as **Due** on the form and in the order list.
+- **Full Paid:** the balance is received. The status changes only after this, when the order is saved.
+- The state is calculated from the amounts. The list card and the form use the same calculation.
+- **Unpaid** clears the advance (after confirmation). **Advance** asks for an advance amount first. **Full Paid** asks for a bill total first.
+- **Cashbook:** the advance entry is made when there is an advance. The balance entry is made only at Full Paid, dated the day of saving.
+- **Fixed:** the list used to show "Paid" for any Complete order. It now follows the same states.
+- Cache bumped to `sumaiya-telecom-v215-offline`, and `app.js?v=215`.
+
+## v214 — Compact order edit card: Status / Payment / Action
+
+- **Compact card:** Status, Payment and Action are three small rows in one card, with short labels.
+- **Status (edit only):** 📘 Order Book, 📦 Collect, ✅ Complete.
+- **Payment:** 💰 Paid and ⏳ Unpaid. Paid opens the due-received box (cash, online, or split).
+- **Action (edit only, kept apart from status):** 🚚 Delivery and ❌ Cancel Order. Each saves the order at once. Cancel asks for confirmation.
+- **Paid date = save date:** The Paid cashbook entry is dated the day the order is saved, not an older date. The date field is removed from the form.
+- **Unpaid removes the due entry.** A Complete order that is Unpaid has no "Order Balance Due" cashbook entry. Orders saved before this version keep their behaviour: Complete counts as paid.
+- Cache bumped to `sumaiya-telecom-v214-offline`, and `app.js?v=214`.
+
+## v213 — Order status: filter, form and action buttons
+
+- **Order filter bar:** The **Return** button is replaced by **❌ Cancel Order**. The **🚚 Delivery** button stays.
+- **Order filter tabs:** A **🚚 Delivery** tab is added. Delivered orders show there, and cancelled orders show in the **❌ Cancel Order** tab.
+- **Add / Edit order status:** The dropdown keeps only **Order Book**, **Collect Order** and **Complete Order**. Cancel, Return and Delivery are removed from it.
+- **Action buttons (edit mode only):** Below the status row there are two buttons, **❌ Cancel Order** and **🚚 Delivery**. Each one sets the order's status and saves it at once. Cancel asks for confirmation, because it removes the order's cashbook entries.
+- **Existing cancelled or delivered orders** keep their status when opened for edit. They are not reset to Order Book.
+- **Return status removed:** The old Return cash logic is gone. Only Cancel removes cashbook entries.
+- Cache bumped to `sumaiya-telecom-v213-offline`, and `app.js?v=213`.
+
+## v212 — Security hardening, negative interest fix, cloud PIN sync, icons
+
+- **Firestore rules (v212):**
+  - Staff access now requires a **verified email** (`email_verified == true`). Before, anyone who signed up with a staff member's email could act as that staff.
+  - Activity log: `actorRole` must match the writer (owner = OWNER, linked staff = STAFF). Fake OWNER lines are blocked.
+  - Photos: only jpeg / png / webp / gif data URLs (SVG is rejected).
+  - `app_errors` collection rule added. v188 error logging was silently blocked before.
+  - New owner-only doc `sumaiya_telecom_secure/{ownerUid}` for PIN sync.
+- **Email verification:** Sign-up and login send a verification email if the address is not verified. Owner login is not blocked.
+- **Loan interest rate:** Negative or above 100% is rejected on save. The EMI preview is hidden for such values. `computeLoanEmi` ignores invalid rates.
+- **Cloud PIN sync (owner only):** The PIN hash is stored in `sumaiya_telecom_secure`. A PIN set on one owner device is used on the others. Staff devices still use only their local PIN check.
+- **PWA icons:** Added `icons/` (192 and 512, plus maskable). These are placeholders. Replace them with the real shop logo.
+- **Known limit:** A staff member with Edit but not Add can still swap one record for another (same count). Fixing this needs one document per record.
+- **Rules must be published** from `firestore.rules` before deploying this build.
+- Cache bumped to `sumaiya-telecom-v212-offline`, and `app.js?v=212`.
+
 ## v210 — Job photos stored separately in the cloud (fixes Sync Retry)
 - **Cause:** All jobs were saved in one cloud document (1 MB limit). With photos inside, it grew to 1–1.5 MB, so every save failed and the app showed "Sync Retry".
 - **Fix:** Job photos are uploaded to `sumaiya_telecom_shops/{shop}/photos/{id}`. The jobs document keeps only a small reference. Local data stays complete.

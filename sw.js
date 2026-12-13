@@ -1,10 +1,13 @@
 /* Sumaiya Telecom PWA service worker — full offline app shell + reliable static & CDN asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v211-offline';
+const CACHE_VERSION = 'sumaiya-telecom-v218-offline';
 const APP_SHELL = [
   './',
   './index.html',
   './app.js',
+  './brand-assets.js',
+  './pin-crypto.js',
+  './appcheck-init.js',
   './features-v73.js',
   './features-v74.js',
   './features-v76.js',
@@ -39,6 +42,7 @@ const CDN_PRECACHE = [
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js',
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js',
+  'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',

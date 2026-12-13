@@ -2602,11 +2602,6 @@ body[data-theme="cyber-purple"] { --bg-base:#0a0214; --card-bg:rgba(32,12,60,.92
   gap: 6px;
   margin-top: 6px;
 }
-.order-status-btn[data-status="Return Order"].active {
-  background: rgba(251, 146, 60, 0.22);
-  border-color: #fb923c;
-  color: #fb923c;
-}
 .order-status-btn[data-status="Delivery Order"].active {
   background: rgba(168, 85, 247, 0.22);
   border-color: #c084fc;
@@ -4519,3 +4514,19 @@ body.dash-hidden #staffSummaryModal {
 /* ===== v209: 10 / 11 / 12 sub-tab buttons (chhote, 9. Tagline ke side mein) ===== */
 .settings-sub-num { font-size: 11px !important; }
 #setNumHideBtn.on { color: #15803d; border-color: rgba(34,197,94,.6); background: rgba(34,197,94,.14); }
+
+/* ===== v214: compact order status / payment / action card ===== */
+.ord-cmp-card { border: 1px solid rgba(148,163,184,0.22); border-radius: 10px; padding: 6px 8px; margin-bottom: 8px; background: rgba(148,163,184,0.06); }
+.ord-cmp-row { display: flex; align-items: center; gap: 5px; margin: 4px 0; }
+.ord-cmp-lbl { flex: 0 0 56px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; opacity: 0.6; }
+.ord-chip { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.35); background: transparent; color: inherit; font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.ord-chip:active { transform: scale(0.97); }
+.ord-chip[data-tone="blue"].active  { background: rgba(56,189,248,0.18); border-color: #38bdf8; color: #38bdf8; }
+.ord-chip[data-tone="amber"].active { background: rgba(251,191,36,0.18); border-color: #fbbf24; color: #fbbf24; }
+.ord-chip[data-tone="green"].active { background: rgba(34,197,94,0.18); border-color: #22c55e; color: #22c55e; }
+.ord-chip[data-tone="red"].active   { background: rgba(248,113,113,0.18); border-color: #f87171; color: #f87171; }
+.ord-due-box { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.35); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+.ord-paid-date { font-size: 12px; font-weight: 700; padding: 6px 0; opacity: 0.85; }
+
+/* v215: three-state payment row */
+.ord-pay-state { font-size: 11.5px; font-weight: 700; padding: 2px 0 2px 62px; opacity: 0.9; }
