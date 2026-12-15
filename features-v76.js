@@ -34,7 +34,7 @@ function fillSupplierSelect(id, selectedId) {
 function isBilledRecord(rec, kind) {
   if (!rec) return false;
   if (kind === 'ORDER') return BILLED_ORDER_STATUSES.includes(rec.status);
-  return true; // v92: a Tc bill is owed to the supplier as soon as it is saved (You Got)
+  return rec.svc === 'COLLECT'; // Update Supplier Khata only in COLLECT mode
 }
 function billedAmount(rec, kind) {
   return Number(kind === 'ORDER' ? rec.totalAmount : rec.cost) || 0;
@@ -91,7 +91,7 @@ function sweepSupplierCollects() {
       if (e.source === 'TC_SERVICE') {
         const baseId = String(e.refId || '').replace(/#TC$/, '');
         const l = live.get(baseId);
-        return !!l && l.kind === 'TC';
+        return !!l && l.kind === 'TC' && l.rec.svc === 'COLLECT';
       }
       if (e.source !== 'SERVICE_COLLECT') return true;
       const l = live.get(e.refId);

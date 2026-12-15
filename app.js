@@ -4417,7 +4417,7 @@ function unlinkJobCashEntries(job) {
 // Return is not produced by these statuses; it is recorded by hand in the supplier khata.
 // The customer's balance never comes here; it goes to the Cashbook (settleJobBalanceCash).
 function normTcKhataType(v) {
-  return (v === 'GAVE' || v === 'RETURN') ? v : 'GOT';
+  return v === 'GAVE' ? 'GAVE' : 'GOT';
 }
 function syncTcSupplierPayments(job) {
   if (!Array.isArray(partiesData) || !job || !job.id) return false;
@@ -4430,38 +4430,38 @@ function syncTcSupplierPayments(job) {
     if (p.entries.length !== before) changed = true;
   });
   const sup = job.supplierId ? partiesData.find(p => p && p.id === job.supplierId && p.type === 'SUPPLIER') : null;
-  if (isTcJob(job) && sup) {
+  if (isTcJob(job)) {
     // Supplier TC entries must NEVER stay in Cashbook
     if (job.deliveryCashId) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; }
     if (job.advCashId) { removeCashEntry(job.advCashId); job.advCashId = ''; }
 
-    if (!Array.isArray(sup.entries)) sup.entries = [];
-    const amt = Math.max(0, Number(job.cost) || 0);
     let entryType = normTcKhataType(job.tcKhataType);
-    if (entryType !== 'RETURN') {
-      if (job.pay === 'PAID' && entryType === 'GOT') entryType = 'GAVE';
-      else if (job.pay === 'UNPAID' && entryType === 'GAVE') entryType = 'GOT';
-    }
+    if (job.pay === 'PAID' && entryType === 'GOT') entryType = 'GAVE';
+    else if (job.pay === 'UNPAID' && entryType === 'GAVE') entryType = 'GOT';
     job.tcKhataType = entryType;
 
-    const label = `${job.model || 'Tc Service'} (${job.name || ''})`;
-    const today = getTodayString();
-    if (amt > 0) {
-      const actionTag = job.svc === 'COLLECT' ? 'Collect' : 'Submit';
-      const typeTag = entryType === 'GAVE' ? 'You Give / Paid' : (entryType === 'RETURN' ? 'Return' : 'You Got / Unpaid');
-      sup.entries.push({
-        ...currentActorStamp(),
-        id: genId('E'),
-        refId: job.id + '#TC',
-        source: 'TC_SERVICE',
-        date: (job.svc === 'COLLECT' ? chronoDateKey(job.collectDate) : '') || chronoDateKey(job.date) || today,
-        time: job.time || getCurrentTime12H(),
-        type: entryType,
-        amt,
-        note: `Tc ${actionTag} [${typeTag}]: ${label}`
-      });
+    // Update Supplier Khata ONLY when service is in COLLECT mode and GOT or GAVE is selected
+    if (sup && job.svc === 'COLLECT' && (entryType === 'GOT' || entryType === 'GAVE')) {
+      if (!Array.isArray(sup.entries)) sup.entries = [];
+      const amt = Math.max(0, Number(job.cost) || 0);
+      const label = `${job.model || 'Tc Service'} (${job.name || ''})`;
+      const today = getTodayString();
+      if (amt > 0) {
+        const typeTag = entryType === 'GAVE' ? 'You Give / Paid' : 'You Got / Unpaid';
+        sup.entries.push({
+          ...currentActorStamp(),
+          id: genId('E'),
+          refId: job.id + '#TC',
+          source: 'TC_SERVICE',
+          date: chronoDateKey(job.collectDate) || chronoDateKey(job.date) || today,
+          time: job.time || getCurrentTime12H(),
+          type: entryType,
+          amt,
+          note: `Tc Collect [${typeTag}]: ${label}`
+        });
+      }
+      changed = true;
     }
-    changed = true;
   }
   if (changed) {
     safeSave('st_parties_ios_v3', partiesData);
@@ -4479,13 +4479,36 @@ function payModeSelectHtml(id, sel, onchange) {
 }
 function jobPayOptsHtml(item, tc) {
   const cur = svcPayNorm(item.pay);
-  const opts = tc
-    ? [['UNPAID', 'Unpaid'], ['PAID', 'Paid']]
-    : [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
-  const selVal = (tc && cur === 'ADVANCE') ? 'UNPAID' : cur;
-  const onChg = tc ? 'onEditTcPayChanged()' : 'editPayChanged()';
-  return `<select id="ed_jPay" class="select-ctrl" onchange="${onChg}">` +
-    opts.map(([v, l]) => `<option value="${v}"${v === selVal ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
+  if (tc) {
+    const selVal = cur === 'PAID' ? 'PAID' : 'UNPAID';
+    return `<div style="flex:1;">
+      <label class="field-lbl">Payment Status</label>
+      <div class="mini-seg" id="ed_tcPaySeg">
+        <button type="button" class="mini-btn${selVal === 'UNPAID' ? ' active' : ''}" data-v="UNPAID" onclick="setEditTcPay('UNPAID')">⏳ Unpaid</button>
+        <button type="button" class="mini-btn${selVal === 'PAID' ? ' active' : ''}" data-v="PAID" onclick="setEditTcPay('PAID')">✅ Paid</button>
+      </div>
+      <input type="hidden" id="ed_jPay" value="${selVal}">
+    </div>`;
+  }
+  const opts = [['UNPAID', 'Unpaid'], ['PAID', 'Paid'], ['ADVANCE', 'Advance Paid']];
+  return `<select id="ed_jPay" class="select-ctrl" onchange="editPayChanged()">` +
+    opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
+}
+function setEditTcPay(val) {
+  const v = val === 'PAID' ? 'PAID' : 'UNPAID';
+  const payInp = document.getElementById('ed_jPay');
+  if (payInp) payInp.value = v;
+  document.querySelectorAll('#ed_tcPaySeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === v));
+  onEditTcPayChanged();
+}
+function setEditTcSvc(val) {
+  const v = val === 'COLLECT' ? 'COLLECT' : 'SUBMIT';
+  const svcInp = document.getElementById('ed_jSvc');
+  if (svcInp) svcInp.value = v;
+  document.querySelectorAll('#ed_tcSvcSeg .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === v));
+  const khataWrap = document.getElementById('ed_tcKhataWrap');
+  if (khataWrap) khataWrap.style.display = (v === 'COLLECT') ? 'block' : 'none';
+  editTcSvcChanged();
 }
 function jobPayFieldsEditHtml(item) {
   const mode = svcPayModeNorm(item.payMode);
@@ -4611,14 +4634,14 @@ function jobTcBalanceEditHtml(item) {
 }
 function jobTcEditFieldsHtml(item) {
   const kType = normTcKhataType(item.tcKhataType);
+  const isCollect = item.svc === 'COLLECT';
   const supplierPart = `<div><label class="field-lbl">🏭 Supplier (Khata)</label><select id="ed_jSupplier" class="select-ctrl">${supplierOptionsHtml(item.supplierId)}</select></div>`;
   return `<div class="row-split">${supplierPart}<div><label class="field-lbl">📅 Collection Date</label><input type="date" id="ed_tcCollDate" class="input-ctrl" value="${escapeHtml(chronoDateKey(item.collectDate) || '')}"></div></div>
-    <div style="margin:6px 0;">
-      <label class="field-lbl">📒 Supplier Khata Entry *</label>
+    <div id="ed_tcKhataWrap" style="margin:6px 0; display:${isCollect ? 'block' : 'none'};">
+      <label class="field-lbl">📒 Supplier Khata Entry (Collect Mode) *</label>
       <div class="mini-seg" id="ed_tcKhataSeg">
         <button type="button" class="mini-btn${kType === 'GOT' ? ' active' : ''}" data-v="GOT" onclick="setEditTcKhataType('GOT')">📥 You Got (Credit)</button>
         <button type="button" class="mini-btn${kType === 'GAVE' ? ' active' : ''}" data-v="GAVE" onclick="setEditTcKhataType('GAVE')">📤 You Give (Debit)</button>
-        <button type="button" class="mini-btn${kType === 'RETURN' ? ' active' : ''}" data-v="RETURN" onclick="setEditTcKhataType('RETURN')">↩️ Return</button>
       </div>
       <input type="hidden" id="ed_tcKhataType" value="${escapeHtml(kType)}">
     </div>`;
@@ -10068,7 +10091,7 @@ function setTcSeg(kind, val) {
   const segId = kind === 'pay' ? 'tcPaySeg' : (kind === 'svc' ? 'tcSvcSeg' : (kind === 'khataType' ? 'tcKhataSeg' : 'tcLockSeg'));
   document.querySelectorAll('#' + segId + ' .mini-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-v') === val));
 
-  // Sync Payment (UNPAID / PAID) and Supplier Khata 3-Button (GOT / GAVE / RETURN)
+  // Sync Payment (UNPAID / PAID) and Supplier Khata Buttons (GOT / GAVE)
   if (kind === 'khataType') {
     if (val === 'GAVE' && tcFormState.pay !== 'PAID') {
       tcFormState.pay = 'PAID';
@@ -10738,7 +10761,14 @@ function openEditModal(type, index) {
       <div class="row-split">
         ${_tc ? jobPayOptsHtml(item, _tc) : ''}
         ${_tc
-          ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
+          ? `<div style="flex:1;">
+              <label class="field-lbl">Service Type</label>
+              <div class="mini-seg" id="ed_tcSvcSeg">
+                <button type="button" class="mini-btn${item.svc !== 'COLLECT' ? ' active' : ''}" data-v="SUBMIT" onclick="setEditTcSvc('SUBMIT')">📤 Submit</button>
+                <button type="button" class="mini-btn${item.svc === 'COLLECT' ? ' active' : ''}" data-v="COLLECT" onclick="setEditTcSvc('COLLECT')">📥 Collect</button>
+              </div>
+              <input type="hidden" id="ed_jSvc" value="${item.svc === 'COLLECT' ? 'COLLECT' : 'SUBMIT'}">
+            </div>`
           : `<div class="mini-seg ed-svc-seg" id="ed_jSvcSeg" style="flex:1;">
             <button type="button" class="mini-btn${item.svc !== 'DELIVERY' ? ' active' : ''}" data-v="PICKUP" onclick="setEditJobSvc('PICKUP')">🏪 Pickup</button>
             <button type="button" class="mini-btn${item.svc === 'DELIVERY' ? ' active' : ''}" data-v="DELIVERY" onclick="setEditJobSvc('DELIVERY')">🚚 Delivery</button>
@@ -10907,10 +10937,8 @@ function submitEditForm() {
       if (cd) t.collectDate = cd.value || '';
       const ktEl = document.getElementById('ed_tcKhataType');
       let nextKt = normTcKhataType(ktEl ? ktEl.value : t.tcKhataType);
-      if (nextKt !== 'RETURN') {
-        if (t.pay === 'PAID' && nextKt === 'GOT') nextKt = 'GAVE';
-        else if (t.pay === 'UNPAID' && nextKt === 'GAVE') nextKt = 'GOT';
-      }
+      if (t.pay === 'PAID' && nextKt === 'GOT') nextKt = 'GAVE';
+      else if (t.pay === 'UNPAID' && nextKt === 'GAVE') nextKt = 'GOT';
       t.tcKhataType = nextKt;
       t.adv = 0;
       syncTcSupplierPayments(t);
