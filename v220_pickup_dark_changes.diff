@@ -1,0 +1,100 @@
+--- v219/app.js	2026-12-14 00:22:22.693202559 +0000
++++ v220/app.js	2026-12-14 00:48:43.473842429 +0000
+@@ -3361,7 +3361,7 @@
+   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
+   // Disabled auto V95 patch on boot so user's existing lowAlertQty & quantities are never overwritten
+   try { localStorage.setItem(userKey(V95_STOCK_PATCH_FLAG), '1'); } catch (e) {}
+-  setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
++  setTheme(localStorage.getItem('st_theme_ios_v3') || defaultThemeForDevice(), { boot: true });
+   startThemeAutoRotation();
+   autoAttendanceOn = localStorage.getItem(userKey('st_auto_att_v1')) === '1';
+ }
+@@ -3372,6 +3372,11 @@
+ let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
+ 
+ // opts.boot = page load / refresh (kuch push nahi hota), opts.fromCloud = cloud se aaya theme
++// v220: naya device (koi theme save nahi) -> OS dark ho to dark theme, warna amber (purana default)
++function defaultThemeForDevice() {
++  try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'midnight-dark' : 'amber'; } catch (e) { return 'amber'; }
++}
++
+ function setTheme(theme, opts) {
+   opts = opts || {};
+   if (!THEME_IDS.includes(theme)) theme = 'amber';
+@@ -4374,8 +4379,9 @@
+   // Supplier TC entries go ONLY to Supplier Khata — never to Cashbook!
+   const tcSupplierOnly = isTcJob(job) && !!(job && job.supplierId);
+   const tcNotDue = isTcJob(job) && job.svc !== 'COLLECT'; // Tc balance is collected at COLLECT
+-  const svcNotPaidOrDelivered = !isTcJob(job) && (svcPayNorm(job.pay) !== 'PAID' || job.svc !== 'DELIVERY');
+-  if (tcSupplierOnly || tcNotDue || svcNotPaidOrDelivered || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
++  // v220: Pickup aur Delivery dono par Full Paid ka balance Cashbook mein. Ek hi entry, Delivery par update hoti hai (duplicate nahi).
++  const svcNotPaid = !isTcJob(job) && svcPayNorm(job.pay) !== 'PAID';
++  if (tcSupplierOnly || tcNotDue || svcNotPaid || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
+   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
+   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
+   // v205: Non-TC job ki planned delivery date (Expected Delivery) cashbook date nahi banegi — payment ki asli date (aaj) lagti hai
+@@ -9713,7 +9719,7 @@
+   renderJobCards();
+   renderCashCards();
+   refreshDashboard();
+-  showToast(job.svc === 'DELIVERY' ? `✅ Remaining ₹${due} Cashbook mein save ho gaya!` : `✅ Paid mark ho gaya! Cashbook mein entry Delivery mark karne par hogi.`);
++  showToast(`✅ Remaining ₹${due} Cashbook mein save ho gaya!`);
+ }
+ 
+ function saveNewJobTicket() {
+@@ -11324,7 +11330,7 @@
+ });
+ 
+ window.addEventListener('DOMContentLoaded', () => {
+-  setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
++  setTheme(localStorage.getItem('st_theme_ios_v3') || defaultThemeForDevice(), { boot: true });
+   startThemeAutoRotation();
+   loadDisplayPreferences();
+   loadClockPreferences();
+--- v219/features-v201.js	2026-12-14 00:22:09.075394992 +0000
++++ v220/features-v201.js	2026-12-14 00:48:43.463113487 +0000
+@@ -6,7 +6,7 @@
+ function settleEditBalanceCash(job, dateStr, timeStr) {
+   const balEntry = job.deliveryCashId ? cashData.find(x => x && x.id === job.deliveryCashId) : null;
+   // Pehli baar paid / TC / unpaid: purana settle logic (balance entry banegi ya hategi)
+-  if (isTcJob(job) || svcPayNorm(job.pay) !== 'PAID' || job.svc !== 'DELIVERY' || !balEntry) { settleJobBalanceCash(job); return; }
++  if (isTcJob(job) || svcPayNorm(job.pay) !== 'PAID' || !balEntry) { settleJobBalanceCash(job); return; }
+ 
+   const collected = (Number(balEntry.amt) || 0) + (Number(job.adjTotal) || 0);
+   const target = jobBalanceAmt(job);
+--- v219/index.html	2026-12-14 00:22:09.131106375 +0000
++++ v220/index.html	2026-12-14 00:48:43.474630084 +0000
+@@ -2407,7 +2407,7 @@
+ 
+ <div id="toastNotification" class="toast-popup">Action Complete!</div>
+ 
+-<script src="app.js?v=219"></script>
++<script src="app.js?v=220"></script>
+ <script src="features-v73.js"></script>
+ <script src="features-v74.js"></script>
+ <script src="features-v76.js"></script>
+--- v219/sw.js	2026-12-14 00:22:09.131839519 +0000
++++ v220/sw.js	2026-12-14 00:48:43.476699470 +0000
+@@ -1,6 +1,6 @@
+ /* Sumaiya Telecom PWA service worker — full offline app shell + reliable static & CDN asset caching. */
+ 'use strict';
+-const CACHE_VERSION = 'sumaiya-telecom-v219-offline';
++const CACHE_VERSION = 'sumaiya-telecom-v220-offline';
+ const APP_SHELL = [
+   './',
+   './index.html',
+--- v219/CHANGELOG.md	2026-12-14 00:22:09.132252385 +0000
++++ v220/CHANGELOG.md	2026-12-14 00:48:43.476873482 +0000
+@@ -1,3 +1,12 @@
++## v220 — Pickup balance goes to Cashbook; dark mode follows the device
++
++- **Pickup and Delivery:** Full Paid on a Pickup job now records the balance in the Cashbook at once. When the job is marked Delivered, the same entry is updated, so there is no duplicate.
++- **Balance date:** the balance date set on the job (the save day by default) is used.
++- **Toast** says "Cashbook mein save ho gaya" for both Pickup and Delivery.
++- **Existing Pickup jobs** already marked Paid get their Cashbook entry the next time they are saved.
++- **Dark mode:** a device with no saved theme starts in `midnight-dark` if the OS is in dark mode, otherwise `amber` as before. A theme the user picked is never changed.
++- Cache bumped to `sumaiya-telecom-v220-offline`, and `app.js?v=220`.
++
+ ## v219 — Service job Edit: Unpaid / Advance / Full Paid chips
+ 
+ - **Edit form (non-TC jobs):** Payment is now three chips in one compact card: ⏳ Unpaid, 🟡 Advance, ✅ Full Paid. Pickup and Delivery both use them.

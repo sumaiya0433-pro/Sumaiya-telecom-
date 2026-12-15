@@ -1,3 +1,22 @@
+## v220 — Pickup balance goes to Cashbook; dark mode follows the device
+
+- **Pickup and Delivery:** Full Paid on a Pickup job now records the balance in the Cashbook at once. When the job is marked Delivered, the same entry is updated, so there is no duplicate.
+- **Balance date:** the balance date set on the job (the save day by default) is used.
+- **Toast** says "Cashbook mein save ho gaya" for both Pickup and Delivery.
+- **Existing Pickup jobs** already marked Paid get their Cashbook entry the next time they are saved.
+- **Dark mode:** a device with no saved theme starts in `midnight-dark` if the OS is in dark mode, otherwise `amber` as before. A theme the user picked is never changed.
+- Cache bumped to `sumaiya-telecom-v220-offline`, and `app.js?v=220`.
+
+## v219 — Service job Edit: Unpaid / Advance / Full Paid chips
+
+- **Edit form (non-TC jobs):** Payment is now three chips in one compact card: ⏳ Unpaid, 🟡 Advance, ✅ Full Paid. Pickup and Delivery both use them.
+- **Unpaid** clears the advance (after confirmation). **Advance** needs an advance amount. **Full Paid** needs a bill amount and fills the balance with the full due, dated today.
+- Typing an advance on an Unpaid job switches it to Advance automatically.
+- The "Collect Due" pill is removed. Full Paid does the same job.
+- The job card label reads ✅ Full Paid / 🟡 Advance / ⏳ Unpaid.
+- **Not changed:** a Pickup job's balance still goes to the Cashbook when the job is marked Delivered (existing rule). Full Paid on a Pickup job sets the status and the balance; the cash entry comes at delivery.
+- Cache bumped to `sumaiya-telecom-v219-offline`, and `app.js?v=219`.
+
 ## v218 — Security hardening, PIN upgrade, code cleanup
 
 - **Staff can no longer drop records:** every module doc now stores `itemIds`. Firestore rules reject a staff write that removes any id, so a delete-and-add swap is blocked.

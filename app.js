@@ -3361,7 +3361,7 @@ function bootStore() {
   [jobsData, stockData, cashData, partiesData, staffData, phoneDealsData].forEach(sanitizeRecordIds);
   // Disabled auto V95 patch on boot so user's existing lowAlertQty & quantities are never overwritten
   try { localStorage.setItem(userKey(V95_STOCK_PATCH_FLAG), '1'); } catch (e) {}
-  setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
+  setTheme(localStorage.getItem('st_theme_ios_v3') || defaultThemeForDevice(), { boot: true });
   startThemeAutoRotation();
   autoAttendanceOn = localStorage.getItem(userKey('st_auto_att_v1')) === '1';
 }
@@ -3372,6 +3372,11 @@ let shopTheme = '';            // owner ka chuna hua theme (cloud wala)
 let shopThemeDirty = false;    // owner ne is device par theme badla, cloud mein likhna baaki
 
 // opts.boot = page load / refresh (kuch push nahi hota), opts.fromCloud = cloud se aaya theme
+// v220: naya device (koi theme save nahi) -> OS dark ho to dark theme, warna amber (purana default)
+function defaultThemeForDevice() {
+  try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'midnight-dark' : 'amber'; } catch (e) { return 'amber'; }
+}
+
 function setTheme(theme, opts) {
   opts = opts || {};
   if (!THEME_IDS.includes(theme)) theme = 'amber';
@@ -4374,8 +4379,9 @@ function settleJobBalanceCash(job) {
   // Supplier TC entries go ONLY to Supplier Khata — never to Cashbook!
   const tcSupplierOnly = isTcJob(job) && !!(job && job.supplierId);
   const tcNotDue = isTcJob(job) && job.svc !== 'COLLECT'; // Tc balance is collected at COLLECT
-  const svcNotPaidOrDelivered = !isTcJob(job) && (svcPayNorm(job.pay) !== 'PAID' || job.svc !== 'DELIVERY');
-  if (tcSupplierOnly || tcNotDue || svcNotPaidOrDelivered || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
+  // v220: Pickup aur Delivery dono par Full Paid ka balance Cashbook mein. Ek hi entry, Delivery par update hoti hai (duplicate nahi).
+  const svcNotPaid = !isTcJob(job) && svcPayNorm(job.pay) !== 'PAID';
+  if (tcSupplierOnly || tcNotDue || svcNotPaid || bal <= 0) { removeCashEntry(job.deliveryCashId); job.deliveryCashId = ''; return; }
   const f = cashFieldsForPayment(svcPayModeNorm(job.balMode), bal, job.balCash, job.balOnline);
   const delivDate = job.svc === 'DELIVERY' ? chronoDateKey(job.deliveryDate) : (isTcJob(job) ? chronoDateKey(job.collectDate) : '');
   // v205: Non-TC job ki planned delivery date (Expected Delivery) cashbook date nahi banegi — payment ki asli date (aaj) lagti hai
@@ -4534,6 +4540,7 @@ function recalcEditJobDue() {
     }
   }
   if (tag) tag.innerText = '₹' + due.toLocaleString('en-IN');
+  syncEditPayChips();
 }
 
 function syncEditJob2Type(changed) {
@@ -4646,8 +4653,86 @@ function refreshEditPayUi() {
   const pay = document.getElementById('ed_jPay'), bal = document.getElementById('ed_jBalWrap');
   if (bal && pay) bal.style.display = pay.value === 'PAID' ? 'block' : 'none';
   togglePaySplitUi('ed_jMode', 'ed_jSplitWrap', 'ed_jAdv');
+  syncEditPayChips();
 }
 function editPayChanged() { refreshEditPayUi(); }
+
+// ===== Service job Edit: Unpaid / Advance / Full Paid chips (non-TC) =====
+// Hidden #ed_jPay select stays the source of truth for save: UNPAID | ADVANCE | PAID (= Full Paid)
+function jobPayChipsEditHtml(item) {
+  const cur = svcPayNorm(item.pay);
+  return `<div class="ord-cmp-card" style="margin:6px 0;">
+    <select id="ed_jPay" style="display:none;" onchange="editPayChanged()">
+      <option value="UNPAID"${cur === 'UNPAID' ? ' selected' : ''}>Unpaid</option>
+      <option value="ADVANCE"${cur === 'ADVANCE' ? ' selected' : ''}>Advance Paid</option>
+      <option value="PAID"${cur === 'PAID' ? ' selected' : ''}>Paid</option>
+    </select>
+    <div class="ord-cmp-row">
+      <span class="ord-cmp-lbl">Payment</span>
+      <button type="button" class="ord-chip ed-pay-chip" data-tone="red" data-state="UNPAID" onclick="setEditJobPayState('UNPAID')">⏳ Unpaid</button>
+      <button type="button" class="ord-chip ed-pay-chip" data-tone="amber" data-state="ADVANCE" onclick="setEditJobPayState('ADVANCE')">🟡 Advance</button>
+      <button type="button" class="ord-chip ed-pay-chip" data-tone="green" data-state="FULL" onclick="setEditJobPayState('PAID')">✅ Full Paid</button>
+    </div>
+    <div id="ed_jPayStateTxt" class="ord-pay-state"></div>
+  </div>`;
+}
+
+function setEditJobPayState(v) {
+  const sel = document.getElementById('ed_jPay');
+  if (!sel) return;
+  const cost = Math.max(0, Number((document.getElementById('ed_jCost') || {}).value) || 0);
+  const advEl = document.getElementById('ed_jAdv');
+  const adv = Math.max(0, Number((advEl || {}).value) || 0);
+  if (v === 'UNPAID') {
+    if (adv > 0 && !confirm('Advance hata kar Unpaid karein?')) return;
+    if (advEl) advEl.value = '';
+    sel.value = 'UNPAID';
+  } else if (v === 'ADVANCE') {
+    if (!(adv > 0)) {
+      showToast('Advance amount daalein');
+      if (advEl) advEl.focus();
+      return;
+    }
+    sel.value = 'ADVANCE';
+  } else if (v === 'PAID') {
+    if (!(cost > 0)) return showToast('Pehle Bill Amount daalein');
+    const wasPaid = sel.value === 'PAID';
+    sel.value = 'PAID';
+    const due = Math.max(0, cost - adv);
+    if (!wasPaid && due > 0) {
+      // Balance ko poora due dikhayein, date/time aaj ki (save ki din)
+      const bc = document.getElementById('ed_bCash'), bo = document.getElementById('ed_bOnl');
+      if (bc && bo) { bc.value = due; bo.value = 0; }
+      const bd = document.getElementById('ed_bDate'), bt = document.getElementById('ed_bTime');
+      if (bd) bd.value = getTodayString();
+      if (bt) bt.value = time12To24(getCurrentTime12H());
+    }
+  }
+  refreshEditPayUi();
+  syncEditPayChips();
+}
+
+function syncEditPayChips() {
+  if (!document.querySelector('.ed-pay-chip')) return;   // TC jobs have no chips: leave their select alone
+  const sel = document.getElementById('ed_jPay');
+  if (!sel) return;
+  const cost = Math.max(0, Number((document.getElementById('ed_jCost') || {}).value) || 0);
+  const adv = Math.max(0, Number((document.getElementById('ed_jAdv') || {}).value) || 0);
+  // Advance type karte hi UNPAID -> ADVANCE (state galat na rahe)
+  if (sel.value === 'UNPAID' && adv > 0) sel.value = 'ADVANCE';
+  const key = sel.value === 'PAID' ? 'FULL' : sel.value;
+  document.querySelectorAll('.ed-pay-chip[data-state]').forEach(b => {
+    b.classList.toggle('active', b.dataset.state === key);
+  });
+  const due = Math.max(0, cost - adv);
+  const fmt = (v) => '₹' + v.toLocaleString('en-IN');
+  const txt = document.getElementById('ed_jPayStateTxt');
+  if (txt) {
+    if (key === 'UNPAID') txt.innerText = '🔴 Unpaid · ' + fmt(cost) + ' baaki';
+    else if (key === 'ADVANCE') txt.innerText = '🟡 Advance Paid · ' + fmt(due) + ' Due';
+    else txt.innerText = due > 0 ? '🟢 Full Paid · ' + fmt(due) + ' balance save par' : '🟢 Full Paid';
+  }
+}
 
 // Copies the service details into a new Tc Service "Submit" record. The original stays, tagged with the reference.
 function copyServiceToTcSubmit(index) {
@@ -9634,7 +9719,7 @@ function submitJobDueCollection() {
   renderJobCards();
   renderCashCards();
   refreshDashboard();
-  showToast(job.svc === 'DELIVERY' ? `✅ Remaining ₹${due} Cashbook mein save ho gaya!` : `✅ Paid mark ho gaya! Cashbook mein entry Delivery mark karne par hogi.`);
+  showToast(`✅ Remaining ₹${due} Cashbook mein save ho gaya!`);
 }
 
 function saveNewJobTicket() {
@@ -9920,7 +10005,7 @@ function renderJobListInto(boxId, tc) {
           ${lockLine}
           ${tc ? supplierStatusChipHtml(job) : jobExtraInfoHtml(job)}
           <div class="chip-row">
-            <span class="chip chip-static ${paid ? 'paid' : 'unpaid'}">${paid ? '✅ Paid' : (job.pay === 'ADVANCE' ? '🟡 Advance Paid' : '⏳ Unpaid')}</span>
+            <span class="chip chip-static ${paid ? 'paid' : 'unpaid'}">${paid ? '✅ Full Paid' : (job.pay === 'ADVANCE' ? '🟡 Advance' : '⏳ Unpaid')}</span>
             <span class="chip chip-static">${svcChip}</span>
             ${outcomeChipHtml(job, tc)}
             ${tc ? '' : repairStatusChipHtml(job)}
@@ -10635,9 +10720,7 @@ function openEditModal(type, index) {
                <span style="font-size:11px; color:var(--text-sub); font-weight:700;">Remaining Due:</span>
                <b id="ed_jDueVal" style="font-size:13.5px; color:${initDue > 0 ? '#f87171' : '#4ade80'}; margin-left:4px;">₹${initDue.toLocaleString('en-IN')}</b>
              </div>
-             <button type="button" id="ed_jCollectDueBtn" class="svc-collect-due-pill" style="display:${initDue > 0 ? 'inline-flex' : 'none'};" onclick="activateEditJobDueCollect()">
-               💰 Collect Due (<span id="ed_jCollectDueAmt">₹${initDue.toLocaleString('en-IN')}</span>)
-             </button>
+             
            </div>`}
       ${svcStatusBtnsHtml('ed_jStatus', normalizeServiceStatus(item))}
       ${_tc ? '' : `
@@ -10651,8 +10734,9 @@ function openEditModal(type, index) {
           </span>
         </div>
       </div>`}
+      ${_tc ? '' : jobPayChipsEditHtml(item)}
       <div class="row-split">
-        ${jobPayOptsHtml(item, _tc)}
+        ${_tc ? jobPayOptsHtml(item, _tc) : ''}
         ${_tc
           ? `<select id="ed_jSvc" class="select-ctrl" onchange="editTcSvcChanged()"><option value="SUBMIT" ${item.svc !== 'COLLECT' ? 'selected' : ''}>Submit</option><option value="COLLECT" ${item.svc === 'COLLECT' ? 'selected' : ''}>Collect</option></select>`
           : `<div class="mini-seg ed-svc-seg" id="ed_jSvcSeg" style="flex:1;">
@@ -11246,7 +11330,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  setTheme(localStorage.getItem('st_theme_ios_v3') || 'amber', { boot: true });
+  setTheme(localStorage.getItem('st_theme_ios_v3') || defaultThemeForDevice(), { boot: true });
   startThemeAutoRotation();
   loadDisplayPreferences();
   loadClockPreferences();
