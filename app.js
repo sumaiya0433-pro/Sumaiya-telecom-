@@ -468,14 +468,23 @@ function applyClockPreferences() {
     }
   }
 
-  // Apply Background Image + Zoom & Vertical Position Adjustments
+  // Apply Background Image + Big Size / Fit / Position Adjustments
   if (bgLayer && scrimLayer) {
     if (clockPrefs.bgImage) {
-      const zoomPct = Number(clockPrefs.bgZoom || 100);
-      const posY = Number(clockPrefs.bgPosY ?? 50);
+      const zoomPct = Math.max(50, Math.min(250, Number(clockPrefs.bgZoom || 100)));
+      const posX = Math.max(0, Math.min(100, Number(clockPrefs.bgPosX ?? 50)));
+      const posY = Math.max(0, Math.min(100, Number(clockPrefs.bgPosY ?? 50)));
+      const fitMode = clockPrefs.bgFit || 'cover';
       bgLayer.style.backgroundImage = `url("${clockPrefs.bgImage}")`;
-      bgLayer.style.backgroundSize = zoomPct > 100 ? `${zoomPct}%` : 'cover';
-      bgLayer.style.backgroundPosition = `50% ${posY}%`;
+      bgLayer.style.backgroundRepeat = 'no-repeat';
+      if (fitMode === 'contain') {
+        bgLayer.style.backgroundSize = zoomPct !== 100 ? `${zoomPct}% auto` : '100% 100%';
+      } else if (fitMode === 'custom') {
+        bgLayer.style.backgroundSize = `${zoomPct}% auto`;
+      } else {
+        bgLayer.style.backgroundSize = zoomPct !== 100 ? `${zoomPct}% auto` : 'cover';
+      }
+      bgLayer.style.backgroundPosition = `${posX}% ${posY}%`;
       bgLayer.style.opacity = '1';
       scrimLayer.style.background = `rgba(0, 0, 0, ${Math.max(0, Math.min(80, Number(clockPrefs.bgDim ?? 38))) / 100})`;
       scrimLayer.style.opacity = '1';
@@ -485,8 +494,70 @@ function applyClockPreferences() {
       scrimLayer.style.opacity = '0';
     }
   }
+  const clkScale = Math.max(75, Math.min(140, Number(clockPrefs.size || 100))) / 100;
+  card.style.zoom = '';
+  card.style.transform = '';
+  const digitsEl = document.getElementById('liveClockTime');
+  const dateEl = document.getElementById('liveClockDate');
+  const brandFoot = document.getElementById('liveClockBrandLabel');
+  if (analogDialWrap) {
+    const baseDial = 158;
+    const sz = Math.round(baseDial * clkScale);
+    analogDialWrap.style.width = sz + 'px';
+    analogDialWrap.style.height = sz + 'px';
+  }
+  if (digitsEl) digitsEl.style.fontSize = Math.round(36 * clkScale) + 'px';
+  if (dateEl) dateEl.style.fontSize = Math.round(12 * clkScale) + 'px';
+  if (brandFoot) brandFoot.style.fontSize = Math.round(12 * clkScale) + 'px';
+  const boxH = Number(clockPrefs.boxHeight || 0);
+  if (boxH >= 180 && boxH <= 460) {
+    card.style.minHeight = boxH + 'px';
+    card.style.height = boxH + 'px';
+    card.style.display = (clockPrefs.visible === 'no') ? 'none' : 'flex';
+    card.style.flexDirection = 'column';
+    card.style.justifyContent = 'space-between';
+  } else {
+    card.style.minHeight = '';
+    card.style.height = '';
+    card.style.flexDirection = '';
+    card.style.justifyContent = '';
+  }
   renderClockWeatherAnimations();
   updateLiveClockTick();
+}
+
+let _clkBoxHeightManual = false;
+function onClockBoxHeightInput(val) {
+  _clkBoxHeightManual = true;
+  const h = Math.max(180, Math.min(460, Number(val) || 260));
+  const lbl = document.getElementById('clkBoxHeightLabel');
+  if (lbl) lbl.innerText = h + 'px';
+}
+function resetClockBoxHeightAuto() {
+  _clkBoxHeightManual = false;
+  const rng = document.getElementById('clkOptBoxHeight');
+  const lbl = document.getElementById('clkBoxHeightLabel');
+  if (rng) rng.value = '260';
+  if (lbl) lbl.innerText = 'Auto';
+}
+
+function onClockSizePresetChange(val) {
+  const num = Math.max(75, Math.min(140, Number(val) || 100));
+  const rng = document.getElementById('clkOptSizeRange');
+  const lbl = document.getElementById('clkSizeValLabel');
+  if (rng) rng.value = String(num);
+  if (lbl) lbl.innerText = String(num);
+}
+
+function onClockSizeRangeInput(val) {
+  const num = Math.max(75, Math.min(140, Number(val) || 100));
+  const lbl = document.getElementById('clkSizeValLabel');
+  const sel = document.getElementById('clkOptSizePreset');
+  if (lbl) lbl.innerText = String(num);
+  if (sel) {
+    const match = Array.from(sel.options).find(o => Number(o.value) === num);
+    if (match) sel.value = match.value;
+  }
 }
 
 function updateLiveClockTick() {
@@ -556,16 +627,41 @@ function openClockCustomizeModal() {
   document.getElementById('clkOptFormat').value = clockPrefs.format || '12';
   document.getElementById('clkOptSeconds').value = clockPrefs.seconds || 'yes';
   document.getElementById('clkOptVisible').value = clockPrefs.visible || 'yes';
+  const szVal = Math.max(75, Math.min(140, Number(clockPrefs.size || 100)));
+  const szRng = document.getElementById('clkOptSizeRange');
+  const szLbl = document.getElementById('clkSizeValLabel');
+  const szSel = document.getElementById('clkOptSizePreset');
+  if (szRng) szRng.value = String(szVal);
+  if (szLbl) szLbl.innerText = String(szVal);
+  if (szSel) {
+    const mOpt = Array.from(szSel.options).find(o => Number(o.value) === szVal);
+    if (mOpt) szSel.value = mOpt.value;
+  }
+  const curBoxH = Number(clockPrefs.boxHeight || 0);
+  _clkBoxHeightManual = (curBoxH >= 180 && curBoxH <= 460);
+  const bhRng = document.getElementById('clkOptBoxHeight');
+  const bhLbl = document.getElementById('clkBoxHeightLabel');
+  if (bhRng) bhRng.value = String(_clkBoxHeightManual ? curBoxH : 260);
+  if (bhLbl) bhLbl.innerText = _clkBoxHeightManual ? (curBoxH + 'px') : 'Auto';
 
   const dimVal = Number(clockPrefs.bgDim ?? 38);
   document.getElementById('clkOptDim').value = dimVal;
   document.getElementById('clkDimValLabel').innerText = String(dimVal);
 
-  const zoomVal = Number(clockPrefs.bgZoom || 100);
+  const fitEl = document.getElementById('clkOptBgFit');
+  if (fitEl) fitEl.value = clockPrefs.bgFit || 'cover';
+
+  const zoomVal = Math.max(50, Math.min(250, Number(clockPrefs.bgZoom || 100)));
   document.getElementById('clkOptBgZoom').value = zoomVal;
   document.getElementById('clkBgZoomLabel').innerText = String(zoomVal);
 
-  const posYVal = Number(clockPrefs.bgPosY ?? 50);
+  const posXVal = Math.max(0, Math.min(100, Number(clockPrefs.bgPosX ?? 50)));
+  const posXEl = document.getElementById('clkOptBgPosX');
+  const posXLbl = document.getElementById('clkBgPosXLabel');
+  if (posXEl) posXEl.value = posXVal;
+  if (posXLbl) posXLbl.innerText = String(posXVal);
+
+  const posYVal = Math.max(0, Math.min(100, Number(clockPrefs.bgPosY ?? 50)));
   document.getElementById('clkOptBgPosY').value = posYVal;
   document.getElementById('clkBgPosYLabel').innerText = String(posYVal);
 
@@ -590,9 +686,13 @@ function saveClockPreferences() {
     format: document.getElementById('clkOptFormat').value,
     seconds: document.getElementById('clkOptSeconds').value,
     visible: document.getElementById('clkOptVisible').value,
+    size: Number((document.getElementById('clkOptSizeRange') || {}).value) || 100,
+    boxHeight: _clkBoxHeightManual ? (Number((document.getElementById('clkOptBoxHeight') || {}).value) || 260) : 0,
     bgImage: pendingClockBgTemp,
+    bgFit: ((document.getElementById('clkOptBgFit') || {}).value) || 'cover',
     bgDim: Number(document.getElementById('clkOptDim').value) || 0,
     bgZoom: Number(document.getElementById('clkOptBgZoom').value) || 100,
+    bgPosX: Number((document.getElementById('clkOptBgPosX') || {}).value) ?? 50,
     bgPosY: Number(document.getElementById('clkOptBgPosY').value) ?? 50
   };
   localStorage.setItem(ST_CLOCK_PREF_KEY, JSON.stringify(clockPrefs));
@@ -14070,4 +14170,31 @@ function goHomeFromBrandTitle(ev) {
   if (typeof switchTab === 'function') {
     switchTab('home');
   }
+}
+
+
+function onClockBgFitChange(fitVal) {
+  const rng = document.getElementById('clkOptBgZoom');
+  const lbl = document.getElementById('clkBgZoomLabel');
+  if (!rng || !lbl) return;
+  if (fitVal === 'contain') {
+    rng.value = '100';
+    lbl.innerText = '100';
+  } else if (fitVal === 'custom' && Number(rng.value) < 120) {
+    rng.value = '140';
+    lbl.innerText = '140';
+  }
+}
+function onClockBgZoomInput(val) {
+  const num = Math.max(50, Math.min(250, Number(val) || 100));
+  const lbl = document.getElementById('clkBgZoomLabel');
+  if (lbl) lbl.innerText = String(num);
+}
+function onClockBgPosChange() {
+  const xEl = document.getElementById('clkOptBgPosX');
+  const yEl = document.getElementById('clkOptBgPosY');
+  const xLbl = document.getElementById('clkBgPosXLabel');
+  const yLbl = document.getElementById('clkBgPosYLabel');
+  if (xEl && xLbl) xLbl.innerText = String(xEl.value);
+  if (yEl && yLbl) yLbl.innerText = String(yEl.value);
 }

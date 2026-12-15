@@ -5214,3 +5214,23 @@ nav.tab-bar.st-sliding-sections-bar .tab-btn {
 .st-brand-home-link:active {
   transform: scale(0.97);
 }
+
+/* ===== v232: Slightly larger top SUMAIYA TELECOM brand & Clock size customize option ===== */
+.shop-header.st-top-header .brand-wordmark .bw-main {
+  font-size: 20px !important;
+  letter-spacing: 2px !important;
+}
+.shop-header.st-top-header .brand-wordmark .bw-sub {
+  font-size: 14px !important;
+  letter-spacing: 2.5px !important;
+}
+@media (max-width: 420px) {
+  .shop-header.st-top-header .brand-wordmark .bw-main {
+    font-size: 18px !important;
+    letter-spacing: 1.5px !important;
+  }
+  .shop-header.st-top-header .brand-wordmark .bw-sub {
+    font-size: 12.5px !important;
+    letter-spacing: 2px !important;
+  }
+}

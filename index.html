@@ -172,7 +172,6 @@
             <span id="homeTagIco" class="shop-tag-ico">🧑‍🔧</span>
             <span id="homeTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span>
           </div>
-          <div class="st-home-sync-sub">☁️ Cloud Synced</div>
         </div>
       </div>
       <div id="homeClockHost"></div>
@@ -1535,12 +1534,26 @@
 
     <div class="row-split">
       <div>
-        <label class="field-lbl">Bg Zoom (<span id="clkBgZoomLabel">100</span>%)</label>
-        <input type="range" id="clkOptBgZoom" min="100" max="180" value="100" class="input-ctrl" style="padding:6px 0;" oninput="document.getElementById('clkBgZoomLabel').innerText = this.value">
+        <label class="field-lbl">🖼️ Photo Size Mode</label>
+        <select id="clkOptBgFit" class="select-ctrl" onchange="onClockBgFitChange(this.value)">
+          <option value="cover">Big Fill (Cover)</option>
+          <option value="contain">Full Photo (Fit All)</option>
+          <option value="custom">Custom Big Scale (%)</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-lbl">Bg Scale (<span id="clkBgZoomLabel">100</span>%)</label>
+        <input type="range" id="clkOptBgZoom" min="50" max="250" step="5" value="100" class="input-ctrl" style="padding:6px 0;" oninput="onClockBgZoomInput(this.value)">
+      </div>
+    </div>
+    <div class="row-split">
+      <div>
+        <label class="field-lbl">Bg Horizontal Pos (<span id="clkBgPosXLabel">50</span>%)</label>
+        <input type="range" id="clkOptBgPosX" min="0" max="100" value="50" class="input-ctrl" style="padding:6px 0;" oninput="onClockBgPosChange()">
       </div>
       <div>
         <label class="field-lbl">Bg Vertical Pos (<span id="clkBgPosYLabel">50</span>%)</label>
-        <input type="range" id="clkOptBgPosY" min="0" max="100" value="50" class="input-ctrl" style="padding:6px 0;" oninput="document.getElementById('clkBgPosYLabel').innerText = this.value">
+        <input type="range" id="clkOptBgPosY" min="0" max="100" value="50" class="input-ctrl" style="padding:6px 0;" oninput="onClockBgPosChange()">
       </div>
     </div>
 
@@ -1582,6 +1595,27 @@
           <option value="yes">Visible on Main Page</option>
           <option value="no">Hidden</option>
         </select>
+      </div>
+    </div>
+
+    <div>
+      <label class="field-lbl">📐 Clock Size on Page (<span id="clkSizeValLabel">100</span>%)</label>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+        <select id="clkOptSizePreset" class="select-ctrl" style="margin-bottom:0; max-width:130px;" onchange="onClockSizePresetChange(this.value)">
+          <option value="85">Small (85%)</option>
+          <option value="100" selected>Medium (100%)</option>
+          <option value="115">Large (115%)</option>
+          <option value="130">Extra Large (130%)</option>
+        </select>
+        <input type="range" id="clkOptSizeRange" min="75" max="140" step="5" value="100" class="input-ctrl" style="padding:6px 0; margin-bottom:0; flex:1; cursor:pointer;" oninput="onClockSizeRangeInput(this.value)">
+      </div>
+    </div>
+
+    <div>
+      <label class="field-lbl">📏 Clock Box Height (<span id="clkBoxHeightLabel">Auto</span>)</label>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+        <button type="button" class="btn-customize-mini" style="padding:5px 9px; font-size:11px; white-space:nowrap;" onclick="resetClockBoxHeightAuto()">Auto</button>
+        <input type="range" id="clkOptBoxHeight" min="180" max="460" step="10" value="260" class="input-ctrl" style="padding:6px 0; margin-bottom:0; flex:1; cursor:pointer;" oninput="onClockBoxHeightInput(this.value)">
       </div>
     </div>
 
@@ -2391,7 +2425,7 @@
 
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
-<script src="app.js?v=231"></script>
+<script src="app.js?v=234"></script>
 <script src="features-v73.js"></script>
 <script src="features-v74.js"></script>
 <script src="features-v76.js"></script>
