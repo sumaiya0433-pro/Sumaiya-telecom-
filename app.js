@@ -102,6 +102,7 @@ let isEditingEntry = false;
 let activeEditingEntryIndex = -1;
 
 const DEFAULT_NAV_OPTIONS = [
+  { id: 'home', label: '🏠 Home', visible: true },
   { id: 'jobs', label: '🔧 Service', visible: true },
   { id: 'tc', label: '🛠️ Tc Service', visible: true },
   { id: 'khata', label: '👥 Khata', visible: true },
@@ -240,6 +241,7 @@ function getCurrentTime12H() {
 }
 
 function hasPerm(permKey) {
+  if (permKey === 'home') return true;
   // v86: staff accounts can never delete. Recycle Bin is owner-only.
   if (currentRoleContext.isStaff && permKey === 'canDelete') return false;
   if (permKey === 'activity') return !currentRoleContext.isStaff; // v91: Live Staff Activities is owner-only
@@ -652,8 +654,8 @@ function loadCustomOptionsPreferences() {
 
 function renderMainNavBar() {
   const navBar = document.getElementById('mainNavTabBar');
+  const navBarRight = document.getElementById('mainNavTabBarRight');
   if (!navBar) return;
-  // v139: hide standalone logout button above bar; render it at the very end of section options instead
   const lb = document.getElementById('staffLogoutBtn');
   if (lb) lb.style.display = 'none';
 
@@ -662,11 +664,21 @@ function renderMainNavBar() {
 
   if (listToRender.length === 0) {
     navBar.innerHTML = `<div style="padding:8px; font-size:12px; color:#ff6b6b; font-weight:700;">No modules allowed for your account. Contact Owner.</div>`;
-    ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'settings'].forEach(t => {
+    if (navBarRight) navBarRight.innerHTML = '';
+    ['home', 'jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'settings'].forEach(t => {
       const p = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
       if (p) p.style.display = 'none';
     });
     return;
+  }
+
+  // Ensure Home is always first in the section bar
+  const homeIdx = listToRender.findIndex(x => x.id === 'home');
+  if (homeIdx > 0) {
+    const [hOpt] = listToRender.splice(homeIdx, 1);
+    listToRender.unshift(hOpt);
+  } else if (homeIdx === -1) {
+    listToRender.unshift({ id: 'home', label: '🏠 Home', visible: true });
   }
 
   if (!listToRender.some(t => t.id === activeTabId)) {
@@ -677,16 +689,21 @@ function renderMainNavBar() {
     listToRender.push({ id: 'settings', label: '⚙️ Settings', visible: true });
   }
   const stockBoxSvg = `<svg class="tab-vec-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`;
-  navBar.innerHTML = listToRender.map(opt => {
+  const makeBtnHtml = (opt) => {
     const isActive = (opt.id === activeTabId);
     const lblText = navLabelFor(opt);
     const innerHtml = (opt.id === 'stock' && lblText === 'Stock')
       ? `<span class="tab-btn-inner">${stockBoxSvg}<span>${escapeHtml(lblText)}</span></span>`
       : escapeHtml(lblText);
     return `<button type="button" class="tab-btn${isActive ? ' active' : ''}" id="tab${opt.id.charAt(0).toUpperCase() + opt.id.slice(1)}Btn" data-tab="${opt.id}" onclick="switchTab('${opt.id}')">${innerHtml}</button>`;
-  }).join('') + ((currentRoleContext && currentRoleContext.isStaff && hasPerm('logout'))
+  };
+
+  const logoutBtnHtml = (currentRoleContext && currentRoleContext.isStaff && hasPerm('logout'))
     ? `<button type="button" class="tab-btn staff-nav-logout-end" id="tabStaffLogoutEndBtn" onclick="logoutUser()">🚪 Logout</button>`
-    : '');
+    : '';
+
+  navBar.innerHTML = listToRender.map(makeBtnHtml).join('') + logoutBtnHtml;
+  if (navBarRight) navBarRight.innerHTML = '';
 
   switchTab(activeTabId, true);
 }
@@ -3682,18 +3699,91 @@ if (!window._cashbookDayRolloverTimer) {
   window._cashbookDayRolloverTimer = setInterval(() => syncCashbookDateToToday(false), 30000);
 }
 
+function syncSectionHeaderMode(tab) {
+  const isHome = (tab === 'home');
+  const shell = document.getElementById('mainAppShell');
+  const clockBox = document.getElementById('mainDigitalClockBox');
+  const avatarWrap = document.getElementById('shopAvatarTagWrap');
+  const homeHost = document.getElementById('homeClockHost');
+  if (shell) shell.classList.toggle('st-section-focused', !isHome);
+  if (isHome) {
+    if (avatarWrap) avatarWrap.style.display = 'none';
+    if (clockBox && homeHost && clockBox.parentElement !== homeHost) {
+      homeHost.appendChild(clockBox);
+    }
+    if (clockBox) clockBox.style.display = (clockPrefs && clockPrefs.visible === 'no') ? 'none' : 'block';
+    syncHomeProfileCard();
+  } else {
+    if (avatarWrap) avatarWrap.style.display = 'none';
+    if (clockBox) clockBox.style.display = 'none';
+  }
+}
+
+function syncHomeProfileCard() {
+  const t = getShopTagline();
+  const hIco = document.getElementById('homeTagIco');
+  const hTxt = document.getElementById('homeTagTxt');
+  const hLine = document.getElementById('homeProfileTagLine');
+  const hImg = document.getElementById('homeProfileAvatarImg');
+  if (hIco) { hIco.textContent = t.emoji; hIco.classList.toggle('shop-tag-run', t.anim); }
+  if (hTxt) hTxt.textContent = t.text;
+  if (hLine) hLine.style.display = t.hidden ? 'none' : 'inline-flex';
+  if (hImg) { hImg.dataset.fb = ''; hImg.src = getShopAvatarSrc(); }
+}
+
+let _homeCalcExpr = '';
+function homeCalcPress(k) {
+  const expEl = document.getElementById('homeCalcExpr');
+  const dispEl = document.getElementById('homeCalcDisp');
+  if (!dispEl) return;
+  if (k === 'C') {
+    _homeCalcExpr = '';
+    dispEl.innerText = '0';
+    if (expEl) expEl.innerText = '';
+    return;
+  }
+  if (k === 'BS') {
+    _homeCalcExpr = _homeCalcExpr.slice(0, -1);
+    dispEl.innerText = _homeCalcExpr || '0';
+    return;
+  }
+  if (k === '=') {
+    try {
+      if (!_homeCalcExpr) return;
+      const safe = _homeCalcExpr.replace(/[^0-9+\-*/.]/g, '');
+      const val = Function('"use strict";return (' + safe + ')')();
+      if (expEl) expEl.innerText = _homeCalcExpr + ' =';
+      const rounded = Math.round(Number(val) * 100) / 100;
+      _homeCalcExpr = String(rounded);
+      dispEl.innerText = _homeCalcExpr;
+    } catch (e) {
+      dispEl.innerText = 'Err';
+    }
+    return;
+  }
+  _homeCalcExpr += k;
+  dispEl.innerText = _homeCalcExpr;
+  if (expEl) expEl.innerText = '';
+}
+
 function switchTab(tab, fromSystem) {
   if (!hasPerm(tab)) { showToast('Permission denied.'); return; }
   if (!fromSystem) _userNavigated = true;
   const _prevTab = activeTabId;
   activeTabId = tab;
-  const tabs = ['jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'activity', 'settings'];
+  const tabs = ['home', 'jobs', 'tc', 'khata', 'phones', 'staff', 'stock', 'note', 'orders', 'finance', 'cash', 'activity', 'settings'];
   tabs.forEach(t => {
     const pane = document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1));
-    const btn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1) + 'Btn');
     if (pane) pane.style.display = (t === tab) ? 'block' : 'none';
-    if (btn) btn.className = 'tab-btn' + (t === tab ? ' active' : '');
   });
+  document.querySelectorAll('#mainNavTabBar .tab-btn, #mainNavTabBarRight .tab-btn').forEach(btn => {
+    btn.className = 'tab-btn' + (btn.getAttribute('data-tab') === tab ? ' active' : '');
+  });
+  if (typeof toggleQuickSearch === 'function') {
+    const qsPanel = document.getElementById('quickSearchPanel');
+    if (qsPanel && qsPanel.style.display !== 'none') toggleQuickSearch(false);
+  }
+  syncSectionHeaderMode(tab);
 
   if (tab === 'phones') renderPhoneDealCards();
   if (tab === 'tc') renderJobCards();
@@ -3770,6 +3860,7 @@ function selectStockViewOption(optKey) {
   if (optKey === 'LOW_ALERT' || optKey === 'DUPLICATES') {
     stockStatusFilter = (stockStatusFilter === optKey) ? 'ALL' : optKey;
   } else {
+    stockStatusFilter = 'ALL';
     activeStockOption = optKey;
   }
   renderStockCategoryUI();
@@ -12072,12 +12163,24 @@ document.addEventListener('click', function(ev) {
     if (tab === 'stock') {
       const cats = (typeof stockCategoriesConfig !== 'undefined' && Array.isArray(stockCategoriesConfig)) ? stockCategoriesConfig.slice() : [];
       const items = [...cats, 'LOW_ALERT'];
-      const cur = (typeof activeStockOption !== 'undefined' && items.includes(activeStockOption)) ? activeStockOption : (items[0] || 'LOW_ALERT');
+      const isLowNow = (typeof stockStatusFilter !== 'undefined' && stockStatusFilter === 'LOW_ALERT');
+      const cur = isLowNow
+        ? 'LOW_ALERT'
+        : ((typeof activeStockOption !== 'undefined' && items.includes(activeStockOption)) ? activeStockOption : (items[0] || 'LOW_ALERT'));
       return {
         items,
         current: cur,
         apply: (val) => {
-          if (typeof selectStockViewOption === 'function') selectStockViewOption(val);
+          if (val === 'LOW_ALERT') {
+            stockStatusFilter = 'LOW_ALERT';
+            if (typeof renderStockCategoryUI === 'function') renderStockCategoryUI();
+            if (typeof renderStockCards === 'function') renderStockCards();
+          } else {
+            stockStatusFilter = 'ALL';
+            activeStockOption = val;
+            if (typeof renderStockCategoryUI === 'function') renderStockCategoryUI();
+            if (typeof renderStockCards === 'function') renderStockCards();
+          }
           const bar = document.getElementById('stockCategoryNav');
           if (bar) {
             const act = bar.querySelector('.chip-btn.active');
@@ -13641,9 +13744,9 @@ function resetShopPhoto() {
 }
 
 
-/* ===== v177: Shop tagline — text, emoji and running animation (set in Settings) ===== */
+/* ===== v177: Shop tagline — text, emoji, hide toggle and running animation (set in Settings) ===== */
 const SHOP_TAG_KEY = 'st_shop_tagline_v1';
-const SHOP_TAG_DEFAULT = { text: 'Mobile Repairing Technician', emoji: '🧑‍🔧', anim: true };
+const SHOP_TAG_DEFAULT = { text: 'Mobile Repairing Technician', emoji: '🧑‍🔧', anim: true, hidden: false };
 const SHOP_TAG_EMOJIS = ['🧑‍🔧', '⚙️', '🔧', '🛠️', '📱', '🔋', '⚡', '🏃', '🧑‍💻', '💼'];
 let shopTagDraft = null;
 function getShopTagline() {
@@ -13654,7 +13757,8 @@ function getShopTagline() {
     return {
       text: String(o.text || '').trim().slice(0, 40) || SHOP_TAG_DEFAULT.text,
       emoji: String(o.emoji || '').trim() || SHOP_TAG_DEFAULT.emoji,
-      anim: o.anim !== false
+      anim: o.anim !== false,
+      hidden: o.hidden === true
     };
   } catch (e) { return { ...SHOP_TAG_DEFAULT }; }
 }
@@ -13662,8 +13766,20 @@ function applyShopTagline() {
   const t = getShopTagline();
   const ico = document.getElementById('shopTagIco');
   const txt = document.getElementById('shopTagTxt');
+  const line = document.getElementById('shopTagLine');
   if (ico) { ico.textContent = t.emoji; ico.classList.toggle('shop-tag-run', t.anim); }
   if (txt) txt.textContent = t.text;
+  if (line) line.style.display = t.hidden ? 'none' : 'inline-flex';
+  try { syncHomeProfileCard(); } catch (e) {}
+}
+function toggleHideTaglineImmediate(isHidden) {
+  const cur = getShopTagline();
+  const next = { ...cur, hidden: !!isHidden };
+  try { localStorage.setItem(SHOP_TAG_KEY, JSON.stringify(next)); } catch (e) {}
+  shopTagDraft = next;
+  applyShopTagline();
+  markShopBrandChanged();
+  showToast(next.hidden ? 'Tagline hidden' : 'Tagline visible');
 }
 function buildShopTagEmojiGrid() {
   const g = document.getElementById('shopTagEmojiGrid');
@@ -13686,6 +13802,8 @@ function loadShopTaglineSettingsUI() {
   const t = document.getElementById('shopTagTextInp');
   if (!t) return;
   t.value = shopTagDraft.text;
+  const h = document.getElementById('shopTagHideInp');
+  if (h) h.checked = !!shopTagDraft.hidden;
   document.getElementById('shopTagAnimInp').checked = shopTagDraft.anim;
   document.getElementById('shopTagEmojiInp').value = '';
   buildShopTagEmojiGrid();
@@ -13698,7 +13816,8 @@ function saveShopTagline() {
   if (custom.length > 12) return showToast('Emoji chhota rakhein.');
   const emoji = custom || (shopTagDraft && shopTagDraft.emoji) || SHOP_TAG_DEFAULT.emoji;
   const anim = document.getElementById('shopTagAnimInp').checked;
-  try { localStorage.setItem(SHOP_TAG_KEY, JSON.stringify({ text: text.slice(0, 40), emoji, anim })); }
+  const hidden = !!(document.getElementById('shopTagHideInp') && document.getElementById('shopTagHideInp').checked);
+  try { localStorage.setItem(SHOP_TAG_KEY, JSON.stringify({ text: text.slice(0, 40), emoji, anim, hidden })); }
   catch (e) { return showToast('Save nahi ho paya.'); }
   loadShopTaglineSettingsUI();
   applyShopTagline();
@@ -13896,4 +14015,59 @@ function mergeNotesForRestore(localRaw, cloudRaw) {
   out.investments = unionById(loc.investments, cloud.investments, invDead);
   out.expenses = unionById(loc.expenses, cloud.expenses, expDead);
   return out;
+}
+
+
+/* ===== v229: 3-minute inactivity auto-return to Home section ===== */
+(function setupThreeMinuteHomeIdle() {
+  if (typeof window === 'undefined' || window.__stIdleHomeBound) return;
+  window.__stIdleHomeBound = true;
+  const IDLE_MS = 3 * 60 * 1000; // 3 minutes
+  let lastActivityAt = Date.now();
+
+  function markActive() {
+    lastActivityAt = Date.now();
+  }
+
+  ['pointerdown', 'touchstart', 'keydown', 'scroll', 'input'].forEach(ev => {
+    window.addEventListener(ev, markActive, { passive: true });
+  });
+
+  function hasOpenModalOrBusyForm() {
+    const modals = document.querySelectorAll('.modal-curtain, .ledger-fullscreen, .fullpage-form-view');
+    for (const m of modals) {
+      const disp = getComputedStyle(m).display;
+      if (disp && disp !== 'none') return true;
+    }
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) return true;
+    return false;
+  }
+
+  setInterval(() => {
+    if (!currentUser) return;
+    if (typeof activeTabId !== 'string' || activeTabId === 'home') return;
+    if (hasOpenModalOrBusyForm()) {
+      markActive();
+      return;
+    }
+    if (Date.now() - lastActivityAt >= IDLE_MS) {
+      lastActivityAt = Date.now();
+      if (typeof switchTab === 'function') {
+        switchTab('home', true);
+      }
+    }
+  }, 5000);
+})();
+
+
+/* ===== v231: Tap Sumaiya Telecom brand title to open Home section ===== */
+function goHomeFromBrandTitle(ev) {
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  if (typeof switchTab === 'function') {
+    switchTab('home');
+  }
 }

@@ -105,58 +105,16 @@
      MAIN SHOP & STAFF APPLICATION SHELL
 ========================================================== -->
 <div id="mainAppShell" class="app-shell" style="display:none;">
-  <header class="shop-header">
-    <div class="brand-block">
-      <div class="shop-title brand-wordmark" aria-label="Sumaiya Telecom">
+  <header class="shop-header st-top-header">
+    <div class="brand-block st-brand-inline">
+      <div class="shop-title brand-wordmark st-brand-home-link" role="button" tabindex="0" title="Go to Home" aria-label="Sumaiya Telecom — Go to Home" onclick="goHomeFromBrandTitle(event)" onkeydown="if(event.key==='Enter'||event.key===' '){goHomeFromBrandTitle(event);}">
         <span class="bw-main">SUMAIYA</span><span class="bw-sub">TELECOM</span>
       </div>
-      <div class="shop-avatar-wrap"><img id="shopAvatarImg" src="icons/shop-avatar.png" alt="Shop owner" class="shop-avatar-img" onerror="shopAvatarFailed(this)"><span class="shop-tag-line"><span id="shopTagIco" class="shop-tag-ico">🧑‍🔧</span><span id="shopTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span></span></div>
-      <div class="brand-line"></div>
       <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span><button type="button" id="syncGearBtn" class="sync-gear-btn" title="Settings" aria-label="Open Settings" onclick="openSettingsFromGear()">⚙️</button></div>
       <!-- hidden (kept for app logic, not shown on page) -->
       <div style="display:none;"><b id="activeUserLabel">User</b><span id="activeRoleBadge" class="role-badge role-owner">OWNER</span></div>
     </div>
-    <div class="header-actions header-single-row">
-      <div class="google-combo-wrap" style="position:relative; display:inline-flex; align-items:center; flex-shrink:0;">
-        <button type="button" class="btn-google-combo header-pill-btn" id="googleComboBtn" title="Google Search" onclick="toggleGoogleComboMenu(event)">
-          <span class="g-logo-badge">G</span>
-          <span>Google</span>
-        </button>
-        <div id="googleComboMenu" class="google-combo-menu" style="display:none;">
-          <div class="g-menu-title">Google Search</div>
-          <form onsubmit="submitGoogleComboSearch(event)" style="display:flex; gap:5px;">
-            <div class="search-clear-wrap" style="flex:1;">
-              <input type="text" id="googleComboInput" class="input-ctrl search-has-clear" style="margin-bottom:0; padding:6px 26px 6px 9px; font-size:12px;" placeholder="Search Google..." oninput="syncClearBtn(this)" autocomplete="off">
-              <button type="button" class="search-clear-btn mini" aria-label="Clear search" onclick="clearSearchInput('googleComboInput')">✕</button>
-            </div>
-            <button type="submit" class="btn-google-go">🔍</button>
-          </form>
-        </div>
-      </div>
-      <button type="button" class="btn-upi-qr header-pill-btn" id="upiQrOpenBtn" title="UPI QR / Receive Payment" onclick="openUpiQrModal()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-          <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h3M20 20h0"></path>
-        </svg>
-        <span>UPI</span>
-      </button>
-      <button type="button" class="btn-calc-header header-pill-btn" id="basicCalcOpenBtn" title="CLTR" onclick="openBasicCalc()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
-          <rect x="4" y="2" width="16" height="20" rx="2"></rect>
-          <line x1="8" y1="6" x2="16" y2="6"></line>
-          <line x1="8" y1="10" x2="8.01" y2="10"></line>
-          <line x1="12" y1="10" x2="12.01" y2="10"></line>
-          <line x1="16" y1="10" x2="16.01" y2="10"></line>
-          <line x1="8" y1="14" x2="8.01" y2="14"></line>
-          <line x1="12" y1="14" x2="12.01" y2="14"></line>
-          <line x1="16" y1="14" x2="16.01" y2="14"></line>
-          <line x1="8" y1="18" x2="8.01" y2="18"></line>
-          <line x1="12" y1="18" x2="16" y2="18"></line>
-        </svg><span>CLTR</span></button>
-      <button type="button" class="btn-qs-large header-pill-btn" id="qsOpenBtn" title="Quick Search" onclick="toggleQuickSearch()">🔍 <span class="hb-long">Quick Search</span><span class="hb-short">Search</span></button>
-    </div>
-    </header>
+  </header>
 
   <div id="quickSearchPanel" class="qs-panel" style="display:none;">
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
@@ -203,7 +161,27 @@
   </section>
 
   <button type="button" id="staffLogoutBtn" class="staff-logout-btn" style="display:none;" onclick="logoutUser()">🚪 Logout</button>
-  <nav class="tab-bar" id="mainNavTabBar"></nav>
+
+  <!-- TAB 0: HOME OVERVIEW -->
+  <main id="paneHome" style="display: none;">
+    <div class="form-card st-home-overview-card">
+      <div class="st-home-profile-row">
+        <img id="homeProfileAvatarImg" src="icons/shop-avatar.png" alt="Sumaiya Telecom" class="shop-avatar-img" onerror="shopAvatarFailed(this)">
+        <div class="st-home-profile-meta">
+          <div class="st-home-tag-row" id="homeProfileTagLine">
+            <span id="homeTagIco" class="shop-tag-ico">🧑‍🔧</span>
+            <span id="homeTagTxt" class="shop-tag-txt">Mobile Repairing Technician</span>
+          </div>
+          <div class="st-home-sync-sub">☁️ Cloud Synced</div>
+        </div>
+      </div>
+      <div id="homeClockHost"></div>
+      <div class="st-home-quick-btns">
+        <button type="button" class="btn-main-action st-home-act-btn" onclick="openBasicCalc()">🧮 Calculator</button>
+        <button type="button" class="btn-main-action st-home-act-btn st-home-upi-btn" onclick="openUpiQrModal()">💳 UPI QR</button>
+      </div>
+    </div>
+  </main>
 
   <!-- TAB 1: REPAIR JOB SHEETS -->
   <main id="paneJobs">
@@ -510,11 +488,11 @@
 
   <!-- TAB 4: STOCK -->
   <main id="paneStock" style="display: none;">
-    <!-- Search bar is always visible on entry -->
-    <div class="form-card" style="padding:12px;">
+    <!-- Slim compact search bar at top of Stock section -->
+    <div class="stk-slim-search-bar">
       <div class="search-clear-wrap">
-        <input type="text" id="stockSearchInput" class="input-ctrl search-has-clear" style="margin-bottom:0;" placeholder="🔍 Search spare parts, models, categories..." oninput="onStockSearchChanged(this)" onkeyup="onStockSearchChanged(this)" onsearch="onStockSearchChanged(this)" onchange="onStockSearchChanged(this)">
-        <button type="button" class="search-clear-btn" aria-label="Clear search" onclick="clearSearchInput('stockSearchInput', onStockSearchChanged)">✕</button>
+        <input type="text" id="stockSearchInput" class="input-ctrl search-has-clear stk-slim-search-inp" placeholder="🔍 Search spare parts, models, categories..." oninput="onStockSearchChanged(this)" onkeyup="onStockSearchChanged(this)" onsearch="onStockSearchChanged(this)" onchange="onStockSearchChanged(this)">
+        <button type="button" class="search-clear-btn mini" aria-label="Clear search" onclick="clearSearchInput('stockSearchInput', onStockSearchChanged)">✕</button>
       </div>
     </div>
 
@@ -1003,6 +981,7 @@
         <label class="field-lbl" style="margin-top:8px;">Emoji</label>
         <div id="shopTagEmojiGrid" class="shop-tag-emoji-grid"></div>
         <input type="text" id="shopTagEmojiInp" class="input-ctrl" maxlength="12" placeholder="Ya apna emoji likhein">
+        <div class="toggle-row" style="margin-top:8px;"><span>🙈 Hide Tagline</span><input type="checkbox" id="shopTagHideInp" onchange="toggleHideTaglineImmediate(this.checked)"></div>
         <div class="toggle-row" style="margin-top:8px;"><span>🏃 Running animation</span><input type="checkbox" id="shopTagAnimInp"></div>
         <div class="shop-photo-set-btns">
           <button type="button" class="btn-main-action" onclick="saveShopTagline()">Save Tagline</button>
@@ -1286,6 +1265,12 @@
       <button type="button" class="btn-main-action" style="background:#ff3b30; color:#fff;" onclick="logoutUser()">🚪 Logout</button>
     </div>
   </main>
+
+  <!-- ALL SECTIONS SLIDING BAR AT BOTTOM WITH PINNED FIRST SEARCH BUTTON -->
+  <div class="st-left-search-dock" id="stBottomSectionDock" aria-label="Search & Sections Bar">
+    <button type="button" class="st-first-search-btn" id="qsOpenBtn" title="Search" aria-label="Search" onclick="toggleQuickSearch()">🔍</button>
+    <nav class="tab-bar st-sliding-sections-bar" id="mainNavTabBar"></nav>
+  </div>
 </div>
 
 <!-- =========================================================
@@ -2406,7 +2391,7 @@
 
 <div id="toastNotification" class="toast-popup">Action Complete!</div>
 
-<script src="app.js?v=221"></script>
+<script src="app.js?v=231"></script>
 <script src="features-v73.js"></script>
 <script src="features-v74.js"></script>
 <script src="features-v76.js"></script>
