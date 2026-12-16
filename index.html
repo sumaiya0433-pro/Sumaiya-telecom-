@@ -110,7 +110,10 @@
       <div class="shop-title brand-wordmark st-brand-home-link" role="button" tabindex="0" title="Go to Home" aria-label="Sumaiya Telecom — Go to Home" onclick="goHomeFromBrandTitle(event)" onkeydown="if(event.key==='Enter'||event.key===' '){goHomeFromBrandTitle(event);}">
         <span class="bw-main">SUMAIYA</span><span class="bw-sub">TELECOM</span>
       </div>
+      <div class="st-right-col">
       <div class="brand-sync"><span id="fbCloudSyncBadge" style="color:#34c759; font-weight:800;">☁️ Cloud Sync</span><button type="button" id="syncGearBtn" class="sync-gear-btn" title="Settings" aria-label="Open Settings" onclick="openSettingsFromGear()">⚙️</button></div>
+      <div id="stRecentStrip" class="st-recent-strip" role="button" tabindex="0" title="Open Live Activity" style="display:none;" onclick="openRecentStripActivity()" onkeydown="if(event.key==='Enter'||event.key===' '){openRecentStripActivity();}"></div>
+      </div>
       <!-- hidden (kept for app logic, not shown on page) -->
       <div style="display:none;"><b id="activeUserLabel">User</b><span id="activeRoleBadge" class="role-badge role-owner">OWNER</span></div>
     </div>
@@ -2538,6 +2541,7 @@
   <script src="features-v203.js"></script>
   <script src="features-v209.js"></script>
   <script src="features-v210.js"></script>
+  <script src="features-v235.js"></script>
 
 <!-- =========================================================
      REMAINING DUE PAYMENT COLLECTION MODAL (v109: Cash + Online 2-Type Support)

@@ -5234,3 +5234,160 @@ nav.tab-bar.st-sliding-sections-bar .tab-btn {
     letter-spacing: 2px !important;
   }
 }
+
+/* ===== v235: medium SUMAIYA TELECOM brand + recent changes strip beside it ===== */
+.shop-header.st-top-header .st-brand-inline { flex-wrap: nowrap !important; align-items: center !important; }
+.shop-header.st-top-header .st-brand-inline > .brand-wordmark { flex-shrink: 0 !important; }
+.shop-header.st-top-header .brand-wordmark .bw-main { font-size: 20px !important; letter-spacing: 2px !important; }
+.shop-header.st-top-header .brand-wordmark .bw-sub { font-size: 13px !important; letter-spacing: 2.5px !important; }
+.st-recent-strip {
+  flex: 1 1 auto; min-width: 0; max-width: 100%;
+  display: none; flex-direction: column; justify-content: center; gap: 3px;
+  padding: 4px 7px; border: 1px solid var(--border-line); border-radius: 10px;
+  background: rgba(127,127,127,.08); cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.st-recent-strip:active { transform: scale(0.98); }
+.st-rc-item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.25; min-width: 0; }
+.st-rc-badge { flex-shrink: 0; font-weight: 800; font-size: 10px; padding: 1px 5px; border-radius: 6px; }
+.st-rc-add .st-rc-badge { background: rgba(52,199,89,.18); color: #34c759; }
+.st-rc-edit .st-rc-badge { background: rgba(255,159,10,.18); color: #ff9f0a; }
+.st-rc-del .st-rc-badge { background: rgba(255,69,58,.18); color: #ff453a; }
+.st-rc-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-main); }
+.st-rc-time { flex-shrink: 0; font-size: 10px; color: var(--text-sub); }
+/* Phones: strip drops to its own full-width row under the brand so nothing gets squeezed */
+@media (max-width: 420px) {
+  .shop-header.st-top-header .st-brand-inline { flex-wrap: wrap !important; }
+  .shop-header.st-top-header .brand-wordmark .bw-main { font-size: 18px !important; letter-spacing: 1.5px !important; }
+  .shop-header.st-top-header .brand-wordmark .bw-sub { font-size: 12px !important; letter-spacing: 2px !important; }
+  .st-recent-strip { order: 3; flex: 1 1 100%; }
+}
+
+/* ===== v236: bigger SUMAIYA TELECOM brand + medium-height recent changes bar ===== */
+.shop-header.st-top-header .brand-wordmark .bw-main { font-size: 26px !important; letter-spacing: 2.5px !important; }
+.shop-header.st-top-header .brand-wordmark .bw-sub { font-size: 16px !important; letter-spacing: 3px !important; }
+.st-recent-strip { min-height: 58px; padding: 7px 10px; gap: 5px; border-radius: 12px; }
+.st-rc-item { font-size: 12.5px; gap: 8px; }
+.st-rc-badge { font-size: 11px; padding: 2px 6px; }
+.st-rc-time { font-size: 11px; }
+@media (max-width: 420px) {
+  .shop-header.st-top-header .brand-wordmark .bw-main { font-size: 23px !important; letter-spacing: 2px !important; }
+  .shop-header.st-top-header .brand-wordmark .bw-sub { font-size: 14px !important; letter-spacing: 2.5px !important; }
+  .st-recent-strip { min-height: 58px; }
+}
+
+/* ===== v237: Cloud Sync sits right of the brand name (compact); recent bar sits below, taller ===== */
+.shop-header.st-top-header .st-brand-inline { flex-wrap: wrap !important; row-gap: 6px !important; }
+.shop-header.st-top-header .st-brand-inline > .brand-sync {
+  order: 1 !important;
+  margin: 0 auto 0 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+.shop-header.st-top-header #fbCloudSyncBadge {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  padding: 2px 6px !important;
+  border-radius: 999px !important;
+  background: rgba(52,199,89,.14) !important;
+  white-space: nowrap !important;
+  line-height: 1.3 !important;
+}
+.shop-header.st-top-header .sync-gear-btn {
+  width: 24px !important;
+  height: 24px !important;
+  font-size: 12px !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+}
+.shop-header.st-top-header .st-recent-strip {
+  order: 3 !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  min-height: 72px !important;
+  padding: 8px 12px !important;
+  gap: 6px !important;
+}
+.shop-header.st-top-header .st-rc-item { font-size: 13px !important; gap: 8px !important; }
+.shop-header.st-top-header .st-rc-badge { font-size: 11px !important; }
+.shop-header.st-top-header .st-rc-time { font-size: 11px !important; }
+
+/* ===== v238: Cloud Sync on the same horizontal line, right of the brand name; recent bar on its own row below ===== */
+.shop-header.st-top-header { flex-wrap: wrap !important; row-gap: 6px !important; align-items: center !important; }
+.shop-header.st-top-header > .st-brand-inline {
+  flex-wrap: nowrap !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+.shop-header.st-top-header > .st-brand-inline > .brand-wordmark { flex: 0 0 auto !important; white-space: nowrap !important; }
+.shop-header.st-top-header > .st-brand-inline > .brand-sync {
+  order: 0 !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+.shop-header.st-top-header .st-recent-strip {
+  order: 3 !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+}
+
+/* ===== v239: Two-line brand block. SUMAIYA / TELECOM on the left; Cloud Synced ⚙️ and compact live info on the right ===== */
+.shop-header.st-top-header { flex-wrap: nowrap !important; align-items: center !important; }
+.shop-header.st-top-header > .st-brand-inline {
+  flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important;
+  flex-direction: row !important; flex-wrap: nowrap !important;
+  justify-content: flex-start !important; align-items: center !important; gap: 10px !important;
+}
+.shop-header.st-top-header .st-brand-inline > .brand-wordmark {
+  flex: 0 0 auto !important; flex-direction: column !important;
+  align-items: flex-start !important; gap: 0 !important; white-space: nowrap !important;
+}
+.shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-sub { margin-top: 2px !important; }
+.shop-header.st-top-header .st-right-col {
+  flex: 1 1 auto !important; min-width: 0 !important;
+  display: flex !important; flex-direction: column !important;
+  align-items: flex-start !important; gap: 3px !important;
+}
+.shop-header.st-top-header .st-right-col > .brand-sync {
+  display: flex !important; flex-direction: row !important; align-items: center !important;
+  gap: 4px !important; margin: 0 !important; order: 0 !important; white-space: nowrap !important;
+}
+.shop-header.st-top-header #fbCloudSyncBadge { font-size: 10px !important; padding: 2px 6px !important; }
+.shop-header.st-top-header .st-right-col .sync-gear-btn { width: 22px !important; height: 22px !important; font-size: 11px !important; }
+.shop-header.st-top-header .st-right-col .st-recent-strip {
+  order: 0 !important; flex: 0 0 auto !important; width: 100% !important;
+  min-height: 0 !important; padding: 3px 7px !important; gap: 2px !important; border-radius: 8px !important;
+}
+.shop-header.st-top-header .st-right-col .st-rc-item { font-size: 10.5px !important; gap: 5px !important; line-height: 1.2 !important; }
+.shop-header.st-top-header .st-right-col .st-rc-badge { font-size: 9px !important; padding: 1px 4px !important; }
+.shop-header.st-top-header .st-right-col .st-rc-time { font-size: 9.5px !important; }
+@media (max-width: 420px) {
+  .shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-main { font-size: 23px !important; }
+  .shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-sub { font-size: 14px !important; }
+}
+
+/* ===== v240: Bigger, more professional two-line brand name ===== */
+.shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-main {
+  font-size: 32px !important; letter-spacing: 1.5px !important; line-height: 1 !important; font-weight: 900 !important;
+}
+.shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-sub {
+  font-size: 18px !important; letter-spacing: 4px !important; line-height: 1.1 !important; margin-top: 4px !important; font-weight: 800 !important;
+}
+@media (max-width: 420px) {
+  .shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-main { font-size: 28px !important; letter-spacing: 1px !important; }
+  .shop-header.st-top-header .st-brand-inline .brand-wordmark .bw-sub { font-size: 16px !important; letter-spacing: 3px !important; }
+}
+
+/* ===== v241: Compact recent info — short labels, small text, clear time ===== */
+.shop-header.st-top-header .st-right-col .st-recent-strip { padding: 3px 6px !important; }
+.shop-header.st-top-header .st-right-col .st-rc-item { font-size: 10px !important; gap: 4px !important; align-items: center !important; }
+.shop-header.st-top-header .st-right-col .st-rc-badge { font-size: 8.5px !important; font-weight: 800 !important; padding: 1px 4px !important; border-radius: 4px !important; text-transform: uppercase; letter-spacing: .3px; }
+.shop-header.st-top-header .st-right-col .st-rc-text { font-size: 10px !important; }
+.shop-header.st-top-header .st-right-col .st-rc-text b { font-weight: 700; color: var(--text-sub); }
+.shop-header.st-top-header .st-right-col .st-rc-chg { color: var(--text-sub); }
+.shop-header.st-top-header .st-right-col .st-rc-time { font-size: 9px !important; color: var(--text-sub); font-variant-numeric: tabular-nums; }

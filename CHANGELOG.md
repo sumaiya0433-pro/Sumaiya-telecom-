@@ -1,3 +1,48 @@
+## v241 — Compact recent info: short labels, small text, clear time
+
+- Recent bar shows short labels: **Add**, **Edit**, **Del**.
+- Each line shows module, title and the first changed field, in small text.
+- Time is short: `5m`, `14:20` for today, or `16 Dec` for older entries.
+- Cache bumped to `sumaiya-telecom-v241-offline`.
+
+## v240 — Bigger, more professional brand name
+
+- **SUMAIYA TELECOM** name is larger: 32px on desktop, 28px on phones. Tighter letter spacing for a cleaner look.
+- CSS only. Cache bumped to `sumaiya-telecom-v240-offline`.
+
+## v239 — Two-line brand block with Cloud Synced and compact live info on the right
+
+- **Left:** SUMAIYA and TELECOM stacked on two lines.
+- **Right:** Cloud Synced ⚙️ on top, with the compact recent-changes info below it.
+- Cache bumped to `sumaiya-telecom-v239-offline`.
+
+## v238 — Cloud Sync on one line with the brand name
+
+- **Cloud Sync** and ⚙️ now sit on the same horizontal line, right of SUMAIYA TELECOM. They no longer wrap above or below.
+- **Recent changes bar** is on its own full-width row below.
+- Cache bumped to `sumaiya-telecom-v238-offline`.
+
+## v237 — Cloud Sync beside the brand name; taller recent bar below
+
+- **Cloud Sync badge** moved to the right of the SUMAIYA TELECOM name, in a compact size. The ⚙️ button is next to it.
+- **Recent changes bar** now spans the full width below the name, about 72px tall.
+- CSS only. Cache bumped to `sumaiya-telecom-v237-offline`.
+
+## v236 — Bigger brand name, medium-height recent changes bar
+
+- **SUMAIYA TELECOM name** is larger (26px on desktop, 23px on phones).
+- **Recent changes bar** beside/below the name is taller (about 58px) with bigger text.
+- CSS only. Cache bumped to `sumaiya-telecom-v236-offline`.
+
+## v235 — Recent changes strip beside the SUMAIYA TELECOM brand
+
+- **Header:** the SUMAIYA TELECOM name is set to a medium size. Beside it, the owner now sees the latest 2 Add / Edit / Delete entries from the Live Activity feed, with the module, title, first changed field and time.
+- **Tap the strip** to open the Live Activity tab.
+- **Owner only:** staff never see the strip.
+- **Phones (420px and below):** the strip moves to its own full-width row under the brand.
+- **Feed:** the owner's activity feed now starts on login, so the strip works before the Activity tab is opened. Delete sound alert still follows its own on/off setting.
+- New file `features-v235.js`. Cache bumped to `sumaiya-telecom-v235-offline`.
+
 ## v220 — Pickup balance goes to Cashbook; dark mode follows the device
 
 - **Pickup and Delivery:** Full Paid on a Pickup job now records the balance in the Cashbook at once. When the job is marked Delivered, the same entry is updated, so there is no duplicate.
