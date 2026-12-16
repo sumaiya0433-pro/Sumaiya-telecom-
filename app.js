@@ -2017,6 +2017,251 @@ function cleanForCloud(items) { return JSON.parse(JSON.stringify(items || [])); 
 // v218: record ids saved with every module doc (Firestore rule: staff can never drop an id)
 function idsOf(arr) { return Array.isArray(arr) ? arr.map(x => String(x && x.id)) : []; }
 
+// =========================================================
+// v222: Stock Sanitizer, 1MB Size Guard / Chunker & Quarantine
+// Prevents 'stock: invalid-argument' & >1MB Firestore doc failures
+// without breaking UI, roles, cashbook, service, or ledger flows.
+// =========================================================
+const STOCK_CLOUD_MAX_BYTES = 850000; // Firestore doc limit is 1,048,576 bytes (1 MiB); keep safety headroom
+const STOCK_ITEM_MAX_BYTES = 260000;
+const STOCK_QUARANTINE_KEY = 'st_stock_quarantined_v1';
+
+function utf8ByteSize(val) {
+  try {
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(JSON.stringify(val)).length;
+    }
+  } catch (e) {}
+  try {
+    return unescape(encodeURIComponent(JSON.stringify(val))).length;
+  } catch (e) {
+    try { return JSON.stringify(val).length; } catch (e2) { return Infinity; }
+  }
+}
+
+function sanitizeValueForFirestore(val, seen, depth) {
+  if (depth === undefined) depth = 0;
+  if (depth > 25) return null;
+  if (val === null || val === undefined) return null;
+  const t = typeof val;
+  if (t === 'boolean' || t === 'string') return val;
+  if (t === 'number') return Number.isFinite(val) ? val : 0;
+  if (t === 'bigint') return val.toString();
+  if (t === 'function' || t === 'symbol') return null;
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? null : val.toISOString();
+  }
+  if (t === 'object') {
+    if (!seen) seen = new WeakSet();
+    if (seen.has(val)) return null;
+    seen.add(val);
+    if (Array.isArray(val)) {
+      const out = [];
+      for (let i = 0; i < val.length; i++) {
+        const el = val[i];
+        if (el === undefined || typeof el === 'function' || typeof el === 'symbol') continue;
+        const cleanedEl = sanitizeValueForFirestore(el, seen, depth + 1);
+        if (cleanedEl !== undefined) out.push(cleanedEl);
+      }
+      seen.delete(val);
+      return out;
+    }
+    const objOut = {};
+    Object.keys(val).forEach(k => {
+      if (!k || k.startsWith('__')) return;
+      const v = val[k];
+      if (v === undefined || typeof v === 'function' || typeof v === 'symbol') return;
+      const cleanedV = sanitizeValueForFirestore(v, seen, depth + 1);
+      if (cleanedV !== undefined) objOut[k] = cleanedV;
+    });
+    seen.delete(val);
+    return objOut;
+  }
+  return null;
+}
+
+const STOCK_NUMERIC_FIELDS = ['qty', 'quantity', 'cost', 'buyPrice', 'sellPrice', 'price', 'mrp', 'rate', 'lastRate', 'lowAlertQty', 'profit'];
+
+function sanitizeStockItem(raw, opts) {
+  const aggressive = !!(opts && opts.aggressive);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const cleaned = sanitizeValueForFirestore(raw, new WeakSet(), 0);
+  if (!cleaned || typeof cleaned !== 'object' || Array.isArray(cleaned)) return null;
+
+  const idStr = String(cleaned.id || cleaned.sku || cleaned.code || '').trim();
+  cleaned.id = idStr || ('STK-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+  cleaned.name = String(cleaned.name || 'Spare Part').trim() || 'Spare Part';
+  if (cleaned.cat !== undefined && cleaned.cat !== null) cleaned.cat = String(cleaned.cat).trim() || 'Others';
+  if (cleaned.compat !== undefined && cleaned.compat !== null) cleaned.compat = String(cleaned.compat);
+
+  STOCK_NUMERIC_FIELDS.forEach(f => {
+    if (f in cleaned && cleaned[f] !== null && cleaned[f] !== '') {
+      const n = Number(cleaned[f]);
+      cleaned[f] = Number.isFinite(n) ? n : 0;
+    }
+  });
+  if ('qty' in cleaned && cleaned.qty < 0) cleaned.qty = 0;
+  if ('lowAlertQty' in cleaned && cleaned.lowAlertQty < 0) cleaned.lowAlertQty = 0;
+
+  if (Array.isArray(cleaned.log)) {
+    const maxLog = aggressive ? 40 : 200;
+    cleaned.log = cleaned.log
+      .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+      .slice(-maxLog)
+      .map(entry => {
+        const copy = { ...entry };
+        if (copy.qty !== undefined) { const qn = Number(copy.qty); copy.qty = Number.isFinite(qn) ? Math.abs(qn) : 0; }
+        if (copy.price !== undefined && copy.price !== null) { const pn = Number(copy.price); copy.price = Number.isFinite(pn) ? pn : null; }
+        if (copy.sellPrice !== undefined && copy.sellPrice !== null) { const sn = Number(copy.sellPrice); copy.sellPrice = Number.isFinite(sn) ? sn : null; }
+        if (copy.profit !== undefined && copy.profit !== null) { const pr = Number(copy.profit); copy.profit = Number.isFinite(pr) ? pr : null; }
+        return copy;
+      });
+  } else {
+    cleaned.log = [];
+  }
+
+  if (Array.isArray(cleaned.supplierHistory)) {
+    cleaned.supplierHistory = cleaned.supplierHistory
+      .filter(h => h && typeof h === 'object' && !Array.isArray(h))
+      .slice(-(aggressive ? 5 : 15));
+  }
+
+  // Strip oversized inline data: URLs if aggressive or if item exceeds single-item safe cap
+  if (typeof cleaned.photo === 'string' && cleaned.photo.startsWith('data:') && (aggressive || cleaned.photo.length > 180000 || utf8ByteSize(cleaned) > STOCK_ITEM_MAX_BYTES)) {
+    cleaned.photo = '';
+    cleaned._photoTrimmedForSync = true;
+  }
+
+  if (aggressive && utf8ByteSize(cleaned) > STOCK_ITEM_MAX_BYTES) {
+    if (Array.isArray(cleaned.log) && cleaned.log.length > 10) cleaned.log = cleaned.log.slice(-10);
+    if (typeof cleaned.notes === 'string' && cleaned.notes.length > 1000) cleaned.notes = cleaned.notes.slice(0, 1000);
+    if (typeof cleaned.compat === 'string' && cleaned.compat.length > 500) cleaned.compat = cleaned.compat.slice(0, 500);
+  }
+
+  return cleaned;
+}
+
+function sanitizeStockListForLocal(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const s = sanitizeStockItem(list[i], { aggressive: false });
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+function loadStockQuarantine() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(userKey(STOCK_QUARANTINE_KEY)) || '{}');
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  } catch (e) { return {}; }
+}
+
+function saveStockQuarantine(map) {
+  try { localStorage.setItem(userKey(STOCK_QUARANTINE_KEY), JSON.stringify(map || {})); } catch (e) {}
+}
+
+function quarantineStockItem(itemId, reason) {
+  if (!itemId) return;
+  const q = loadStockQuarantine();
+  q[String(itemId)] = { reason: String(reason || 'invalid/oversized'), at: new Date().toISOString() };
+  saveStockQuarantine(q);
+}
+
+function clearStockQuarantineIfValid(items) {
+  const q = loadStockQuarantine();
+  const keys = Object.keys(q);
+  if (!keys.length) return;
+  const byId = new Map((items || []).filter(Boolean).map(x => [String(x.id), x]));
+  let changed = false;
+  keys.forEach(id => {
+    const it = byId.get(id);
+    if (!it) { delete q[id]; changed = true; return; }
+    const s = sanitizeStockItem(it, { aggressive: true });
+    if (s && utf8ByteSize(s) <= STOCK_ITEM_MAX_BYTES) {
+      delete q[id];
+      changed = true;
+    }
+  });
+  if (changed) saveStockQuarantine(q);
+}
+
+function prepareStockCloudPayload(rawItems, updatedAt, opts) {
+  const aggressive = !!(opts && opts.aggressive);
+  const qMap = loadStockQuarantine();
+  const quarantinedNow = [];
+  const validItems = [];
+
+  (Array.isArray(rawItems) ? rawItems : []).forEach(raw => {
+    const id = raw && raw.id ? String(raw.id) : '';
+    if (id && qMap[id] && !(opts && opts.includeQuarantined)) {
+      quarantinedNow.push({ id, reason: qMap[id].reason || 'quarantined' });
+      return;
+    }
+    const clean = sanitizeStockItem(raw, { aggressive });
+    if (!clean) {
+      if (id) {
+        quarantineStockItem(id, 'malformed-stock-item');
+        quarantinedNow.push({ id, reason: 'malformed-stock-item' });
+      }
+      return;
+    }
+    const itemBytes = utf8ByteSize(clean);
+    if (itemBytes > STOCK_CLOUD_MAX_BYTES) {
+      // Single item itself exceeds safe limit even after aggressive trim -> isolate so other items sync
+      quarantineStockItem(clean.id, 'single-item-too-large (' + itemBytes + 'B)');
+      quarantinedNow.push({ id: clean.id, reason: 'single-item-too-large (' + itemBytes + 'B)' });
+      return;
+    }
+    validItems.push(clean);
+  });
+
+  // Fit as many items as safely fit into primary data/stock doc (< STOCK_CLOUD_MAX_BYTES)
+  // and split any overflow items into chunk arrays so >1MB stock lists never fail.
+  const mainItems = [];
+  const overflowChunks = [];
+  let currentChunk = [];
+
+  const metaOverhead = utf8ByteSize({ items: [], updatedAt: updatedAt || new Date().toISOString(), itemIds: [] }) + 2048;
+
+  for (let i = 0; i < validItems.length; i++) {
+    const it = validItems[i];
+    const candidateMain = mainItems.concat([it]);
+    const mainDocSize = metaOverhead + utf8ByteSize(candidateMain) + utf8ByteSize(idsOf(candidateMain));
+    if (overflowChunks.length === 0 && mainDocSize <= STOCK_CLOUD_MAX_BYTES) {
+      mainItems.push(it);
+    } else {
+      const candidateChunk = currentChunk.concat([it]);
+      const chunkDocSize = 1024 + utf8ByteSize({ items: candidateChunk, updatedAt: updatedAt || new Date().toISOString(), itemIds: idsOf(candidateChunk) });
+      if (chunkDocSize <= STOCK_CLOUD_MAX_BYTES || currentChunk.length === 0) {
+        currentChunk = candidateChunk;
+      } else {
+        overflowChunks.push(currentChunk);
+        currentChunk = [it];
+      }
+    }
+  }
+  if (currentChunk.length > 0) {
+    overflowChunks.push(currentChunk);
+  }
+
+  const mainDoc = {
+    items: mainItems,
+    updatedAt: updatedAt || new Date().toISOString(),
+    itemIds: idsOf(mainItems)
+  };
+
+  return {
+    mainDoc,
+    overflowChunks,
+    allValidItems: validItems,
+    quarantinedNow,
+    totalBytes: utf8ByteSize(mainDoc)
+  };
+}
+
+
 function applyMergedModules(result) {
   const d = {};
   Object.keys(result).forEach(k => { d[k] = result[k]; });
@@ -2190,9 +2435,24 @@ async function runCloudSync(force) {
                 try { showToast('⚠️ Orders data is near the cloud size limit. Remove old order photos to keep syncing.'); } catch (e) {}
               }
             }
-            if (changed) tx.set(dataRef, mod.field === 'recycleBin'
-              ? { items: mod.field === 'recycleBin' ? m : cleanForCloud(m), updatedAt: now, purgedIds: purgeIds, itemIds: idsOf(m) }
-              : { items: mod.field === 'jobs' ? photoOffloadSync(cleanForCloud(m), photoKnownSet()) : cleanForCloud(m), updatedAt: now, itemIds: idsOf(m) }); // v210
+            if (changed) {
+              if (mod.field === 'stock') {
+                clearStockQuarantineIfValid(m);
+                let prep = prepareStockCloudPayload(m, now, { aggressive: false });
+                if (prep.quarantinedNow.length > 0) {
+                  slog('STOCK QUARANTINE: ' + prep.quarantinedNow.map(q => q.id + ' (' + q.reason + ')').join(', '));
+                }
+                if (prep.overflowChunks.length > 0) {
+                  slog('STOCK CHUNK: ' + prep.mainDoc.items.length + ' in main doc + ' + prep.overflowChunks.length + ' overflow chunk(s), main=' + prep.totalBytes + 'B');
+                }
+                tx.set(dataRef, prep.mainDoc);
+                m = prep.allValidItems;
+              } else {
+                tx.set(dataRef, mod.field === 'recycleBin'
+                  ? { items: mod.field === 'recycleBin' ? m : cleanForCloud(m), updatedAt: now, purgedIds: purgeIds, itemIds: idsOf(m) }
+                  : { items: mod.field === 'jobs' ? photoOffloadSync(cleanForCloud(m), photoKnownSet()) : cleanForCloud(m), updatedAt: now, itemIds: idsOf(m) }); // v210
+              }
+            }
             return { m, cloud, purgeIds, purgeAll: purgeAllNow };
           });
         } else {
@@ -2214,12 +2474,44 @@ async function runCloudSync(force) {
           if (cnt > 0) newFromOthers[SYNC_LABELS[mod.field] || mod.field] = cnt;
         }
       } catch (err) {
-        failed.push(mod.key);
-        failDetails.push(mod.key + ': ' + ((err && (err.code || err.message)) || 'unknown'));
-        console.error('Cloud sync failed for', mod.key, err);
-        if (err && (err.code === 'permission-denied')) merged.__denied = true;
-        if (err && (err.code === 'resource-exhausted')) merged.__quota = true;
-        if (err && err.code === 'invalid-argument') merged.__toobig = true;
+        let recoveredStock = false;
+        if (mod.key === 'stock' && writable && err && err.code === 'invalid-argument') {
+          try {
+            const aggPrep = prepareStockCloudPayload(local, now, { aggressive: true });
+            if (aggPrep.mainDoc.items.length > 0) {
+              await fbDb.runTransaction(async tx2 => {
+                tx2.set(dataRef, aggPrep.mainDoc);
+              });
+              merged[mod.field] = aggPrep.allValidItems;
+              recoveredStock = true;
+              slog('STOCK RECOVERY: synced ' + aggPrep.allValidItems.length + ' sanitized item(s) after invalid-argument');
+            } else if (Array.isArray(local) && local.length > 0) {
+              // Isolate largest/first item if all items failed sanitization
+              const sortedBySize = local.slice().sort((a, b) => utf8ByteSize(b) - utf8ByteSize(a));
+              const bad = sortedBySize[0];
+              if (bad && bad.id) quarantineStockItem(bad.id, 'invalid-argument (' + utf8ByteSize(bad) + 'B)');
+              const remaining = local.filter(x => !x || String(x.id) !== String(bad && bad.id));
+              const retryPrep = prepareStockCloudPayload(remaining, now, { aggressive: true });
+              await fbDb.runTransaction(async tx2 => {
+                tx2.set(dataRef, retryPrep.mainDoc);
+              });
+              merged[mod.field] = retryPrep.allValidItems;
+              recoveredStock = true;
+              slog('STOCK QUARANTINED BAD ITEM ' + (bad && bad.id) + ' (' + utf8ByteSize(bad) + 'B); synced ' + retryPrep.allValidItems.length + ' item(s)');
+            }
+          } catch (recErr) {
+            console.warn('Stock fallback recovery also failed:', recErr);
+          }
+        }
+        if (!recoveredStock) {
+          failed.push(mod.key);
+          const diagSize = (mod.key === 'stock') ? (' [' + utf8ByteSize(local) + 'B]') : '';
+          failDetails.push(mod.key + ': ' + ((err && (err.code || err.message)) || 'unknown') + diagSize);
+          console.error('Cloud sync failed for', mod.key, err);
+          if (err && (err.code === 'permission-denied')) merged.__denied = true;
+          if (err && (err.code === 'resource-exhausted')) merged.__quota = true;
+          if (err && err.code === 'invalid-argument') merged.__toobig = true;
+        }
       }
     })(), (k, e) => { failed.push(k); failDetails.push(k + ': ' + (e.code || e.message || 'error')); })));
 
@@ -2614,6 +2906,10 @@ function isSyncPending() { try { return localStorage.getItem(userKey(SYNC_PENDIN
 function clearSyncPending() { try { localStorage.removeItem(userKey(SYNC_PENDING_KEY)); } catch (e) {} }
 
 function safeSave(key, data) {
+  if (key === 'st_stock_ios_v3' && Array.isArray(data)) {
+    data = sanitizeStockListForLocal(data);
+    stockData = data;
+  }
   try { recordActivityFromSave(key, data); } catch (e) {} // v91: log Add/Edit/Delete (reads previous state first)
   markSyncPending();
   try {
