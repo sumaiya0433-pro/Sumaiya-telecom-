@@ -745,3 +745,15 @@
 - Folder picker (showDirectoryPicker) ab sirf desktop browsers par chalta hai; phone aur APK par seedha download.
 - APK mein backup Downloads/Sumaiya Telecom webapp backup mein save hota hai.
 - Service worker cache v242, app.js?v=242.
+
+## v243 - Staff live activity fix
+- Staff cashbook add / edit / stock-sale entries ab Live Activity mein log hote hain (owner ko dikhte hain).
+- Staff cashbook edit ab local aur cloud dono mein save hota hai.
+- app.js?v=243, cache v243.
+
+## v244 - Top strip
+- Top info strip ab owner ke liye hamesha dikhti hai; latest entry owner ya staff dono ka dikhta hai, naam ke saath.
+- Koi entry na ho to "No activity yet", feed connect na ho to "Connecting to live feed…".
+
+## v245 - Live Activity top bar
+- Live Activity tab ke upar ke chhote bar mein latest 1-2 entries dikhti hain (owner ya staff, naam ke saath), filters se independent.

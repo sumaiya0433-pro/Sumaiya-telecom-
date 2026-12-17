@@ -685,6 +685,7 @@ function commitSectionStockDeduction(ctx, sourceLabel, dateStr, refId, extraCash
       cashEntry.createdAt = new Date().toISOString();
     }
     cashData.unshift(cashEntry);
+    if (isStaff) logCashActivity('ADD', null, cashEntry);
     if (typeof syncCashEntryToCloud === 'function') syncCashEntryToCloud(cashEntry, false);
     if (!isStaff) safeSave('st_cash_ios_v3', cashData);
     try { renderCashCards(); } catch (e) {}

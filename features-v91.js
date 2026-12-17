@@ -146,6 +146,23 @@ function recordActivityFromSave(key, data) {
   } catch (e) { console.warn('[activity] diff failed', e); }
 }
 
+// v243: Staff cashbook add/edit paths save straight to localStorage / cash_entries (not via safeSave),
+// so recordActivityFromSave() never sees them. These calls write the Live Activity line explicitly.
+function logCashActivity(action, before, after) {
+  try {
+    if (!after || !currentUser || !getShopCloudDocRef()) return;
+    const changes = (action === 'EDIT' && before) ? actDiffFields(before, after) : [];
+    if (action === 'EDIT' && !changes.length) return;
+    writeActivityLog({
+      action: action,
+      module: 'Cashbook',
+      title: actTitleText('Cashbook', after),
+      detail: actSummaryText('Cashbook', after),
+      changes: changes
+    });
+  } catch (e) { console.warn('[activity] cash log failed', e); }
+}
+
 function writeActivityLog(e) {
   const ref = getShopCloudDocRef();
   if (!ref) return;

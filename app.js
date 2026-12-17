@@ -7014,11 +7014,19 @@ function saveCashbookCalcEntry() {
   if (editIdxStr !== '') {
     const idx = Number(editIdxStr);
     if (cashData[idx]) {
+      const beforeEdit = { ...cashData[idx] };
       const updated = { ...cashData[idx], date, type: calcTxType, mode: calcPayMode, amt, desc, billPhoto: calcBillPhoto };
       delete updated.cashAmt;
       delete updated.onlineAmt;
       Object.assign(updated, splitFields);
       cashData[idx] = stampEditActor(updated);
+      if (currentRoleContext.isStaff) {
+        // v243: staff edit ko local + cloud dono me save karo, warna owner ko kabhi nahi dikhega
+        try { localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); } catch (e) {}
+        if (!cashData[idx].ownerUid) cashData[idx].ownerUid = activeShopOwnerUid; // Firestore rule: ownerUid required
+        syncCashEntryToCloud(cashData[idx], false);
+        logCashActivity('EDIT', beforeEdit, cashData[idx]);
+      }
     }
     showToast('Cashbook Entry Updated!');
   } else {
@@ -7038,6 +7046,7 @@ function saveCashbookCalcEntry() {
       newEntry.createdAt = new Date().toISOString();
       cashData.unshift(newEntry);
       try { localStorage.setItem(userKey('st_cash_ios_v3'), JSON.stringify(cashData)); } catch (e) {}
+      logCashActivity('ADD', null, newEntry);
       calcStockPostSave('', newEntry);
       fbDb.collection('sumaiya_telecom_shops').doc(activeShopOwnerUid)
         .collection('cash_entries').doc(newEntry.id).set(cleanForCloud(newEntry))
