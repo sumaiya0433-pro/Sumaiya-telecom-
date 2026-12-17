@@ -1,3 +1,10 @@
+## v246 — Strict owner and staff role assignment
+
+- **Owner role is fixed:** only `skabdulmajid0433@gmail.com` (verified email) gets owner access. A backend admin can be granted owner with the custom claim `admin: true` (set via Firebase Admin SDK). The client cannot set it.
+- **Default role is staff:** every other signup is staff. Signup no longer creates a personal shop. A user without an owner staff link sees "No shop access yet" and is signed out.
+- **Server-side enforcement (`firestore.rules`):** owner-only writes and reads (shop meta, modules, photos, activity logs, cash entries, staff links, PIN) use `isShopOwner()`, which checks the owner role. Only the owner role can create a shop.
+- Cache bumped to `sumaiya-telecom-v246-offline`.
+
 ## v241 — Compact recent info: short labels, small text, clear time
 
 - Recent bar shows short labels: **Add**, **Edit**, **Del**.
