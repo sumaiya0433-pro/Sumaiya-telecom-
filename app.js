@@ -9846,9 +9846,28 @@ function _bkDownload(text, fileName) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
+// Phone/tablet browsers aur APK (Android WebView) par folder picker kaam nahi karta,
+// isliye yahan folder picker bilkul nahi dikhana.
+function _bkIsPhoneOrApp() {
+  const ua = navigator.userAgent || '';
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const isAppWebView = !!window.AndroidDownloadBridge || /; wv\)/.test(ua);
+  return isMobileUa || isAppWebView;
+}
+
 async function exportFullBackupFile() {
   const text = JSON.stringify(buildFullDataSnapshot(), null, 2);
   const fileName = _bkFileName();
+
+  // Phone / APK: seedha download (APK mein native code Downloads/Sumaiya Telecom webapp backup me save karta hai)
+  if (_bkIsPhoneOrApp()) {
+    _bkDownload(text, fileName);
+    const where = window.AndroidDownloadBridge
+      ? 'Downloads / ' + BACKUP_FOLDER_NAME
+      : 'Downloads';
+    showToast('✅ Backup saved to ' + where + ': ' + fileName);
+    return;
+  }
 
   // Desktop Chrome/Edge: "Sumaiya Telecom webapp backup" folder me seedha save
   if (window.showDirectoryPicker) {
@@ -9877,9 +9896,9 @@ async function exportFullBackupFile() {
     }
   }
 
-  // Phone browsers (Android/iOS) save the backup to the Downloads folder.
+  // Fallback: normal download
   _bkDownload(text, fileName);
-  showToast('✅ Backup saved to your phone Downloads folder: ' + fileName);
+  showToast('✅ Backup downloaded: ' + fileName);
 }
 
 function importFullBackupFile(input) {

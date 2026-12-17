@@ -740,3 +740,8 @@
 2. Publish `firestore.rules` in Firebase Console > Firestore > Rules.
 3. Open the app as the owner while online and wait for "Cloud Synced".
 4. Ask one staff member to sign in and confirm: changed permissions appear without reopening, and a deleted record appears in the owner's Recycle Bin.
+
+## v242 - Backup fix
+- Folder picker (showDirectoryPicker) ab sirf desktop browsers par chalta hai; phone aur APK par seedha download.
+- APK mein backup Downloads/Sumaiya Telecom webapp backup mein save hota hai.
+- Service worker cache v242, app.js?v=242.
