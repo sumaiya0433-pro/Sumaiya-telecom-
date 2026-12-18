@@ -5391,3 +5391,13 @@ nav.tab-bar.st-sliding-sections-bar .tab-btn {
 .shop-header.st-top-header .st-right-col .st-rc-text b { font-weight: 700; color: var(--text-sub); }
 .shop-header.st-top-header .st-right-col .st-rc-chg { color: var(--text-sub); }
 .shop-header.st-top-header .st-right-col .st-rc-time { font-size: 9px !important; color: var(--text-sub); font-variant-numeric: tabular-nums; }
+
+/* ===== v247: Sticky top header ===== */
+/* Header scroll ke saath top par chipka rahega. Kisi parent par overflow: hidden/auto nahi hai, isliye sticky nahi tootega. */
+.shop-header.st-top-header {
+  position: sticky;                 /* viewport ke top par stick hoga */
+  top: 0;
+  z-index: 900;                     /* content ke upar; modals (999+) aur ledger (998) ke neeche */
+  background: var(--bg-base);       /* solid/opaque, taaki peeche ka content dikhe nahi */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); /* scroll karte waqt halka depth shadow */
+}

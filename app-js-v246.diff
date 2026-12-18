@@ -1,0 +1,114 @@
+--- /home/claude/app.js.orig	2026-12-17 10:01:09.722658383 +0000
++++ project/app.js	2026-12-17 10:01:24.189155999 +0000
+@@ -18,6 +18,8 @@
+ const PERMANENT_GDRIVE_CLIENT_ID = "320971983447-rd4eocb0c095pnuro387hjgpd28kvhbf.apps.googleusercontent.com";
+ 
+ let fbApp = null;
++// v246: the ONLY account that gets the owner role. Rules enforce the same address.
++const OWNER_EMAIL = 'skabdulmajid0433@gmail.com';
+ let fbAuth = null;
+ let fbDb = null;
+ let fbUnsubscribeDoc = null;
+@@ -1296,7 +1298,7 @@
+   const isSignup = mode === 'signup';
+   document.getElementById('signupNameGroup').style.display = isSignup ? 'block' : 'none';
+   document.getElementById('authFullName').required = isSignup;
+-  document.getElementById('authSubmitBtn').innerText = isSignup ? 'Create Account & Enter Shop' : 'Login to Sumaiya Telecom';
++  document.getElementById('authSubmitBtn').innerText = isSignup ? 'Create Account' : 'Login to Sumaiya Telecom';
+   document.getElementById('btnAuthLoginTab').className = 'auth-switch-btn' + (!isSignup ? ' active' : '');
+   document.getElementById('btnAuthSignupTab').className = 'auth-switch-btn' + (isSignup ? ' active' : '');
+   clearAuthAlerts();
+@@ -1338,6 +1340,7 @@
+ async function submitEmailAuth(e) {
+   e.preventDefault();
+   clearAuthAlerts();
++  _accessBlocked = false;
+ 
+   const email = (document.getElementById('authEmailInput').value || '').trim().toLowerCase();
+   const pass = document.getElementById('authPassInput').value;
+@@ -2725,6 +2728,38 @@
+   fbWriteTimer = setTimeout(runCloudSync, 400);
+ }
+ 
++// ---- v246 access control helpers ----
++let _accessBlocked = false;
++
++function isOwnerEmail(email) {
++  return (email || '').trim().toLowerCase() === OWNER_EMAIL;
++}
++
++// Owner role: (a) the fixed owner email, once verified; (b) a backend admin custom claim.
++// Offline restore (no Firebase user yet) trusts the saved session for the fixed email only.
++async function resolveIsOwnerRole(user) {
++  const fbU = fbAuth && fbAuth.currentUser;
++  if (isOwnerEmail(user.email) && (!fbU || fbU.emailVerified === true)) return true;
++  try {
++    if (fbU) {
++      const t = await fbU.getIdTokenResult();
++      if (t && t.claims && t.claims.admin === true) return true;
++    }
++  } catch (e) {}
++  return false;
++}
++
++// Signed in, but no owner role and no staff link: keep the user out of the shop.
++async function blockUnassignedAccount(message) {
++  _accessBlocked = true;
++  currentUser = null;
++  activeShopOwnerUid = null;
++  try { localStorage.removeItem(ST_SESSION_KEY); } catch (e) {}
++  if (fbAuth) { try { await fbAuth.signOut(); } catch (e) {} }
++  showAuthGate();
++  showAuthErr(message);
++}
++
+ async function completeUserLogin(user) {
+   const _cacheUsable = ('cachedLink' in user) && !user._forceLookup;
+   const _cachedLinkUsed = user.cachedLink || null;
+@@ -2738,7 +2773,23 @@
+   if (_cacheUsable) _staffLinkLookupFailed = false;
+   // offline / lookup failed: reuse the role saved at last successful login (so staff is not treated as owner)
+   if (!staffLink && _staffLinkLookupFailed && user.cachedLink) staffLink = user.cachedLink;
+-  if (staffLink && staffLink.ownerUid && staffLink.ownerUid !== user.uid) {
++  // v246 access control: owner role is fixed. Everyone else is STAFF and needs a staff link.
++  // Nobody gets their own shop on signup any more.
++  const isOwnerRole = await resolveIsOwnerRole(user);
++  let hasLinkNow = !!(staffLink && staffLink.ownerUid && staffLink.ownerUid !== user.uid);
++  // A cached "no link" must not lock someone out: confirm with the server once.
++  if (!isOwnerRole && !hasLinkNow && _cacheUsable) {
++    staffLink = await resolveStaffLinkForEmail(user.email);
++    hasLinkNow = !!(staffLink && staffLink.ownerUid && staffLink.ownerUid !== user.uid);
++  }
++  if (!isOwnerRole && !hasLinkNow) {
++    let msg = 'No shop access yet. Owner se staff access link karwayen, phir login karein.';
++    if (_staffLinkLookupFailed) msg = 'Staff access check nahi ho paya. Internet connect karke dobara login karein.';
++    else if (isOwnerEmail(user.email)) msg = 'Owner email verify karein (inbox/spam check karein), phir login karein.';
++    await blockUnassignedAccount(msg);
++    return;
++  }
++  if (!isOwnerRole) {
+     activeShopOwnerUid = staffLink.ownerUid;
+     currentRoleContext = {
+       isStaff: true,
+@@ -2759,11 +2810,12 @@
+   }
+ 
+   if (!_staffLinkLookupFailed) {
+-    user.cachedLink = (staffLink && staffLink.ownerUid && staffLink.ownerUid !== user.uid) ? staffLink : null;
++    user.cachedLink = (!isOwnerRole && hasLinkNow) ? staffLink : null;
+     currentUser = user;
+     try { localStorage.setItem(ST_SESSION_KEY, JSON.stringify(user)); } catch (e) {}
+   }
+ 
++  _accessBlocked = false;
+   const _splash = document.getElementById('authBootSplash'); if (_splash) _splash.style.display = 'none';
+   document.getElementById('authGateScreen').style.display = 'none';
+   document.getElementById('mainAppShell').style.display = 'block';
+@@ -11898,6 +11950,7 @@
+ 
+   const restoreSaved = () => {
+     if (currentUser) return;
++    if (_accessBlocked) { showAuthGate(); return; } // v246: blocked account must not auto-restore
+     if (savedSession) {
+       completeUserLogin(savedSession)
+         .then(() => { if (!fbAuth || !fbAuth.currentUser) { try { setCloudSyncStatus('⚠ Offline mode: cloud sync is paused', '#f59e0b'); } catch (x) {} } })

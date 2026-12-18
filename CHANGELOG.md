@@ -1,3 +1,9 @@
+## v247 — Sticky top header
+
+- The top shop header now stays fixed at the top while scrolling (`position: sticky`, `top: 0`, `z-index: 900`).
+- Solid background and a soft bottom shadow keep scrolled content from showing through.
+- CSS only, no parent overflow changes. Cache bumped to `sumaiya-telecom-v247-offline`.
+
 ## v246 — Strict owner and staff role assignment
 
 - **Owner role is fixed:** only `skabdulmajid0433@gmail.com` (verified email) gets owner access. A backend admin can be granted owner with the custom claim `admin: true` (set via Firebase Admin SDK). The client cannot set it.
