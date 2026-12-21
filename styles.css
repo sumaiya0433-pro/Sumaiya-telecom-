@@ -5401,3 +5401,9 @@ nav.tab-bar.st-sliding-sections-bar .tab-btn {
   background: var(--bg-base);       /* solid/opaque, taaki peeche ka content dikhe nahi */
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); /* scroll karte waqt halka depth shadow */
 }
+
+/* v2: Processing / Complete / Failed + Sort ek hi compact line mein; mobile par scroll, overflow nahi */
+#jobStatusBar.job-status-chips { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; align-items: center; max-width: 100%; scrollbar-width: none; }
+#jobStatusBar.job-status-chips::-webkit-scrollbar { display: none; }
+#jobStatusBar .chip-btn { font-size: 10.5px; padding: 4px 7px; line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
+#jobStatusBar .job-sort-chip { margin-left: auto; }

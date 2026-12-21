@@ -10417,6 +10417,15 @@ function toggleJobFlag(idx, kind) {
   showToast('Status badalne ke liye ✏️ Edit screen kholein.');
 }
 
+// v252: Service list ka sort (false = newest first, true = oldest first)
+let jobSortAsc = (() => { try { return localStorage.getItem('st_job_sort_asc_v1') === '1'; } catch (e) { return false; } })();
+function setJobSortAsc(asc) {
+  jobSortAsc = !!asc;
+  try { localStorage.setItem('st_job_sort_asc_v1', jobSortAsc ? '1' : '0'); } catch (e) {}
+  renderJobListInto('jobTicketsList', false);
+}
+function toggleJobSortAsc() { setJobSortAsc(!jobSortAsc); }
+
 function renderJobCards() {
   renderJobListInto('jobTicketsList', false);
   renderJobListInto('tcTicketsList', true);
@@ -10497,7 +10506,7 @@ function renderJobListInto(boxId, tc) {
       kept.forEach(r => rows.push(r));
     }
   }
-  rows.sort((a, b) => chronoCompareDesc(a.job, b.job));
+  rows.sort((a, b) => jobSortAsc ? -chronoCompareDesc(a.job, b.job) : chronoCompareDesc(a.job, b.job));
 
   if (bar) {
     const dashChip = (!tc && canViewDashboards())
@@ -10521,7 +10530,8 @@ function renderJobListInto(boxId, tc) {
         ['FAILED', '❌ Failed', statusCounts.FAILED || 0]
       ];
       sBar.innerHTML = opts.map(([k, l, n]) =>
-        `<button type="button" class="chip-btn${cur === k ? ' active' : ''}" onclick="setJobStatusFilter('${activeCat}','${k}')">${l} (${n})</button>`).join('');
+        `<button type="button" class="chip-btn${cur === k ? ' active' : ''}" onclick="setJobStatusFilter('${activeCat}','${k}')">${l} (${n})</button>`).join('')
+        + `<button type="button" class="chip-btn job-sort-chip" onclick="toggleJobSortAsc()" title="Sort: ${jobSortAsc ? 'Oldest first' : 'Newest first'}">⇅ ${jobSortAsc ? 'Oldest' : 'Newest'}</button>`;
     } else {
       sBar.innerHTML = '';
     }
@@ -12850,7 +12860,9 @@ document.addEventListener('click', function(ev) {
     if (!touch) return;
     if (touch.clientX < EDGE_ZONE || touch.clientX > window.innerWidth - EDGE_ZONE) return;
     const t = e.target instanceof Element ? e.target : null;
-    if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
+    // v2: Category bar (Pickup/Delivery, Submit/Collect) par swipe allowed; ye bar scroller nahi hai
+    const onCatBar = !!(t && t.closest('#jobCatBar, #tcCatBar'));
+    if (!t || (!onCatBar && t.closest(SKIP_SELECTOR)) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
     g = { x: touch.clientX, y: touch.clientY, t: Date.now(), live: false, dead: false, pane: null };
     multi = false;
   }, { passive: true });
@@ -12915,7 +12927,9 @@ document.addEventListener('click', function(ev) {
     if (Math.abs(e.deltaX) < WHEEL_MIN_X || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 2) return;
     if (Date.now() < wheelLockUntil) return;
     const t = e.target instanceof Element ? e.target : null;
-    if (!t || t.closest(SKIP_SELECTOR) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
+    // v2: Category bar (Pickup/Delivery, Submit/Collect) par swipe allowed; ye bar scroller nahi hai
+    const onCatBar = !!(t && t.closest('#jobCatBar, #tcCatBar'));
+    if (!t || (!onCatBar && t.closest(SKIP_SELECTOR)) || insideHorizontalScroller(t) || navSwipeBlocked()) return;
     wheelLockUntil = Date.now() + WHEEL_COOLDOWN;
     swipeNavigate(e.deltaX > 0 ? 1 : -1, null);
   }, { passive: true });

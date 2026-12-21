@@ -1,4 +1,8 @@
-## v1 — Webapp v1 (Tools & PIN removed; backup/restore made exact)
+## v2 — Service Sort/Category button right side par; version v2
+- Service: status line (All / Processing / Complete / Failed / Sort) ab category bar ke turant neeche hai, form ke neeche nahi.
+- Service: category bar par swipe slide ab chalta hai (pehle .filter-chips skip rule ki wajah se ignore hota tha).
+- Service: Category button hata diya. ⇅ Sort ab status line (📋 All / ⏳ Processing / ✅ Complete / ❌ Failed) ke end mein ek compact line mein hai, mobile par scroll.
+- Service section (right side): "⇅ Sort · 📂 Category" compact button. Sort = newest/oldest toggle, Category = category bar show/hide (features-v252.js, app.js jobSortAsc). Shot hata diya.
 - Header (right side): Live activity strip upar, Cloud Sync badge + ⚙️ gear uske neeche.
 - Settings > Backup: galat change wapas liya gaya (App Version upar, Cloud Sync Log uske neeche).
 - Removed the 🧰 Tools panel (features-v189.js) and the PIN lock (features-v190.js, pin-crypto.js). Removed the Settings "Tools & PIN" pane, its quick tile, and staff hide rules.
