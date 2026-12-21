@@ -1,6 +1,6 @@
 /* Sumaiya Telecom PWA service worker — full offline app shell + reliable static & CDN asset caching. */
 'use strict';
-const CACHE_VERSION = 'sumaiya-telecom-v249-offline';
+const CACHE_VERSION = 'sumaiya-telecom-v250-offline';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './brand-assets.js',
   './pin-crypto.js',
   './appcheck-init.js',
+  './build-info.js',
   './features-v73.js',
   './features-v74.js',
   './features-v76.js',
@@ -28,6 +29,7 @@ const APP_SHELL = [
   './features-v209.js',
   './features-v210.js',
   './features-v235.js',
+  './features-v250.js',
   './styles.css',
   './manifest.json'
 ];
@@ -129,6 +131,11 @@ self.addEventListener('fetch', event => {
     }
     if (/\.(?:js|css)$/i.test(url.pathname)) {
       event.respondWith(networkFirst(request));
+      return;
+    }
+    if (/version\.json$/i.test(url.pathname)) {
+      // Latest deploy status ke liye hamesha server se (cache nahi)
+      event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match(request)));
       return;
     }
     if (/\.(?:json|png|svg|ico|woff2?)$/i.test(url.pathname)) {

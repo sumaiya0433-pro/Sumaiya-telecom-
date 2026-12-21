@@ -1,3 +1,9 @@
+## v1 — App version status in Settings
+- Settings > Backup mein "App Version" card: chal rahe build, kab apply hua, latest GitHub deploy, aur status (up-to-date / update available / offline).
+- build-info.js + version.json: GitHub Action (.github/workflows/stamp-version.yml) har push par ye files update karta hai (version, commit SHA, build time).
+- features-v250.js: "applied" time device par pehli baar naya build chalne par save hota hai.
+- sw.js: version.json hamesha network se (no-cache). CACHE_VERSION v250.
+
 ## v249 — Automatic stock sync (no popup)
 - features-v194.js: startup confirm() popup hata diya. Stock sync ab automatic hota hai.
 - Rule 1 (double-deduction guard): agar same item, qty, date (aur sell price) ka unlinked OUT log pehle se hai, to sirf cashId link hota hai, stock dobara nahi katta.
