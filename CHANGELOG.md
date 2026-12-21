@@ -1,3 +1,21 @@
+## v249 — Automatic stock sync (no popup)
+- features-v194.js: startup confirm() popup hata diya. Stock sync ab automatic hota hai.
+- Rule 1 (double-deduction guard): agar same item, qty, date (aur sell price) ka unlinked OUT log pehle se hai, to sirf cashId link hota hai, stock dobara nahi katta.
+- Rule 2: warna stock se qty kati jaati hai aur OUT log cashId ke saath save hota hai.
+- Rule 3: stock kam ho to jitna stock hai utna katta hai (kabhi negative nahi), baaki toast mein dikhta hai.
+- Har line ka flag (stockDeducted, mode, autoAt) localStorage `st_v194_stock_flags` mein; ek line do baar process nahi hoti.
+- sw.js: CACHE_VERSION v249.
+
+## v248 — Stock-check popup fix
+- features-v194.js: startup popup ("Cashbook mein ye stock sales hain...") ab sirf pending lines dikhata hai (jo abhi link/kam nahi hui aur pehle settle nahi hui).
+- Har cashbook stock line ka flag alag store hota hai (key: entry id + stock id + qty) in localStorage `st_v194_stock_flags`.
+  - OK → stockDeducted: true, stockFixedAt
+  - Cancel → stockCheckDismissed: true (silent, dobara nahi aayega)
+  - Stock kam ho → stockCheckDismissed + reason 'stock-short' (toast mein dikhaya jata hai)
+  - Error → flag nahi lagta, agli baar phir check hota hai
+- Purana signature-based check hata diya: ab naye sale add hone par purani settled entries dubara popup mein nahi aati.
+- sw.js: CACHE_VERSION v248 (naya code cache se aaye).
+
 ## v247 — Sticky top header
 
 - The top shop header now stays fixed at the top while scrolling (`position: sticky`, `top: 0`, `z-index: 900`).

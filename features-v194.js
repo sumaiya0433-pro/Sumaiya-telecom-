@@ -31,8 +31,20 @@
   }
 
   // ---------- 2. Owner: recent cashbook stock-sales ka link check ----------
-  const DONE_KEY = 'st_v194_stocklink_done';
+  // v248 fix: popup sirf un lines ke liye aata hai jo abhi tak stock se link/kam nahi hue
+  // aur jinka OK/Cancel pehle se settle nahi hua. Har line ka flag alag store hota hai,
+  // isliye naye sale add hone par purani settled entries dubara popup mein nahi aati.
+  const FLAG_KEY = 'st_v194_stock_flags';
   const DAYS_BACK = 7;
+
+  function readFlags() {
+    try { return JSON.parse(localStorage.getItem(FLAG_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function writeFlags(f) {
+    try { localStorage.setItem(FLAG_KEY, JSON.stringify(f)); } catch (e) {}
+  }
+  // Har cashbook stock line ki unique key: entry id + stock id + qty
+  function lineKey(txId, line) { return txId + '|' + line.stockId + '|' + line.qty; }
 
   function recentCutoff() {
     const d = new Date();
@@ -41,7 +53,8 @@
   }
 
   // Un cashbook stock-sale lines ko dhoondo jinke liye Stock ka OUT log (cashId ke saath) nahi hai
-  function findUnlinkedSales() {
+  // aur jo pehle se settle (fixed / dismissed) nahi hui
+  function findPendingSales(flags) {
     const cash = (typeof cashData !== 'undefined' && Array.isArray(cashData)) ? cashData : [];
     const stock = (typeof stockData !== 'undefined' && Array.isArray(stockData)) ? stockData : [];
     const cutoff = recentCutoff();
@@ -50,6 +63,7 @@
       if (!tx || !tx.id || !Array.isArray(tx.stockLines) || !tx.stockLines.length) return;
       if (!tx.date || tx.date < cutoff) return;
       tx.stockLines.forEach(line => {
+        if (flags[lineKey(tx.id, line)]) return;      // already fixed / dismissed
         const it = stock.find(s => s && s.id === line.stockId);
         if (!it) return;
         // Agar log bhar gaya ho (cap 300) to purane sales ka pata nahi chalta: false alarm se bachne ke liye skip
@@ -61,57 +75,77 @@
     return out;
   }
 
-  function applyLinkFix(items) {
-    const applied = [], skipped = [];
+  // AUTO: kya ye sale ka stock pehle hi kisi OUT log mein kat chuka hai (bina cashId ke)?
+  // Same item, same qty, same date (aur sell price) wala unlinked OUT mil jaye to wahi is sale ka hai:
+  // sirf link karo, dobara stock mat kato (double deduction se bachav).
+  function findExistingOut(it, tx, line) {
+    const q = Number(line.qty) || 0;
+    return (it.log || []).find(x =>
+      x && x.type === 'OUT' && !x.cashId &&
+      x.date === tx.date && Number(x.qty) === q &&
+      (line.sellPrice == null || Number(x.sellPrice) === Number(line.sellPrice))
+    ) || null;
+  }
+
+  // Stock sync: har pending line ke liye auto decision. Stock kabhi negative nahi hota.
+  function autoFixStock(items) {
+    const results = [];
     items.forEach(({ tx, line, it }) => {
+      const key = lineKey(tx.id, line);
       const q = Number(line.qty) || 0;
-      if (!(q > 0) || (Number(it.qty) || 0) < q) { skipped.push(line.name); return; }
+      if (!(q > 0)) { results.push({ key, status: 'skip' }); return; }
       try {
-        // Pehle log, phir qty: agar log likhne mein error aaye to stock adhoora nahi badlega
-        stockLogPush(it, 'OUT', q, 'Sold via Cashbook (v194 link fix)', it.cost, tx.date, line.sellPrice);
-        const lg = it.log[it.log.length - 1];
-        if (lg) lg.cashId = tx.id;
-        it.qty = (Number(it.qty) || 0) - q;
-        stampEditActor(it);
-        applied.push(`${line.name} x${q}`);
+        const existing = findExistingOut(it, tx, line);
+        if (existing) {
+          existing.cashId = tx.id;
+          results.push({ key, status: 'linked', name: line.name, qty: q });
+          return;
+        }
+        const have = Math.max(0, Number(it.qty) || 0);
+        const take = Math.min(q, have);
+        if (take > 0) {
+          stockLogPush(it, 'OUT', take, 'Sold via Cashbook (auto stock sync)', it.cost, tx.date, line.sellPrice);
+          const lg = it.log[it.log.length - 1];
+          if (lg) lg.cashId = tx.id;
+          it.qty = have - take;
+          stampEditActor(it);
+        }
+        results.push({ key, status: take < q ? 'partial' : 'fixed', name: line.name, qty: take, short: q - take });
       } catch (e) {
-        console.error('v194 link fix failed for', line.name, e);
-        skipped.push(line.name);
+        // Error par flag nahi lagta: agli baar phir koshish hogi
+        console.error('v194 auto stock sync failed for', line.name, e);
+        results.push({ key, status: 'error' });
       }
     });
-    if (applied.length) {
+    if (results.some(r => ['linked', 'fixed', 'partial'].includes(r.status))) {
       safeSave('st_stock_ios_v3', stockData);
       try { renderStockCards(); } catch (e) {}
     }
-    return { applied, skipped };
-  }
-
-  function signatureOf(items) {
-    return items.map(({ tx, line }) => tx.id + ':' + line.stockId + ':' + line.qty).sort().join('|');
+    return results;
   }
 
   function checkOwnerStockLinks() {
     if (isStaff()) return;
     if (typeof cashData === 'undefined' || typeof stockData === 'undefined') return;
-    const items = findUnlinkedSales();
+    const items = findPendingSales(readFlags());
     if (!items.length) return;
-    const sig = signatureOf(items);
-    let done = '';
-    try { done = localStorage.getItem(DONE_KEY) || ''; } catch (e) {}
-    if (done === sig) return;                       // yeh set pehle hi confirm/cancel ho chuka hai
 
-    const lines = items.map(({ tx, line, it }) =>
-      `• ${tx.date} — ${line.name} x${line.qty} (stock abhi ${it.qty} pcs)`).join('\n');
-    const ok = window.confirm(
-      'Cashbook mein ye stock sales hain par stock se qty kam nahi hui:\n\n' + lines +
-      '\n\nAbhi stock se ye qty kam karein?\n(OK = haan, Cancel = nahi)');
-    try { localStorage.setItem(DONE_KEY, sig); } catch (e) {}
-    if (!ok) { if (typeof showToast === 'function') showToast('Stock check skip kiya gaya.'); return; }
+    const results = autoFixStock(items);
+    const flags = readFlags();
+    const now = new Date().toISOString();
+    results.forEach(r => {
+      if (r.status === 'error' || r.status === 'skip') return;
+      flags[r.key] = { stockDeducted: true, mode: r.status, autoAt: now, ...(r.short ? { shortBy: r.short } : {}) };
+    });
+    writeFlags(flags);
 
-    const { applied, skipped } = applyLinkFix(items);
-    let msg = applied.length ? `✅ Stock kam kiya: ${applied.join(', ')}` : 'Koi stock kam nahi hua.';
-    if (skipped.length) msg += ` | Stock kam nahi tha: ${skipped.join(', ')}`;
-    if (typeof showToast === 'function') showToast(msg);
+    const done = results.filter(r => ['fixed', 'partial', 'linked'].includes(r.status));
+    if (done.length && typeof showToast === 'function') {
+      const short = done.filter(r => r.short).map(r => `${r.name} (${r.short} kam)`);
+      let msg = `✅ Stock auto-sync: ${done.length} sale(s) update hui`;
+      if (short.length) msg += ` | Stock kam tha: ${short.join(', ')}`;
+      showToast(msg);
+    }
   }
 
   function init() {
