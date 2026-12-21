@@ -93,6 +93,7 @@
     card.id = 'appVersionCard';
     card.className = 'form-card';
     card.style.cssText = 'padding:10px; margin-bottom:12px;';
+    // App Version card sabse upar (Cloud Sync Log uske neeche rehta hai)
     pane.insertBefore(card, pane.firstChild);
     refresh();
   }

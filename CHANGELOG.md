@@ -1,4 +1,6 @@
 ## v1 — Webapp v1 (Tools & PIN removed; backup/restore made exact)
+- Header (right side): Live activity strip upar, Cloud Sync badge + ⚙️ gear uske neeche.
+- Settings > Backup: galat change wapas liya gaya (App Version upar, Cloud Sync Log uske neeche).
 - Removed the 🧰 Tools panel (features-v189.js) and the PIN lock (features-v190.js, pin-crypto.js). Removed the Settings "Tools & PIN" pane, its quick tile, and staff hide rules.
 - features-v191.js now only holds the compact Settings layout, and deletes leftover local PIN keys once.
 - Full-backup file restore now REPLACES current data with the backup (was merge). Old deleted or stale entries no longer come back from a file restore. The undo copy is still saved before restoring.
