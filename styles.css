@@ -5402,8 +5402,66 @@ nav.tab-bar.st-sliding-sections-bar .tab-btn {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); /* scroll karte waqt halka depth shadow */
 }
 
-/* v2: Processing / Complete / Failed + Sort ek hi compact line mein; mobile par scroll, overflow nahi */
-#jobStatusBar.job-status-chips { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; align-items: center; max-width: 100%; scrollbar-width: none; }
-#jobStatusBar.job-status-chips::-webkit-scrollbar { display: none; }
-#jobStatusBar .chip-btn { font-size: 10.5px; padding: 4px 7px; line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
-#jobStatusBar .job-sort-chip { margin-left: auto; }
+/* v4: Service section action row (1 horizontal line) + status bar (1 compact line, no scroll) */
+#jobActionRow {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+  align-items: stretch !important;
+  margin-bottom: 8px !important;
+}
+#jobActionRow > .job-cat-bar {
+  display: contents !important;
+}
+#jobActionRow .sec-act-btn,
+#jobActionRow > .job-cat-bar > .chip-btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  margin: 0 !important;
+  padding: 2px 3px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  border-radius: 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+}
+#jobStatusBar.job-status-chips {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: visible !important;
+  gap: 3px !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: -2px 0 8px !important;
+  padding: 0 !important;
+}
+#jobStatusBar .chip-btn {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  font-size: 9.2px !important;
+  font-weight: 700 !important;
+  padding: 4px 3px !important;
+  line-height: 1.15 !important;
+  min-height: 26px !important;
+  height: 26px !important;
+  border-radius: 7px !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#jobStatusBar .job-sort-chip {
+  flex: 0 0 auto !important;
+  margin-left: 2px !important;
+  padding: 4px 6px !important;
+}
