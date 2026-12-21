@@ -13,21 +13,12 @@
     const st = document.createElement('style');
     st.id = 'v194StaffCss';
     st.textContent = `
-      body.v194-staff #v189Btn,
-      body.v194-staff #v190PinBtn,
-      body.v194-staff #setSubToolsBtn,
-      body.v194-staff #settingsPaneTools { display: none !important; }
     `;
     document.head.appendChild(st);
   }
   function syncStaffClass() {
     const staff = isStaff();
     if (document.body) document.body.classList.toggle('v194-staff', staff);
-    // Staff par kisi bhi Tools/Settings pane ko khula na rehne do
-    if (staff) {
-      const pane = document.getElementById('settingsPaneTools');
-      if (pane && pane.style.display !== 'none') pane.style.display = 'none';
-    }
   }
 
   // ---------- 2. Owner: recent cashbook stock-sales ka link check ----------

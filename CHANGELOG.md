@@ -1,16 +1,31 @@
+## v1 — Webapp v1 (Tools & PIN removed; backup/restore made exact)
+- Removed the 🧰 Tools panel (features-v189.js) and the PIN lock (features-v190.js, pin-crypto.js). Removed the Settings "Tools & PIN" pane, its quick tile, and staff hide rules.
+- features-v191.js now only holds the compact Settings layout, and deletes leftover local PIN keys once.
+- Full-backup file restore now REPLACES current data with the backup (was merge). Old deleted or stale entries no longer come back from a file restore. The undo copy is still saved before restoring.
+- Auto and Drive restore also use replace.
+- Backup now includes UPI and shop brand settings (applied with the existing "newer wins" rule).
+- Repair-tools clock dial is kept (it's a clock design, not the Tools panel).
+- Known risk: cloud sync can still pull back records that exist in the cloud. Test on two devices before relying on it.
+
+## v2 — Backup includes device settings and delete tombstones
+- Backup snapshot now has a `settings` block: theme, auto theme, display layout, UI swipe, stock sort mode, and cash delete-tombstones.
+- Restore applies `settings`; tombstones merge as a union so deleted cash entries stay deleted.
+- Not included on purpose: `st_pin_hash_v1_` (PIN hash) and Google Drive tokens, for security.
+- Known gap: photos are still stripped from auto/Drive snapshots (size limit). The manual download keeps them.
+
 ## v1 — App version status in Settings
 - Settings > Backup mein "App Version" card: chal rahe build, kab apply hua, latest GitHub deploy, aur status (up-to-date / update available / offline).
 - build-info.js + version.json: GitHub Action (.github/workflows/stamp-version.yml) har push par ye files update karta hai (version, commit SHA, build time).
 - features-v250.js: "applied" time device par pehli baar naya build chalne par save hota hai.
 - sw.js: version.json hamesha network se (no-cache). CACHE_VERSION v250.
 
-## v249 — Automatic stock sync (no popup)
+## v1 — Automatic stock sync (no popup)
 - features-v194.js: startup confirm() popup hata diya. Stock sync ab automatic hota hai.
 - Rule 1 (double-deduction guard): agar same item, qty, date (aur sell price) ka unlinked OUT log pehle se hai, to sirf cashId link hota hai, stock dobara nahi katta.
 - Rule 2: warna stock se qty kati jaati hai aur OUT log cashId ke saath save hota hai.
 - Rule 3: stock kam ho to jitna stock hai utna katta hai (kabhi negative nahi), baaki toast mein dikhta hai.
 - Har line ka flag (stockDeducted, mode, autoAt) localStorage `st_v194_stock_flags` mein; ek line do baar process nahi hoti.
-- sw.js: CACHE_VERSION v249.
+- sw.js: CACHE_VERSION v1.
 
 ## v248 — Stock-check popup fix
 - features-v194.js: startup popup ("Cashbook mein ye stock sales hain...") ab sirf pending lines dikhata hai (jo abhi link/kam nahi hui aur pehle settle nahi hui).

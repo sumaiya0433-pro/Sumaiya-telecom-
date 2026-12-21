@@ -1704,6 +1704,9 @@ function applyCloudSnapshotDataUnsafe(d) {
 function _applyCloudSnapshotInner(d) {
   isApplyingRemoteCloudData = true;
   ['jobs', 'stock', 'cash', 'parties', 'phoneDeals', 'staff'].forEach(k => { if (Array.isArray(d[k])) sanitizeRecordIds(d[k]); });
+  try { restoreDeviceSettingsFromBackup(d.settings); } catch (e) { console.error('settings restore', e); }
+  try { reconcileUpiFromCloud(d.upiMeta); } catch (e) {}
+  try { reconcileShopBrandFromCloud(d.shopBrandMeta); } catch (e) {}
   if (Array.isArray(d.jobs)) { jobsData = d.jobs; localStorage.setItem(userKey('st_jobs_ios_v3'), JSON.stringify(jobsData)); }
   if (Array.isArray(d.stock)) {
     stockData = d.stock;
@@ -3386,7 +3389,7 @@ function restoreAutoSnapshotByIndex(idx) {
   const target = snaps[idx];
   if (!target || !target.data) return;
   if (!confirm(`Restore backup from ${target.stamp}?`)) return;
-  if (!applyCloudSnapshotData(target.data)) return;
+  if (!applyCloudSnapshotData(target.data, 'replace')) return;
   pushShopDataToFirebaseCloud();
   showToast('Auto-Backup Restored!');
 }
@@ -3478,8 +3481,36 @@ function buildFullDataSnapshot() {
     clockPrefs,
     navOptionsConfig,
     stockCategoriesConfig,
-    notesData: notesData
+    notesData: notesData,
+    settings: collectDeviceSettingsForBackup(),
+    upiMeta: buildUpiSharedForCloud(),
+    shopBrandMeta: buildShopBrandForCloud()
   };
+}
+
+// Device-level settings + delete tombstones: backup mein shamil hote hain taaki restore ke baad wapas aayein
+const BACKUP_SETTING_KEYS = ['st_theme_ios_v3', 'st_theme_auto_v1', 'st_display_layout_prefs_v1', 'st_ui_swipe_slide_v1', 'st_stock_sort_mode_v1'];
+function collectDeviceSettingsForBackup() {
+  const out = {};
+  BACKUP_SETTING_KEYS.forEach(k => {
+    try { const v = localStorage.getItem(k); if (v != null) out[k] = v; } catch (e) {}
+  });
+  try { out.st_deleted_cash_ids_v1 = JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]'); } catch (e) {}
+  return out;
+}
+function restoreDeviceSettingsFromBackup(s) {
+  if (!s || typeof s !== 'object') return;
+  BACKUP_SETTING_KEYS.forEach(k => {
+    if (typeof s[k] === 'string') { try { localStorage.setItem(k, s[k]); } catch (e) {} }
+  });
+  if (Array.isArray(s.st_deleted_cash_ids_v1)) {
+    try {
+      // Union: delete-tombstones kabhi kam nahi hote, sirf badhte hain
+      const cur = new Set(JSON.parse(localStorage.getItem('st_deleted_cash_ids_v1') || '[]').map(String));
+      s.st_deleted_cash_ids_v1.forEach(x => cur.add(String(x)));
+      localStorage.setItem('st_deleted_cash_ids_v1', JSON.stringify(Array.from(cur).slice(-1000)));
+    } catch (e) {}
+  }
 }
 
 function stripInlinePhotosFromSnapshot(snap) {
@@ -3749,7 +3780,7 @@ function restoreLatestFromGoogleDrive() {
         headers: { Authorization: `Bearer ${token}` }
       });
       const parsed = await fileRes.json();
-      if (!applyCloudSnapshotData(parsed)) return;
+      if (!applyCloudSnapshotData(parsed, 'replace')) return;
       pushShopDataToFirebaseCloud();
       updateGDriveStatusUI();
       showToast('📥 Drive backup merged. ' + lastRestoreSummary);
@@ -9969,9 +10000,9 @@ function importFullBackupFile(input) {
   reader.onload = function(e) {
     try {
       const parsed = JSON.parse(e.target.result);
-      if (!applyCloudSnapshotData(parsed)) return;
+      if (!applyCloudSnapshotData(parsed, 'replace')) return;
       pushShopDataToFirebaseCloud();
-      showToast("✅ Merge completed. " + lastRestoreSummary);
+      showToast("✅ Restore completed. " + lastRestoreSummary);
     } catch (err) {
       alert("Invalid backup file.");
     } finally {

@@ -85,11 +85,6 @@
           <span class="qs-tile-t">Tagline</span>
           <span class="qs-tile-s">${esc(tag.text)}</span>
         </button>
-        <button type="button" class="qs-tile" onclick="qsGo('tools')">
-          <span class="qs-ico" style="--c:#38bdf8;">🧰</span>
-          <span class="qs-tile-t">Tools &amp; PIN</span>
-          <span class="qs-tile-s">Buttons &amp; lock</span>
-        </button>
         <button type="button" class="qs-tile" onclick="qsGo('recycle')">
           <span class="qs-ico" style="--c:#f87171;">♻️</span>
           <span class="qs-tile-t">Recycle Bin</span>
@@ -119,7 +114,7 @@
 
       <div class="qs-label">🧭 Sab sections</div>
       <div class="qs-jump">
-        ${[['backup', '1 Backup'], ['gdrive', '2 Drive'], ['recycle', '3 Bin'], ['display', '4 Display'], ['theme', '5 Theme'], ['customize', '6 Customize'], ['tools', '7 Tools'], ['quick', '8 Quick'], ['tagline', '9 Tagline']]
+        ${[['backup', '1 Backup'], ['gdrive', '2 Drive'], ['recycle', '3 Bin'], ['display', '4 Display'], ['theme', '5 Theme'], ['customize', '6 Customize'], ['quick', '7 Quick'], ['tagline', '8 Tagline']]
           .map(([k, l]) => `<button type="button" class="qs-jump-btn" onclick="qsGo('${k}')">${l}</button>`).join('')}
       </div>`;
   }
@@ -194,8 +189,8 @@
         return orig.apply(this, arguments);
       }
       orig('backup');                                   // baaki sab panes chhupa do
-      ['setSubBackupBtn', 'setSubToolsBtn'].forEach(id => { const b = $(id); if (b) b.className = 'settings-sub-btn'; });
-      ['settingsPaneBackup', 'settingsPaneTools'].forEach(id => { const p = $(id); if (p) p.style.display = 'none'; });
+      ['setSubBackupBtn'].forEach(id => { const b = $(id); if (b) b.className = 'settings-sub-btn'; });
+      ['settingsPaneBackup'].forEach(id => { const p = $(id); if (p) p.style.display = 'none'; });
       const pane = $(sub === 'quick' ? 'settingsPaneQuick' : 'settingsPaneTagline');
       const btn = $(sub === 'quick' ? 'setSubQuickBtn' : 'setSubTaglineBtn');
       if (btn) btn.className = 'settings-sub-btn active';
