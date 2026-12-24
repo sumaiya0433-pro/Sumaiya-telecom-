@@ -116,6 +116,10 @@
   }
 
   function checkOwnerStockLinks() {
+    // v247 FIX: automatic stock deduction band kiya gaya hai. Pehle yeh function har page load par
+    // purani cashbook sales ka stock dubara kam karta tha aur owner ke naam se "Edited" stamp lagata tha.
+    // Stock ab sirf manual entry / manual sale se hi kam hoga.
+    return;
     if (isStaff()) return;
     if (typeof cashData === 'undefined' || typeof stockData === 'undefined') return;
     const items = findPendingSales(readFlags());

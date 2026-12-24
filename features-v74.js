@@ -49,11 +49,12 @@ function applyCalcStockLines() {
   syncCalcStockButton();
 }
 function canUseStockPickerNow() {
+  // v247: single source of truth -> canSelectStockForSale (app.js), rules se match
   if (typeof canSelectStockForSale === 'function') return canSelectStockForSale();
   if (!currentRoleContext || !currentRoleContext.isStaff) return true;
   if (currentRoleContext.accessMode === 'FULL') return true;
   const p = currentRoleContext.permissions || {};
-  return !!(p.selectStock || (p.stock && p.canEdit));
+  return !!(p.selectStock && p.stock && p.canEdit);
 }
 
 function syncCalcStockButton() {

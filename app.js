@@ -265,11 +265,13 @@ function canStockIn() {
   if (!hasPerm('stock')) return false;
   return hasPerm('canAdd') || hasPerm('canEdit');
 }
+// v247: rules ke saath match: stock sale = Select Stock + Stock module + Can Edit (teeno zaroori).
+// Pehle "selectStock" akela kaafi tha, jisse cash entry save hoti thi lekin stock cloud par nahi katta tha.
 function canSelectStockForSale() {
   if (!currentRoleContext || !currentRoleContext.isStaff) return true;
   if (currentRoleContext.accessMode === 'FULL') return true;
   const p = currentRoleContext.permissions || {};
-  return !!(p.selectStock || (p.stock && p.canEdit));
+  return !!(p.selectStock && p.stock && p.canEdit);
 }
 function canViewDashboards() {
   if (!currentRoleContext || !currentRoleContext.isStaff) return true;
@@ -6784,11 +6786,11 @@ function renderCashCards() {
   cashData.forEach(tx => {
     const txDateKey = chronoDateKey(tx.date);
     if (!txDateKey || txDateKey >= filterDate) return;
-    const value = Number(tx.amt) || 0;
+    // v247: same split rule as the totals above (cashTxSplit), so opening and totals never disagree
+    const sp = cashTxSplit(tx);
     const sign = tx.type === 'IN' ? 1 : -1;
-    if (tx.mode === 'SPLIT') { openingCash += sign * (Number(tx.cashAmt) || 0); openingOnline += sign * (Number(tx.onlineAmt) || 0); }
-    else if (tx.mode && tx.mode !== 'CASH') openingOnline += sign * value;
-    else openingCash += sign * value;
+    openingCash += sign * sp.cash;
+    openingOnline += sign * sp.online;
   });
   const closingCash = openingCash + dayNetCash;
   const closingOnline = openingOnline + dayNetOnline;
@@ -7120,7 +7122,7 @@ function saveCashbookCalcEntry() {
     if (currentRoleContext.isStaff) {
       // v184: a sale that picks stock needs only the Select Stock permission.
       const isStockSale = Array.isArray(newEntry.stockLines) && newEntry.stockLines.length > 0;
-      const allowedToSave = isStockSale ? canSelectStockForSale() : (hasPerm('cash') && hasPerm('canAdd'));
+      const allowedToSave = isStockSale ? (canSelectStockForSale() && hasPerm('cash')) : (hasPerm('cash') && hasPerm('canAdd'));  // v247: stock sale ke liye cash permission bhi zaroori (rules ke hisaab se)
       if (!allowedToSave) return showToast('Cashbook add permission denied.');
       newEntry.ownerUid = activeShopOwnerUid;
       newEntry.staffUid = currentUser.uid;

@@ -15,10 +15,11 @@
 
   // Cash entry ka split: CASH -> cash, ONLINE/UPI -> online, SPLIT -> cashAmt/onlineAmt
   function splitOf(tx) {
+    // v247: app.js ke cashTxSplit ke saath same rule: CASH -> cash, baaki (ONLINE/UPI/khaali) -> online
     const amt = Number(tx.amt) || 0;
     if (tx.mode === 'SPLIT') return { cash: Number(tx.cashAmt) || 0, online: Number(tx.onlineAmt) || 0 };
-    if (tx.mode === 'ONLINE' || tx.mode === 'UPI') return { cash: 0, online: amt };
-    return { cash: amt, online: 0 };
+    if (tx.mode === 'CASH') return { cash: amt, online: 0 };
+    return { cash: 0, online: amt };
   }
   function waLink(phone, text) {
     let p = String(phone || '').replace(/\D/g, '');
